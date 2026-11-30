@@ -38,6 +38,9 @@
 
 Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugin ist nicht von Spotify, es greift nur auf deine eigenen Musikdateien zu und kopiert keine Spotify-Inhalte (beim Import wird nur die Titelliste mit deiner Bibliothek abgeglichen).
 
+## Neu in 2.8
+- **Lautheit anheben:** Im Equalizer-Dialog (Aus · +4 dB wie Spotify · +7 dB laut), mit Begrenzer gegen Übersteuern. Standard: Aus.
+
 ## Neu in 2.7.1
 - **Sofort-Anzeige:** Der angetippte Titel erscheint sofort im Mini-Player, ohne auf die Meldung der Sitzung zu warten.
 
@@ -124,12 +127,17 @@ Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugi
 
 ## Bauen und veröffentlichen
 1. Ordner als GitHub-Repository `jellyfin-plugin-musiclook` hochladen.
-2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v2.7.1.0 && git push origin v2.7.1.0`.
+2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v2.8.0.0 && git push origin v2.8.0.0`.
 3. Der Workflow baut die ZIP, legt das Release an und trägt die neue Version selbst in `manifest.json` ein (Bot-Commit auf `main`). Vor dem nächsten Tag deshalb `git pull` ausführen.
+
+**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v2.8.0.0 && git push origin test-v2.8.0.0`, auch von einem Branch) baut dieselbe ZIP als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v2.8.0.0` auf denselben Stand setzen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
 
 ## Installieren
 Jellyfin → Dashboard → Plugins → Repositories → neues Repository:
 `https://raw.githubusercontent.com/Chris-coder-lab/jellyfin-plugin-musiclook/main/manifest.json`
+
+Test-Kanal (optional, zusätzlich eintragen; Jellyfin führt die Versionen beider Quellen zusammen und bietet die neueste an):
+`https://raw.githubusercontent.com/Chris-coder-lab/jellyfin-plugin-musiclook/main/manifest-test.json`
 
 Dann im Katalog Music Look installieren, Jellyfin neu starten und die Web-Oberfläche mit Strg+F5 neu laden (in der Android-App: App-Daten/Cache leeren).
 

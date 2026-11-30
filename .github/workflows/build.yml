@@ -2,9 +2,10 @@ name: Build Music Look
 
 # Ein Tag wie v0.1.0.2 genuegt: der Workflow testet, baut (Version = Tag), legt das Release an
 # und traegt Pruefsumme und Download-URL selbst in manifest.json ein.
+# Test-Kanal: Ein Tag test-v0.1.0.2 baut dasselbe als Pre-Release und traegt es nur in manifest-test.json ein.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "test-v*"]
   workflow_dispatch:
 
 permissions:
@@ -18,12 +19,17 @@ jobs:
 
       - name: Version bestimmen
         run: |
-          VERSION="2.7.1.0"
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then VERSION="${GITHUB_REF_NAME#v}"; fi
+          VERSION="2.8.0.0"
+          CHANNEL="stable"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#test-}"; VERSION="${VERSION#v}"
+            if [[ "${GITHUB_REF_NAME}" == test-v* ]]; then CHANNEL="test"; fi
+          fi
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Der Tag muss vier Zahlen haben, z.B. v0.1.0.2 (gefunden: $VERSION)"; exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
 
       - name: Sortier-Logik testen (ffmpeg erzeugt echte MP3-Testdateien)
         run: |
@@ -56,18 +62,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" "musiclook_${VERSION}.zip" --title "${GITHUB_REF_NAME}" --notes "Music Look ${VERSION}" \
+          PRE=""; if [[ "${CHANNEL}" == "test" ]]; then PRE="--prerelease"; fi
+          gh release create "${GITHUB_REF_NAME}" "musiclook_${VERSION}.zip" --title "${GITHUB_REF_NAME}" --notes "Music Look ${VERSION}" ${PRE} \
             || gh release upload "${GITHUB_REF_NAME}" "musiclook_${VERSION}.zip" --clobber
 
       - name: Manifest automatisch aktualisieren
         if: github.ref_type == 'tag'
         run: |
           cp CHANGELOG.md "${RUNNER_TEMP}/CHANGELOG.md"
+          cp scripts/update_manifest.py "${RUNNER_TEMP}/update_manifest.py"   # das Skript des getaggten Standes, nicht das von main
+          MANIFEST="manifest.json"; if [[ "${CHANNEL}" == "test" ]]; then MANIFEST="manifest-test.json"; fi
           git fetch origin main
           git checkout -B main origin/main
-          CHANGELOG_FILE="${RUNNER_TEMP}/CHANGELOG.md" python3 scripts/update_manifest.py "musiclook_${VERSION}.zip" "${GITHUB_REPOSITORY_OWNER}" "${VERSION}"
+          MANIFEST_FILE="${MANIFEST}" RELEASE_TAG="${GITHUB_REF_NAME}" CHANGELOG_FILE="${RUNNER_TEMP}/CHANGELOG.md" python3 "${RUNNER_TEMP}/update_manifest.py" "musiclook_${VERSION}.zip" "${GITHUB_REPOSITORY_OWNER}" "${VERSION}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add manifest.json
-          git commit -m "Manifest ${VERSION}" || echo "Manifest unveraendert"
+          git add "${MANIFEST}"
+          git commit -m "Manifest ${MANIFEST} ${VERSION}" || echo "Manifest unveraendert"
           git push origin main

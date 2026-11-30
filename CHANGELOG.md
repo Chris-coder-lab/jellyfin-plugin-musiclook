@@ -1,5 +1,9 @@
 # Änderungen
 
+## 2.8.0.0
+- **Lautheit anheben (ein/aus):** Im Equalizer-Dialog neue Zeile „Lautheit anheben“: Aus · +4 dB (wie Spotify) · +7 dB (laut). Jellyfins eigene Angleichung zielt auf −18 LUFS, Spotify auf −14; deshalb klingen Jellyfin-Titel bei gleicher Reglerstellung zurückhaltender. Ein Begrenzer arbeitet auf dem Pegel nach Jellyfins Angleichung und verhindert Übersteuern; bei leiser gemasterten Titeln kommt die volle Anhebung an, bei bereits vollen Aufnahmen wird nur begrenzt. Voreinstellungen (Musik, Bass …) ändern die Lautheit nicht. Standard: Aus.
+- **Test-Kanal für Releases:** Ein Tag `test-v…` baut als Pre-Release und trägt nur `manifest-test.json` ein, sodass Testbuilds über ein zweites Repository in Jellyfin installiert werden können, ohne das stabile Manifest zu ändern.
+
 ## 2.7.1.0
 - **Sofort-Anzeige beim Antippen:** Der angetippte Titel erscheint sofort im Mini-Player und ist in der Liste markiert. Bisher kam beides erst, wenn die Sitzung den Titel meldete (im Protokoll 3–5 s nach dem Antippen, obwohl der Ton schon lief). Startet der Titel nicht, verschwindet die Vorab-Anzeige wieder, und die Prüfung „läuft der Titel?“ zählt sie nicht als Erfolg. Das Protokoll nennt bei „Abgelehnt: …“ jetzt auch den Pfad der Anfrage (ohne Adresse und Kennungen).
 

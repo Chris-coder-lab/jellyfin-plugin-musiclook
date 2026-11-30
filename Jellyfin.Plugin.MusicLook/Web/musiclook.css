@@ -1772,3 +1772,5 @@ body.ml-full-on .ml-sleep-chip { bottom: auto; top: 14px; right: 62px; }
   .ml-nogap .ml-eq-actions > *:not(:last-child) { margin-right: 6px; }
 }
 /* ===== END nogap ===== */
+.ml-eq-lift { margin-top: 14px; }
+.ml-eq-lift .ml-eq-chips { margin-top: 8px; }

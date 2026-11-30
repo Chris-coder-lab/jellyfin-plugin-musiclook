@@ -2,6 +2,9 @@
 """Traegt MD5-Pruefsumme, URL und Zeitstempel einer gebauten ZIP in manifest.json ein.
 
 Aufruf: python3 scripts/update_manifest.py <zip-datei> <github-user> <version>
+
+Test-Kanal: MANIFEST_FILE=manifest-test.json (Pfad ab dem Arbeitsordner) und RELEASE_TAG=test-v<version>.
+Fehlt die Testdatei, wird sie aus manifest.json angelegt (ohne deren Versionen); manifest.json bleibt unberuehrt.
 """
 import hashlib
 import json
@@ -12,7 +15,7 @@ from pathlib import Path
 
 zip_path, user, version = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 md5 = hashlib.md5(zip_path.read_bytes()).hexdigest().upper()  # Jellyfin erwartet MD5
-manifest_path = Path(__file__).resolve().parent.parent / "manifest.json"
+manifest_path = Path(os.environ["MANIFEST_FILE"]).resolve() if os.environ.get("MANIFEST_FILE") else Path(__file__).resolve().parent.parent / "manifest.json"
 # Der Workflow gibt die CHANGELOG.md des getaggten Standes mit (main kann den neuen Abschnitt noch nicht enthalten)
 changelog_path = Path(os.environ["CHANGELOG_FILE"]) if os.environ.get("CHANGELOG_FILE") else manifest_path.parent / "CHANGELOG.md"
 
@@ -34,7 +37,13 @@ def changelog_for(ver):
             lines.append(line.strip())
     return "\n".join(lines) if lines else f"Music Look {ver}"
 
-manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+template = None
+if manifest_path.exists():
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+else:
+    manifest = json.loads(manifest_path.with_name("manifest.json").read_text(encoding="utf-8"))
+    template = dict(manifest[0]["versions"][0]) if manifest[0]["versions"] else None
+    manifest[0]["versions"] = []
 plugin = manifest[0]
 plugin["owner"] = user
 plugin["description"] = ("Spotify-Look fuer Jellyfin 12: Musik-Bibliothek als Spotify-aehnliche App (Web, Android, Computer), "
@@ -45,13 +54,13 @@ plugin["overview"] = ("Music Look macht aus der Musik-Bibliothek deines Jellyfin
 plugin["category"] = "General"
 entry = next((v for v in plugin["versions"] if v["version"] == version), None)
 if entry is None:
-    entry = dict(plugin["versions"][0]) if plugin["versions"] else {"targetAbi": "12.0.0.0", "checksum": "", "changelog": "", "sourceUrl": "", "timestamp": ""}
+    entry = dict(plugin["versions"][0]) if plugin["versions"] else template or {"targetAbi": "12.0.0.0", "checksum": "", "changelog": "", "sourceUrl": "", "timestamp": ""}
     entry["version"] = version
     plugin["versions"].insert(0, entry)
 entry["checksum"] = md5
 entry["changelog"] = changelog_for(version)
 repo = os.environ.get("GITHUB_REPOSITORY") or f"{user}/jellyfin-plugin-musiclook"  # in GitHub Actions gesetzt
-entry["sourceUrl"] = f"https://github.com/{repo}/releases/download/v{version}/{zip_path.name}"
+entry["sourceUrl"] = f"https://github.com/{repo}/releases/download/{os.environ.get('RELEASE_TAG') or 'v' + version}/{zip_path.name}"
 entry["timestamp"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 # Platzhalter-Eintraege (noch ohne echte Pruefsumme) entfernen, damit Jellyfin nie einen kaputten Eintrag sieht
 plugin["versions"] = [v for v in plugin["versions"] if v is entry or not str(v.get("checksum", "")).startswith("WIRD-VON")]

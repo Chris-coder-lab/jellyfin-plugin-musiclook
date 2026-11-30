@@ -1349,35 +1349,36 @@
       return Math.max(-MAXDB, Math.min(MAXDB, v));
     }
     function sane(s) {
-      var out = { bands: [], deess: !!(s && s.deess), denoise: !!(s && s.denoise) };
+      var out = { bands: [], deess: !!(s && s.deess), denoise: !!(s && s.denoise), lift: s && (+s.lift === 4 || +s.lift === 7) ? +s.lift : 0 };
       for (var i = 0; i < BANDS.length; i++) out.bands.push(clampBand(s && s.bands ? s.bands[i] : 0));
       return out;
     }
     function copy(s) { return sane(s); }
     function same(a, b) {
-      if (!!a.deess !== !!b.deess || !!a.denoise !== !!b.denoise) return false;
+      if (!!a.deess !== !!b.deess || !!a.denoise !== !!b.denoise || (a.lift || 0) !== (b.lift || 0)) return false;
       for (var i = 0; i < BANDS.length; i++) if (clampBand(a.bands[i]) !== clampBand(b.bands[i])) return false;
       return true;
     }
     function flat() { return sane(PRESETS[0]); }
     function bandsActive(s) { for (var i = 0; i < s.bands.length; i++) if (s.bands[i] !== 0) return true; return false; }
-    function isActive(s) { return bandsActive(s) || !!s.deess || !!s.denoise; }
+    function isActive(s) { return bandsActive(s) || !!s.deess || !!s.denoise || s.lift > 0; }
     function presetOf(s) {
-      for (var i = 0; i < PRESETS.length; i++) if (same(s, PRESETS[i])) return PRESETS[i].id;
+      var plain = Object.assign({}, s, { lift: 0 });   // die Lautheit gehoert nicht zur Voreinstellung
+      for (var i = 0; i < PRESETS.length; i++) if (same(plain, PRESETS[i])) return PRESETS[i].id;
       return 'custom';
     }
 
     function load() {
       try {
         var r = JSON.parse(window.localStorage.getItem(KEY) || 'null');
-        if (r && r.b) return sane({ bands: r.b, deess: !!r.d, denoise: !!r.n });
+        if (r && r.b) return sane({ bands: r.b, deess: !!r.d, denoise: !!r.n, lift: r.l });
       } catch (e) { /* kein Speicher */ }
       return flat();
     }
     function save(s) {
       try {
         if (!isActive(s)) window.localStorage.removeItem(KEY);
-        else window.localStorage.setItem(KEY, JSON.stringify({ b: s.bands, d: s.deess ? 1 : 0, n: s.denoise ? 1 : 0 }));
+        else window.localStorage.setItem(KEY, JSON.stringify({ b: s.bands, d: s.deess ? 1 : 0, n: s.denoise ? 1 : 0, l: s.lift || 0 }));
       } catch (e) { /* kein Speicher */ }
     }
 
@@ -1410,6 +1411,35 @@
       rig.trim.gain.value = 1;
       for (var i = 0; i < rig.eq.length - 1; i++) rig.eq[i].connect(rig.eq[i + 1]);
       rig.eq[rig.eq.length - 1].connect(rig.trim);
+    }
+
+    // Lautheit anheben: Verstaerkung, davor/danach um K verschoben, damit der Begrenzer (Schwelle <= 0 dB) auf den Pegel NACH Jellyfins eigener
+    // Verstaerkung (Angleichung) wirkt: Ausgang darf nicht ueber -1 dBFS steigen. Jellyfins Knoten steht hinter diesem Teil der Kette.
+    function ensureLiftNodes(rig) {
+      if (rig.lift) return;
+      var ctx = rig.ctx;
+      rig.lift = ctx.createGain();
+      rig.lim = ctx.createDynamicsCompressor();
+      rig.lim.knee.value = 0; rig.lim.ratio.value = 20; rig.lim.attack.value = 0.003; rig.lim.release.value = 0.1;
+      rig.liftBack = ctx.createGain();
+      rig.lift.connect(rig.lim); rig.lim.connect(rig.liftBack);
+    }
+    function jellyGainDb(rig) {
+      for (var i = 0; i < rig.dests.length; i++) {
+        var g = rig.dests[i] && rig.dests[i].gain;
+        if (g && typeof g.value === 'number' && g.value > 0) return 20 * Math.log10(g.value);
+      }
+      return 0;
+    }
+    function applyLift(rig, fresh) {
+      if (!rig.lift || !(live.lift > 0)) return;
+      var c = -1 - jellyGainDb(rig), k = Math.max(0, c);
+      var th = Math.max(-100, Math.min(0, c - k));
+      // Der Kompressor-Knoten hebt seinen Ausgang selbst an (Web-Audio-Vorgabe: (1/Ausgang bei 0 dBFS)^0,6); das wird hier abgezogen.
+      var makeup = -0.6 * (th + (0 - th) / 20);
+      var gl = Math.pow(10, (live.lift - k) / 20), gb = Math.pow(10, (k - makeup) / 20);
+      if (fresh) { rig.lift.gain.value = gl; rig.liftBack.gain.value = gb; rig.lim.threshold.value = th; }
+      else { setParam(rig.lift.gain, gl, rig.ctx); setParam(rig.liftBack.gain, gb, rig.ctx); setParam(rig.lim.threshold, th, rig.ctx); }
     }
 
     // Betrag (dB) eines Filters der Kette bei der Frequenz f (RBJ-Formeln wie in der Web-Audio-Spezifikation)
@@ -1463,6 +1493,7 @@
         var tr = trimFor(rig, s);
         if (fresh) rig.trim.gain.value = tr; else setParam(rig.trim.gain, tr, ctx);
       }
+      if (s.lift > 0) { var freshL = !rig.lift; ensureLiftNodes(rig); applyLift(rig, freshL); }
       if (s.denoise && !rig.A) startDsp(rig, 'denoise');
       if (s.deess && !rig.B) startDsp(rig, 'deess');
       wire(rig);
@@ -1474,13 +1505,15 @@
       if (rig.trim) disc(rig.trim);   // die Filterkette selbst bleibt verbunden; nur Anfang und Ende werden neu gesetzt
       if (rig.A) disc(rig.A);
       if (rig.B) disc(rig.B);
-      var useA = s.denoise && rig.A, useEq = bandsActive(s) && rig.eq, useB = s.deess && rig.B;
-      if (!useA && !useEq && !useB) rig.in.connect(rig.out);
+      if (rig.liftBack) disc(rig.liftBack);
+      var useA = s.denoise && rig.A, useEq = bandsActive(s) && rig.eq, useB = s.deess && rig.B, useL = s.lift > 0 && rig.lift;
+      if (!useA && !useEq && !useB && !useL) rig.in.connect(rig.out);
       else {
         head = rig.in;
         if (useA) { head.connect(rig.A); head = rig.A; }
         if (useEq) { head.connect(rig.eq[0]); head = rig.trim; }
         if (useB) { head.connect(rig.B); head = rig.B; }
+        if (useL) { head.connect(rig.lift); head = rig.liftBack; }
         head.connect(rig.out);
       }
       for (k = 0; k < rig.dests.length; k++) { try { rig.out.connect(rig.dests[k]); } catch (e) { /* anderer Kontext */ } }
@@ -1639,6 +1672,7 @@
     function onPlay(e) {
       var t0 = e && e.target;
       if (!t0 || !t0.classList || !t0.classList.contains('mediaPlayerAudio') || !isActive(live)) return;
+      rigs.forEach(function (r) { applyLift(r); });   // Jellyfin hat fuer den neuen Titel seine Verstaerkung gesetzt: Begrenzer nachfuehren
       setTimeout(function () { if (isActive(live)) ensureRig().then(function (r) { if (r) configure(r); }); }, 500);
     }
 
@@ -1702,7 +1736,8 @@
       var b = btn('ml-eq-chip');
       b.textContent = t('eq_' + p.id);
       b.addEventListener('click', function () {
-        draft = EQ.copy(p);
+        var keepLift = draft.lift;
+        draft = EQ.copy(p); draft.lift = keepLift;   // Voreinstellungen aendern die Lautheit nicht
         syncAll();
         changed();
       });
@@ -1824,6 +1859,25 @@
     var swDeess = makeSwitch('deess', 'eqDeess', 'eqDeessSub');
     var swDenoise = makeSwitch('denoise', 'eqDenoise', 'eqDenoiseSub');
 
+    // Lautheit anheben (Aus / +4 dB wie Spotify / +7 dB laut)
+    var liftBox = el('div', 'ml-eq-lift');
+    liftBox.appendChild(el('div', 'ml-eq-switch-title', t('eqLift')));
+    liftBox.appendChild(el('div', 'ml-eq-switch-sub', t('eqLiftSub')));
+    var liftRow = el('div', 'ml-eq-chips');
+    liftRow.setAttribute('role', 'group');
+    liftRow.setAttribute('aria-label', t('eqLift'));
+    var liftBtns = [[0, 'eqLiftOff'], [4, 'eqLift4'], [7, 'eqLift7']].map(function (o) {
+      var b = btn('ml-eq-chip'); b.textContent = t(o[1]); b.dataset.lift = o[0];
+      b.addEventListener('click', function () { if (!okEngine) return; draft.lift = o[0]; paintLift(); changed(); });
+      liftRow.appendChild(b);
+      return b;
+    });
+    function paintLift() {
+      liftBtns.forEach(function (b) { var on = +b.dataset.lift === (draft.lift || 0); b.classList.toggle('ml-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    }
+    liftBox.appendChild(liftRow);
+    body.appendChild(liftBox);
+
     // Aktionen
     var actions = el('div', 'ml-eq-actions');
     var bReset = btn('ml-eq-btn ml-eq-reset'); bReset.textContent = t('eqReset');
@@ -1843,6 +1897,7 @@
     function syncAll() {
       sliders.forEach(function (o) { o.paint(); });
       swDeess._paint(); swDenoise._paint();
+      paintLift();
       syncChips();
     }
     function changed() {
@@ -4371,7 +4426,7 @@
     var extra = {
       de: {
         forYouToday: 'Für heute empfohlen', forYouSub: 'Passend zu dem, was du zuletzt gehört hast', forUser: 'Für {0}', forUserSub: 'Deine Mixe – passend zu deinem Geschmack', stations: 'Empfohlene Sender', stationsSub: 'Radio zu Künstlern, die du magst',
-        topMixes: 'Deine Top-Mixtapes', topMixesSub: 'Zu deinen meistgehörten Künstlern', likedAlbums: 'Alben mit Songs, die dir gefallen', likedAlbumsSub: 'Mit deinen Lieblingssongs', mixN: 'Mix {0}', mixLbl: 'Mix', mixtapeLbl: 'Mixtape', radioLbl: 'Radio', mixtapeOf: '{0} Mixtape', mixtapeSub: 'Ausgehend von „{0}“', andMore: ' und mehr', autoplayIsOn: 'Autoplay ist an', autoplayIsOff: 'Autoplay ist aus', autoQueue: 'Empfohlen – Autoplay', eqTitle: 'Equalizer', eqSub: 'Wirkt auf Musik, die in diesem Browser abgespielt wird. Die Bearbeitung läuft auf deinem Gerät, nicht auf dem Server. Änderungen sind nach dem Loslassen sofort zu hören.', eqPresets: 'Voreinstellungen', eq_flat: 'Flach', eq_music: 'Musik', eq_sermon: 'Predigt', eq_audiobook: 'Hörbuch', eq_bass: 'Bass', eq_treble: 'Höhen', eq_custom: 'Eigene', eqDeess: 'De-Esser', eqDeessSub: 'Dämpft scharfe S-Laute bei Sprache.', eqDenoise: 'Rauschunterdrückung', eqDenoiseSub: 'Automatisch, für Sprache und alte Aufnahmen. Bei Musik besser aus.', eqReset: 'Zurücksetzen', eqApply: 'Übernehmen', eqApplied: 'Equalizer übernommen', eqIOS: 'Auf iPhone und iPad ist der Equalizer im Browser nicht verfügbar: Jellyfin selbst vermeidet dort Web Audio, weil es Tempo und Tonhöhe der Wiedergabe stört.', eqUnsupported: 'Dieser Browser unterstützt Web Audio nicht.', eqRemote: 'Gerade läuft die Musik auf einem anderen Gerät. Der Equalizer wirkt erst, wenn du hier abspielst.', eqNoDsp: 'Rauschunterdrückung und De-Esser konnten in diesem Browser nicht gestartet werden.',
+        topMixes: 'Deine Top-Mixtapes', topMixesSub: 'Zu deinen meistgehörten Künstlern', likedAlbums: 'Alben mit Songs, die dir gefallen', likedAlbumsSub: 'Mit deinen Lieblingssongs', mixN: 'Mix {0}', mixLbl: 'Mix', mixtapeLbl: 'Mixtape', radioLbl: 'Radio', mixtapeOf: '{0} Mixtape', mixtapeSub: 'Ausgehend von „{0}“', andMore: ' und mehr', autoplayIsOn: 'Autoplay ist an', autoplayIsOff: 'Autoplay ist aus', autoQueue: 'Empfohlen – Autoplay', eqTitle: 'Equalizer', eqSub: 'Wirkt auf Musik, die in diesem Browser abgespielt wird. Die Bearbeitung läuft auf deinem Gerät, nicht auf dem Server. Änderungen sind nach dem Loslassen sofort zu hören.', eqPresets: 'Voreinstellungen', eq_flat: 'Flach', eq_music: 'Musik', eq_sermon: 'Predigt', eq_audiobook: 'Hörbuch', eq_bass: 'Bass', eq_treble: 'Höhen', eq_custom: 'Eigene', eqDeess: 'De-Esser', eqDeessSub: 'Dämpft scharfe S-Laute bei Sprache.', eqDenoise: 'Rauschunterdrückung', eqDenoiseSub: 'Automatisch, für Sprache und alte Aufnahmen. Bei Musik besser aus.', eqReset: 'Zurücksetzen', eqApply: 'Übernehmen', eqApplied: 'Equalizer übernommen', eqIOS: 'Auf iPhone und iPad ist der Equalizer im Browser nicht verfügbar: Jellyfin selbst vermeidet dort Web Audio, weil es Tempo und Tonhöhe der Wiedergabe stört.', eqUnsupported: 'Dieser Browser unterstützt Web Audio nicht.', eqRemote: 'Gerade läuft die Musik auf einem anderen Gerät. Der Equalizer wirkt erst, wenn du hier abspielst.', eqNoDsp: 'Rauschunterdrückung und De-Esser konnten in diesem Browser nicht gestartet werden.', eqLift: 'Lautheit anheben', eqLiftSub: 'Jellyfins Angleichung zielt auf −18 LUFS, Spotify auf −14. Ein Begrenzer verhindert Übersteuern.', eqLiftOff: 'Aus', eqLift4: '+4 dB · wie Spotify', eqLift7: '+7 dB · laut',
         jellyfinHome: 'Jellyfin-Startseite', allLibs: 'Alle Bibliotheken', allLibsHint: 'Zurück zu Jellyfin: Filme, Serien und mehr', appMenu: 'Menü', emptyPlaylist: 'Diese Playlist ist leer.', addFirstSongs: 'Titel hinzufügen',
         upNext: 'Als Nächstes', openPlayer: 'Wiedergabe öffnen', collapse: 'Minimieren', seekLabel: 'Position', queueNow: 'Läuft gerade',
         backToSpotify: 'Spotify-Ansicht', likedSub: 'Playlist • {0}', moreTracks: 'Weitere Titel', noPlaylistsShared: 'Noch nichts mit dir geteilt.',
@@ -4396,7 +4451,7 @@
       },
       en: {
         forYouToday: 'Recommended for today', forYouSub: 'Based on what you listened to lately', forUser: 'Made for {0}', forUserSub: 'Your mixes – picked for your taste', stations: 'Recommended stations', stationsSub: 'Radio for artists you like',
-        topMixes: 'Your top mixtapes', topMixesSub: 'For your most played artists', likedAlbums: 'Albums with songs you like', likedAlbumsSub: 'With your liked songs', mixN: 'Mix {0}', mixLbl: 'Mix', mixtapeLbl: 'Mixtape', radioLbl: 'Radio', mixtapeOf: '{0} mixtape', mixtapeSub: 'Starting from "{0}"', andMore: ' and more', autoplayIsOn: 'Autoplay is on', autoplayIsOff: 'Autoplay is off', autoQueue: 'Recommended – Autoplay', eqTitle: 'Equalizer', eqSub: 'Applies to music played in this browser. Processing runs on your device, not on the server. Changes are audible as soon as you let go.', eqPresets: 'Presets', eq_flat: 'Flat', eq_music: 'Music', eq_sermon: 'Sermon', eq_audiobook: 'Audiobook', eq_bass: 'Bass', eq_treble: 'Treble', eq_custom: 'Custom', eqDeess: 'De-esser', eqDeessSub: 'Tames harsh S sounds in speech.', eqDenoise: 'Noise reduction', eqDenoiseSub: 'Automatic, for speech and old recordings. Better off for music.', eqReset: 'Reset', eqApply: 'Apply', eqApplied: 'Equalizer applied', eqIOS: 'The equalizer is not available in the browser on iPhone and iPad: Jellyfin itself avoids Web Audio there because it disturbs playback speed and pitch.', eqUnsupported: 'This browser does not support Web Audio.', eqRemote: 'Music is playing on another device. The equalizer only takes effect when you play here.', eqNoDsp: 'Noise reduction and de-esser could not be started in this browser.',
+        topMixes: 'Your top mixtapes', topMixesSub: 'For your most played artists', likedAlbums: 'Albums with songs you like', likedAlbumsSub: 'With your liked songs', mixN: 'Mix {0}', mixLbl: 'Mix', mixtapeLbl: 'Mixtape', radioLbl: 'Radio', mixtapeOf: '{0} mixtape', mixtapeSub: 'Starting from "{0}"', andMore: ' and more', autoplayIsOn: 'Autoplay is on', autoplayIsOff: 'Autoplay is off', autoQueue: 'Recommended – Autoplay', eqTitle: 'Equalizer', eqSub: 'Applies to music played in this browser. Processing runs on your device, not on the server. Changes are audible as soon as you let go.', eqPresets: 'Presets', eq_flat: 'Flat', eq_music: 'Music', eq_sermon: 'Sermon', eq_audiobook: 'Audiobook', eq_bass: 'Bass', eq_treble: 'Treble', eq_custom: 'Custom', eqDeess: 'De-esser', eqDeessSub: 'Tames harsh S sounds in speech.', eqDenoise: 'Noise reduction', eqDenoiseSub: 'Automatic, for speech and old recordings. Better off for music.', eqReset: 'Reset', eqApply: 'Apply', eqApplied: 'Equalizer applied', eqIOS: 'The equalizer is not available in the browser on iPhone and iPad: Jellyfin itself avoids Web Audio there because it disturbs playback speed and pitch.', eqUnsupported: 'This browser does not support Web Audio.', eqRemote: 'Music is playing on another device. The equalizer only takes effect when you play here.', eqNoDsp: 'Noise reduction and de-esser could not be started in this browser.', eqLift: 'Raise loudness', eqLiftSub: "Jellyfin's normalization targets −18 LUFS, Spotify −14. A limiter prevents clipping.", eqLiftOff: 'Off', eqLift4: '+4 dB · like Spotify', eqLift7: '+7 dB · loud',
         jellyfinHome: 'Jellyfin home', allLibs: 'All libraries', allLibsHint: 'Back to Jellyfin: movies, shows and more', appMenu: 'Menu', emptyPlaylist: 'This playlist is empty.', addFirstSongs: 'Add tracks',
         upNext: 'Up next', openPlayer: 'Open player', collapse: 'Collapse', seekLabel: 'Position', queueNow: 'Playing now',
         backToSpotify: 'Spotify view', likedSub: 'Playlist • {0}', moreTracks: 'More tracks', noPlaylistsShared: 'Nothing shared with you yet.',
