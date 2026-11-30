@@ -1,0 +1,21 @@
+[
+  {
+    "guid": "b1f0f4a2-6c5e-4d7a-9a3e-2f6a1c8d9e41",
+    "name": "Music Look",
+    "description": "Spotify-Look fuer Jellyfin 12: Musik-Bibliothek als Spotify-aehnliche App (Web, Android, Computer), Spotify-Playlist-Import, Mixe, smarte Playlists, Songtexte, Equalizer, Offline-Downloads, Weiterhoeren auf allen Geraeten.",
+    "overview": "Music Look macht aus der Musik-Bibliothek deines Jellyfin-Servers eine Spotify-aehnliche Oberflaeche: Startseite mit Playlists und Mixen, Spotify-Playlists importieren, Playlists teilen, Jam, Songtexte, Equalizer, Offline-Downloads, Statistik und Weiterhoeren auf jedem Geraet. Nur fuer Jellyfin 12.x.",
+    "owner": "Chris-coder-lab",
+    "category": "General",
+    "imageUrl": "",
+    "versions": [
+      {
+        "version": "2.8.0.0",
+        "changelog": "- **Lautheit anheben (ein/aus):** Im Equalizer-Dialog neue Zeile „Lautheit anheben“: Aus · +4 dB (wie Spotify) · +7 dB (laut). Jellyfins eigene Angleichung zielt auf −18 LUFS, Spotify auf −14; deshalb klingen Jellyfin-Titel bei gleicher Reglerstellung zurückhaltender. Ein Begrenzer arbeitet auf dem Pegel nach Jellyfins Angleichung und verhindert Übersteuern; bei leiser gemasterten Titeln kommt die volle Anhebung an, bei bereits vollen Aufnahmen wird nur begrenzt. Voreinstellungen (Musik, Bass …) ändern die Lautheit nicht. Standard: Aus.\n- **Test-Kanal für Releases:** Ein Tag `test-v…` baut als Pre-Release und trägt nur `manifest-test.json` ein, sodass Testbuilds über ein zweites Repository in Jellyfin installiert werden können, ohne das stabile Manifest zu ändern.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v2.8.0.0/musiclook_2.8.0.0.zip",
+        "checksum": "C314609F3EACB70A2818C7D14A7B3914",
+        "timestamp": "2026-11-30T21:05:51Z"
+      }
+    ]
+  }
+]
