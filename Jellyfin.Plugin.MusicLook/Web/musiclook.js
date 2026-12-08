@@ -43,10 +43,10 @@
       plusTitle: 'Zu Playlist hinzufügen', share: 'Teilen', shareTitle: 'Playlist teilen',
       shareHint: 'Wähle Personen, die diese Playlist sehen dürfen. Entfernst du ein Häkchen, verliert die Person den Zugriff.',
       canEdit: 'darf bearbeiten', save: 'Speichern', noUsers: 'Keine weiteren Benutzer vorhanden.', usersFailed: 'Benutzerliste nicht verfügbar.',
-      shareOnlyOwner: 'Nur der Besitzer kann eine Playlist teilen.', saved: 'Gespeichert', someFailed: '{0} Änderung(en) fehlgeschlagen',
+      shareOnlyOwner: 'Nur der Besitzer kann eine Playlist teilen.', saved: 'Gespeichert', someFailed: '{0} Änderung(en) fehlgeschlagen', saveFailed: 'Speichern fehlgeschlagen',
       jam: 'Jam', jamTitle: 'Jam', jamIntro: 'Starte eine Jam: Alle in der Jam fügen Titel zur gemeinsamen Warteschlange hinzu, sie wird nacheinander abgespielt.',
       jamStart: 'Jam starten', jamCodePh: 'Code eingeben (6 Zeichen)', jamJoin: 'Beitreten', jamInvalid: 'Ungültiger Code', jamNotFound: 'Jam nicht gefunden oder voll',
-      jamStartFail: 'Jam konnte nicht gestartet werden', jamCode: 'Code: {0} · {1} Teilnehmer', jamEmpty: 'Die Warteschlange ist leer. Nutze das „+“ an Titeln und Alben.',
+      jamStartFail: 'Jam konnte nicht gestartet werden', jamInviteHint: 'Andere scannen den QR-Code oder öffnen den Link und sind sofort in der Jam.', jamCopy: 'Link kopieren', jamCopied: 'Link kopiert', jamShare: 'Teilen …', jamJoined: 'Jam beigetreten', jamCode: 'Code: {0} · {1} Teilnehmer', jamEmpty: 'Die Warteschlange ist leer. Nutze das „+“ an Titeln und Alben.',
       jamNext: 'Nächster Titel', jamLeave: 'Jam verlassen', jamEnded: 'Jam beendet', jamAdded: 'Zur Jam hinzugefügt', jamAddFail: 'Jam: Hinzufügen fehlgeschlagen',
       jamOwnOnly: 'Nur eigene Titel entfernbar', diagTitle: 'Diagnose', diagCopy: 'Kopieren', diagCopied: 'Bericht kopiert', diagRefresh: 'Aktualisieren', diagBusy: 'Wird erstellt …', diagOffer: 'Music Look konnte nicht vollständig geladen werden.', jamNoSession: 'Wiedergabe konnte nicht gestartet werden', jamQueueEnd: 'Ende der Warteschlange erreicht.', track: 'Titel'
     },
@@ -58,10 +58,10 @@
       plusTitle: 'Add to playlist', share: 'Share', shareTitle: 'Share playlist',
       shareHint: 'Choose who may see this playlist. Removing a tick removes their access.',
       canEdit: 'can edit', save: 'Save', noUsers: 'There are no other users.', usersFailed: 'User list not available.',
-      shareOnlyOwner: 'Only the owner can share a playlist.', saved: 'Saved', someFailed: '{0} change(s) failed',
+      shareOnlyOwner: 'Only the owner can share a playlist.', saved: 'Saved', someFailed: '{0} change(s) failed', saveFailed: 'Could not save',
       jam: 'Jam', jamTitle: 'Jam', jamIntro: 'Start a Jam: everyone in the Jam adds tracks to a shared queue that plays one after another.',
       jamStart: 'Start Jam', jamCodePh: 'Enter code (6 characters)', jamJoin: 'Join', jamInvalid: 'Invalid code', jamNotFound: 'Jam not found or full',
-      jamStartFail: 'Could not start the Jam', jamCode: 'Code: {0} · {1} members', jamEmpty: 'The queue is empty. Use the "+" on tracks and albums.',
+      jamStartFail: 'Could not start the Jam', jamInviteHint: 'Others scan the QR code or open the link and are in the Jam right away.', jamCopy: 'Copy link', jamCopied: 'Link copied', jamShare: 'Share …', jamJoined: 'Joined the Jam', jamCode: 'Code: {0} · {1} members', jamEmpty: 'The queue is empty. Use the "+" on tracks and albums.',
       jamNext: 'Next track', jamLeave: 'Leave Jam', jamEnded: 'Jam ended', jamAdded: 'Added to the Jam', jamAddFail: 'Jam: could not add',
       jamOwnOnly: 'You can only remove your own tracks', diagTitle: 'Diagnostics', diagCopy: 'Copy', diagCopied: 'Report copied', diagRefresh: 'Refresh', diagBusy: 'Creating …', diagOffer: 'Music Look could not be loaded completely.', jamNoSession: 'Playback could not be started', jamQueueEnd: 'End of the queue reached.', track: 'Track'
     }
@@ -227,6 +227,7 @@
     lastKey = ck;
     if (!client() || !uid()) { setMusic(false); emitRoute({ kind: 'none' }); return; }
     maybeResumeJam();
+    maybeJoinInvite();
     var hp = hashParts();
     if (isLibraryRoute()) {
       setMusic(true);
@@ -518,25 +519,25 @@
 
       var go = button('ml-pill ml-primary', T('save'));
       go.addEventListener('click', function () {
-        go.disabled = true;
-        var failed = 0, jobs = [];
+        // Die ganze Freigabeliste geht in einer einzigen Anfrage an den Server. Der Einzel-Aufruf (POST Playlists/{id}/Users/{Nutzer})
+        // sucht die Playlist mit der Kennung des NEUEN Nutzers; der darf eine private Playlist noch nicht sehen, und der Server bricht ab.
+        var shown = {}, out = [], changed = false;
+        boxes.forEach(function (b) { shown[b.key] = true; });
+        shares.forEach(function (sh) { if (!shown[nid(sh.UserId)]) out.push({ UserId: sh.UserId, CanEdit: !!sh.CanEdit }); });   // Nutzer, die diese Liste nicht anzeigt, bleiben wie sie sind
         boxes.forEach(function (b) {
           var had = b.key in current;
-          if (b.box.checked && (!had || current[b.key] !== b.edit.checked)) {
-            jobs.push(function () {
-              return call('POST', 'Playlists/' + playlistId + '/Users/' + b.id, null, { CanEdit: b.edit.checked })
-                .catch(function () { failed++; });
-            });
-          } else if (!b.box.checked && had) {
-            jobs.push(function () {
-              return call('DELETE', 'Playlists/' + playlistId + '/Users/' + b.id).catch(function () { failed++; });
-            });
-          }
+          if (b.box.checked) out.push({ UserId: b.id, CanEdit: !!b.edit.checked });
+          if (b.box.checked !== had || (had && b.box.checked && current[b.key] !== b.edit.checked)) changed = true;
         });
-        jobs.reduce(function (p, job) { return p.then(job); }, Promise.resolve()).then(function () {
+        if (!changed) { ui.close(); return; }
+        go.disabled = true;
+        call('POST', 'Playlists/' + playlistId, null, { Users: out }).then(function () {
           go.disabled = false;
-          toast(failed ? T('someFailed', failed) : T('saved'));
-          if (!failed) ui.close();
+          toast(T('saved'));
+          ui.close();
+        }, function () {
+          go.disabled = false;
+          toast(T('saveFailed'));
         });
       });
       ui.sheet.appendChild(go);
@@ -861,6 +862,7 @@
     }
 
     body.appendChild(el('div', 'ml-muted', T('jamCode', s.code, s.members.length)));
+    body.appendChild(jamInviteBox(s.code));
     var ids = s.queue.map(function (q) { return q.itemId; });
     itemNames(ids).then(function () {
       if (!body.isConnected || jam.state !== s) return;
@@ -895,6 +897,60 @@
       });
       body.appendChild(next); body.appendChild(leave);
     }, function () { body.appendChild(el('div', 'ml-muted', T('loadFailed'))); });
+  }
+
+  // Einladung: Link, der beim Oeffnen automatisch der Jam beitritt, dazu QR-Code zum Scannen (kein Code zum Eintippen noetig)
+  function jamLink(code) {
+    if (api.app && typeof api.app.jamLink === 'function') { try { return api.app.jamLink(code); } catch (e) { /* Rueckfall */ } }
+    return location.href.split('#')[0] + '#/home?mljam=' + code;
+  }
+  function jamInviteBox(code) {
+    var link = jamLink(code);
+    var box = el('div', 'ml-jam-invite');
+    box.appendChild(el('div', 'ml-sheet-note ml-center', T('jamInviteHint')));
+    var svg = null;
+    try { svg = api.app && typeof api.app.qrSvg === 'function' ? api.app.qrSvg(link) : null; } catch (e) { svg = null; }
+    if (svg) {
+      var q = el('div', 'ml-qr'), frame = el('div', 'ml-qr-code');
+      frame.appendChild(svg); q.appendChild(frame); box.appendChild(q);
+    }
+    var inp = el('input', 'ml-field ml-share-url');
+    inp.type = 'text'; inp.readOnly = true; inp.value = link; inp.setAttribute('aria-label', T('jamCopy'));
+    inp.addEventListener('focus', function () { try { inp.select(); } catch (e) { /* ignorieren */ } });
+    box.appendChild(inp);
+    var row = el('div', 'ml-jam-invite-btns');
+    var copy = button('ml-pill', T('jamCopy'));
+    copy.addEventListener('click', function () {
+      copyPlain(link).then(function () { toast(T('jamCopied')); }, function () { try { inp.focus(); inp.select(); } catch (e) { /* ignorieren */ } });
+    });
+    row.appendChild(copy);
+    if (navigator.share) {
+      var share = button('ml-pill', T('jamShare'));
+      share.addEventListener('click', function () { navigator.share({ title: 'Jam', text: T('jamInviteHint'), url: link }).then(null, function () { /* abgebrochen */ }); });
+      row.appendChild(share);
+    }
+    box.appendChild(row);
+    return box;
+  }
+
+  // Einladungslink (#/home?mljam=CODE): der Code wird gemerkt (auch wenn erst die Anmeldung kommt), aus der Adresse genommen und nach der Anmeldung beigetreten.
+  var INVITE_RE = /[?&]mljam=([A-Za-z0-9]{6})(?:&|$)/;
+  function captureInvite() {
+    var m = INVITE_RE.exec(location.hash || '');
+    if (!m) return;
+    var code = m[1].toUpperCase();
+    if (CODE_RE.test(code)) safeStore('ml.jamInvite', code + '|' + Date.now());
+    try { history.replaceState(null, '', location.href.replace(/([?&])mljam=[^&]*&?/, '$1').replace(/[?&]$/, '')); } catch (e) { /* Code bleibt sichtbar */ }
+  }
+  function maybeJoinInvite() {
+    if (!uid()) return;
+    var raw = safeStore('ml.jamInvite');
+    if (!raw) return;
+    safeStore('ml.jamInvite', null);
+    var parts = String(raw).split('|'), code = parts[0];
+    if (!CODE_RE.test(code) || Date.now() - (+parts[1] || 0) > 3600000) return;
+    jam.startedSeq = null;   // beim Beitritt den laufenden Titel direkt mithoeren
+    call('POST', 'MusicLook/Jam/' + code + '/Join').then(function (st) { applyJamState(st); toast(T('jamJoined')); openJamSheet(); }, function () { toast(T('jamNotFound')); });
   }
 
   function openJamSheet() {
@@ -1198,6 +1254,8 @@
     api.guard = guard;
   }
 
+  captureInvite();
+  window.addEventListener('hashchange', captureInvite);
   if (document.body) init(); else document.addEventListener('DOMContentLoaded', init);
   watchApp();
   if (/[?&]mldiag=1/.test(location.hash)) setTimeout(function () { try { showDiag(); } catch (e) { /* ignorieren */ } }, 2500);

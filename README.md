@@ -38,6 +38,17 @@
 
 Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugin ist nicht von Spotify, es greift nur auf deine eigenen Musikdateien zu und kopiert keine Spotify-Inhalte (beim Import wird nur die Titelliste mit deiner Bibliothek abgeglichen).
 
+## Neu in 2.9
+- **Jellyfins eigene Player-Leiste** (Startseite u. a.): Antippen öffnet jetzt Music Look statt der alten Wiedergabeseite.
+- **Künstler direkt aus der Titelzeile** anklicken (wie beim Album); „Zurück“ führt an dieselbe Stelle.
+- **Credits klickbar:** Interpret, Album und Genre öffnen die zugehörige Seite.
+- **Songtext rechts** läuft am Computer jetzt mit und wechselt beim nächsten Titel; die Symbole für Songtext und Warteschlange leuchten grün, solange die Ansicht offen ist, und zeigen per Hinweistext, was sie tun.
+- **Playlist für weitere Nutzer freigeben** klappt auch bei privaten Playlists (eine Anfrage statt Einzelaufrufen).
+- **Jam mit QR-Code und Link:** „Jam starten“ legt die Jam an und zeigt sofort QR-Code und Einladungslink; wer ihn öffnet, ist ohne Eintippen dabei. Läuft schon eine Jam, heißt der Eintrag „Zur Jam hinzufügen“.
+- **Nie Stille nach dem letzten Titel:** Gibt es keine passenden Titel zum Anhängen, kommt zufällige Musik aus deiner Bibliothek.
+- **Genres ohne Doppelte:** Verschiedene Schreibweisen (Bindestrich, Groß-/Kleinschreibung, Akzente, „A/B“ gegen „B/A“) sind eine Karte.
+- **Genre-Ansicht mit durchgehendem Farbverlauf** von links oben nach rechts unten statt Flickenteppich.
+
 ## Neu in 2.8
 - **Lautheit anheben:** Im Equalizer-Dialog (Aus · +4 dB wie Spotify · +7 dB laut), mit Begrenzer gegen Übersteuern. Standard: Aus.
 
@@ -121,16 +132,16 @@ Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugi
 - Auf GitHub: `Chris-coder-lab/jellyfin-plugin-musiclook`.
 
 ## Voraussetzungen
-- Jellyfin 12.0 oder neuer (getestet gegen den Quellcode von 12.0 und 12.2)
+- Jellyfin 12.0 oder neuer (getestet gegen den Quellcode von 12.0 und 12.2 und live auf einem laufenden Jellyfin-12-Server)
 - Kein weiteres Plugin nötig: Das Plugin fügt sein Script selbst in die Startseite der Web-Oberfläche ein.
 - Funktioniert in der Web-Oberfläche und in der offiziellen Android-App (Web-Wrapper). Nicht in Swiftfin, Findroid oder nativen TV-Apps: Die Oberfläche ist eine Erweiterung der Web-Oberfläche, native Apps laden sie nicht. Swiftfin selbst ist laut seiner Dokumentation ein Videoclient ohne Unterstützung für Musik und Playlists. Das Plugin verändert nichts an den API-Antworten, die Swiftfin nutzt (Filme, Serien usw.); Geräte, die laut Server keine Musik abspielen können, werden in der Geräteauswahl nicht angeboten.
 
 ## Bauen und veröffentlichen
 1. Ordner als GitHub-Repository `jellyfin-plugin-musiclook` hochladen.
-2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v2.8.0.0 && git push origin v2.8.0.0`.
+2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v2.9.0.0 && git push origin v2.9.0.0`.
 3. Der Workflow baut die ZIP, legt das Release an und trägt die neue Version selbst in `manifest.json` ein (Bot-Commit auf `main`). Vor dem nächsten Tag deshalb `git pull` ausführen.
 
-**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v2.8.0.0 && git push origin test-v2.8.0.0`, auch von einem Branch) baut dieselbe ZIP als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v2.8.0.0` auf denselben Stand setzen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
+**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v2.9.0.0 && git push origin test-v2.9.0.0`, auch von einem Branch) baut dieselbe ZIP als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v2.9.0.0` auf denselben Stand setzen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
 
 ## Installieren
 Jellyfin → Dashboard → Plugins → Repositories → neues Repository:
@@ -172,7 +183,7 @@ Dann im Katalog Music Look installieren, Jellyfin neu starten und die Web-Oberfl
 
 **Herunterladen:** Packt die Titel einer Playlist als ZIP und lädt sie auf das Gerät (nur Titel, die der Benutzer herunterladen darf). In der offiziellen Android-App wird dafür deren Download-Funktion genutzt, im Browser der normale Download.
 
-**Jam:** Gemeinsame Warteschlange. Jemand startet einen Jam und bekommt einen 6-stelligen Code, andere treten bei und hängen Titel hinten an. Reihenfolge ist für alle gleich. Sitzungen liegen nur im Arbeitsspeicher und enden nach 6 Stunden ohne Aktivität oder beim Neustart von Jellyfin.
+**Jam:** Gemeinsame Warteschlange. Jemand startet einen Jam (im Menü eines Titels, Albums oder einer Playlist: „Jam starten“) und bekommt einen QR-Code und einen Einladungslink; wer ihn scannt oder öffnet, tritt automatisch bei (der 6-stellige Code lässt sich weiter von Hand eingeben). Alle hängen Titel hinten an. Reihenfolge ist für alle gleich. Sitzungen liegen nur im Arbeitsspeicher und enden nach 6 Stunden ohne Aktivität oder beim Neustart von Jellyfin.
 
 **Look in der klassischen Ansicht:** Abgerundete Karten, Reiter als Chips, Wischen zwischen Reitern, Plus-Button bei Titeln/Alben/Künstlern, Schrift Figtree (vom Plugin selbst ausgeliefert), Akzentfarbe einstellbar.
 
@@ -256,7 +267,7 @@ Es wird **keine zusätzliche App** installiert. Downloads, Verwaltung und Abspie
 
 **Werden Daten an Spotify oder andere Dienste gesendet?** Das Script sendet nichts an Dritte. Der Spotify-Import liest die öffentlichen Einbettungsseiten von Spotify über deinen Jellyfin-Server, nur um die Titelliste abzugleichen. Das ist keine offizielle Schnittstelle und kann sich jederzeit ändern.
 
-**Was ist getestet?** Das Plugin ist gegen den Quellcode von Jellyfin 12.0/12.2 und in einem Browser mit einer nachgebauten Seite (viele automatische Prüfungen, siehe unten bei „Grenzen“) geprüft. Auf einem echten Server kann es noch Abweichungen geben – bitte melde sie als [Issue](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/issues/new/choose) mit Jellyfin-Version, Browser/App und einer kurzen Beschreibung.
+**Was ist getestet?** Das Plugin ist gegen den Quellcode von Jellyfin 12.0/12.2, in einem Browser mit einer nachgebauten Seite (viele automatische Prüfungen, siehe unten bei „Grenzen“) und zusätzlich live auf einem laufenden Jellyfin-12-Server geprüft. Neue Versionen erscheinen zuerst im Test-Kanal und werden dort auf dem Server ausprobiert, bevor sie stabil werden. Das deckt nicht jede Jellyfin-Version, jeden Browser und jedes Gerät ab – bitte melde Abweichungen als [Issue](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/issues/new/choose) mit Jellyfin-Version, Browser/App und einer kurzen Beschreibung.
 
 **Wie kann ich helfen?** Fehler melden, Wünsche äußern oder das Projekt mit einem Stern markieren. Hinweise zum Mitmachen stehen in [CONTRIBUTING.md](CONTRIBUTING.md).
 

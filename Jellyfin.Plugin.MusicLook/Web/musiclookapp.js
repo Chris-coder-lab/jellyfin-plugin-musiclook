@@ -142,7 +142,7 @@
       privateBadge: 'Privat', publicBadge: 'Öffentlich', sharedBadge: 'Mit dir geteilt', invite: 'Mitwirkende einladen',
       mShare: 'Teilen', mAddHere: 'Zu dieser Playlist hinzufügen', mEdit: 'Playlist bearbeiten', mDetails: 'Name und Details', mCover: 'Cover ändern',
       mDelete: 'Playlist löschen', mDownload: 'Herunterladen', mQueue: 'Zur Warteschlange hinzufügen', mAddOther: 'Zu einer anderen Playlist hinzufügen',
-      mInvite: 'Mitwirkende einladen', mJam: 'Jam starten', mLeave: 'Aus meiner Bibliothek entfernen', mPrivate: 'Auf privat umstellen', mPublic: 'Öffentlich machen',
+      mInvite: 'Mitwirkende einladen', mJam: 'Jam starten', mJamAdd: 'Zur Jam hinzufügen', mLeave: 'Aus meiner Bibliothek entfernen', mPrivate: 'Auf privat umstellen', mPublic: 'Öffentlich machen',
       mAddToPlaylist: 'Zu Playlist hinzufügen', mEditMeta: 'Metadaten bearbeiten', mDeleteFile: 'Datei löschen', delFileTitle: 'Datei löschen?', delFileText: '„{0}“ wird vom Server gelöscht, auch die Datei auf der Festplatte. Das lässt sich nicht rückgängig machen.', delAlbumText: 'Das Album „{0}“ wird mit allen Titeln vom Server gelöscht, auch die Dateien auf der Festplatte. Das lässt sich nicht rückgängig machen.', delFileDone: 'Gelöscht', delNoRight: 'Keine Berechtigung, diesen Eintrag zu löschen', editSaved: 'Gespeichert', editNoImg: 'Bild entfernen', fArtists: 'Künstler (mehrere mit ; trennen)', fAlbum: 'Album', fAlbumArtists: 'Album-Künstler (mehrere mit ; trennen)', fIndex: 'Titelnummer', fDisc: 'CD-Nummer', fYear: 'Jahr', fGenres: 'Genres (mehrere mit ; trennen)', mRemoveFromPlaylist: 'Aus dieser Playlist entfernen', mAlbum: 'Album anzeigen', mArtist: 'Künstler*in aufrufen',
       mSpeed: 'Geschwindigkeit ändern', mRadio: 'Zum Song-Radio', mInfo: 'Songinfos', mUnlike: 'Aus Lieblingssongs entfernen', mLike: 'Zu Lieblingssongs hinzufügen',
       mClassic: 'Klassische Ansicht', mSpotify: 'Spotify-Ansicht', mNewPlaylist: 'Neue Playlist erstellen',
@@ -186,7 +186,7 @@
       privateBadge: 'Private', publicBadge: 'Public', sharedBadge: 'Shared with you', invite: 'Invite collaborators',
       mShare: 'Share', mAddHere: 'Add to this playlist', mEdit: 'Edit playlist', mDetails: 'Name and details', mCover: 'Change cover',
       mDelete: 'Delete playlist', mDownload: 'Download', mQueue: 'Add to queue', mAddOther: 'Add to another playlist',
-      mInvite: 'Invite collaborators', mJam: 'Start a Jam', mLeave: 'Remove from my library', mPrivate: 'Make private', mPublic: 'Make public',
+      mInvite: 'Invite collaborators', mJam: 'Start a Jam', mJamAdd: 'Add to Jam', mLeave: 'Remove from my library', mPrivate: 'Make private', mPublic: 'Make public',
       mAddToPlaylist: 'Add to playlist', mEditMeta: 'Edit metadata', mDeleteFile: 'Delete file', delFileTitle: 'Delete file?', delFileText: '"{0}" will be deleted from the server, including the file on disk. This cannot be undone.', delAlbumText: 'The album "{0}" and all its tracks will be deleted from the server, including the files on disk. This cannot be undone.', delFileDone: 'Deleted', delNoRight: 'No permission to delete this item', editSaved: 'Saved', editNoImg: 'Remove image', fArtists: 'Artists (separate with ;)', fAlbum: 'Album', fAlbumArtists: 'Album artists (separate with ;)', fIndex: 'Track number', fDisc: 'Disc number', fYear: 'Year', fGenres: 'Genres (separate with ;)', mRemoveFromPlaylist: 'Remove from this playlist', mAlbum: 'Go to album', mArtist: 'Go to artist',
       mSpeed: 'Change speed', mRadio: 'Go to song radio', mInfo: 'Song info', mUnlike: 'Remove from Liked Songs', mLike: 'Add to Liked Songs',
       mClassic: 'Classic view', mSpotify: 'Spotify view', mNewPlaylist: 'Create new playlist',
@@ -2468,9 +2468,12 @@
     return ids.reduce(function (p, id) { return p.then(function () { return setFavorite(id, on); }); }, Promise.resolve());
   }
 
+  // Laeuft schon eine Jam, kommen die Titel dazu. Sonst startet die Jam jetzt und zeigt gleich QR-Code und Link zum Einladen.
   function jamWith(ids) {
-    return ML.jamAddIds(ids).then(function () { toast(t('jamAdded')); }, function () { toast(t('jamFailed')); });
+    var had = !!ML.jamState().code;
+    return ML.jamAddIds(ids).then(function () { if (had) toast(t('jamAdded')); else ML.openJamSheet(); }, function () { toast(t('jamFailed')); });
   }
+  function jamLabel() { return t(ML.jamState().code ? 'mJamAdd' : 'mJam'); }
 
   // Empfehlungen: aehnliche Titel zu einem oder mehreren Ausgangstiteln. Zuerst die eigene Stilbewertung (Taste), nur wenn sie nichts
   // Brauchbares liefert (zu kleine Bibliothek, Fehler, Zeitueberschreitung) Jellyfins Sofortmix.
@@ -2524,6 +2527,22 @@
   // Autoplay: nach dem letzten Titel geht es mit passenden Titeln weiter (Standard: an).
   function autoplayOn() { try { return window.localStorage.getItem('ml.autoplay') !== '0'; } catch (e) { return true; } }
   function setAutoplay(on) { try { window.localStorage.setItem('ml.autoplay', on ? '1' : '0'); } catch (e) { /* nur fuer diese Sitzung */ } }
+  // Titel fuer die Fortsetzung nach dem letzten Titel: zuerst passende (Sofortmix), und wenn es keine neuen gibt, zufaellige Musik
+  // aus der Bibliothek. Besser irgendein Titel als Stille. Gibt Titel-IDs zurueck, die noch nicht in der Warteschlange (have) sind.
+  function autoNext(seeds, have) {
+    function fresh(items) {
+      var out = [], seen = {};
+      (items || []).forEach(function (i) { var k = nid(i.Id); if (!have[k] && !seen[k] && out.length < 25) { seen[k] = 1; out.push(i.Id); } });
+      return out;
+    }
+    return loadSongMix(seeds, 40).then(null, function () { return []; }).then(function (items) {
+      var ids = fresh(items);
+      if (ids.length) return ids;
+      return musicLibsOnly().then(function (libs) {
+        return perLibrary(libs, { IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'Random', Limit: 80, Fields: 'ParentId' }, null, 0);
+      }).then(function (any) { ML.dlog('Autoplay: keine aehnlichen Titel, nehme zufaellige Musik (' + (any || []).length + ')'); return fresh(any); }, function () { return []; });
+    });
+  }
 
   function songRadio(track) {
     return itemCat(track.Id).then(function (cat) {
@@ -4054,7 +4073,7 @@
       { hidden: !(track.ArtistItems && track.ArtistItems.length), icon: 'person', label: t('mArtist'), run: function () { openArtist(track.ArtistItems); } },
       { icon: 'speed', label: t('mSpeed'), run: openSpeed },
       { icon: 'moon', label: t('sleepMenu'), run: function () { Sleep.open(); } },
-      { hidden: !ML.config().jamEnabled, icon: 'group', label: t('mJam'), run: function () { jamWith([track.Id]); } },
+      { hidden: !ML.config().jamEnabled, icon: 'group', label: jamLabel(), run: function () { jamWith([track.Id]); } },
       { hidden: !isMusicCat(catMemo[nid(track.Id)]), icon: 'radio', label: t('mRadio'), run: function () { songRadio(track); } },
       { icon: 'info', label: t('mInfo'), run: function () { openSongInfo(track); } },
       editEntry(track, function () { if (ctx.reload) ctx.reload(); }),
@@ -4077,6 +4096,17 @@
     return h;
   }
 
+  // Kuenstlername in einer Titelzeile: Antippen oeffnet den Kuenstler (ohne den Titel zu starten), wie beim Album.
+  function artistLink(track, name) {
+    var ai = track.ArtistItems || [];
+    var first = ai.filter(function (a) { return a && a.Name === name && ID_RE.test(String(a.Id || '')); })[0] || ai.filter(function (a) { return a && ID_RE.test(String(a.Id || '')); })[0];
+    if (!first) return document.createTextNode(name);
+    var a = el('span', 'ml-track-artist', name);
+    a.setAttribute('role', 'link');
+    a.addEventListener('click', function (e) { e.stopPropagation(); openArtist([first]); });
+    return a;
+  }
+
   function trackRowWide(track, i, ctx) {
     var row = el('div', 'ml-track ml-trow' + (ctx.kind === 'album' ? ' ml-trow-2' : ''));
     row.dataset.id = track.Id;
@@ -4093,7 +4123,7 @@
     var sub = firstArtist(track);
     var subEl = el('div', 'ml-track-sub');
     var bd = offBadge(); bd.hidden = !OFF.has(track.Id); subEl.appendChild(bd);
-    if (sub) subEl.appendChild(document.createTextNode(sub));
+    if (sub) subEl.appendChild(artistLink(track, sub));
     tx.appendChild(subEl);
     main.appendChild(tx);
     row.appendChild(main);
@@ -4128,7 +4158,7 @@
     var sub = firstArtist(track);
     var subEl = el('div', 'ml-track-sub');
     var bd = offBadge(); bd.hidden = !OFF.has(track.Id); subEl.appendChild(bd);
-    if (sub) subEl.appendChild(document.createTextNode(sub));
+    if (sub) subEl.appendChild(ctx.edit ? document.createTextNode(sub) : artistLink(track, sub));
     main.appendChild(subEl);
 
     if (ctx.edit) {
@@ -4346,7 +4376,7 @@
         { icon: 'queue', label: t('mQueue'), run: function () { queueIds(ids); } },
         { icon: 'playlist_add', label: t('mAddOther'), run: function () { addToPlaylist(ids, { excludeId: pl.id }); } },
         { hidden: !info.isOwner, icon: 'person_add', label: t('mInvite'), run: function () { ML.openShareSheet(pl.id); } },
-        { hidden: !jamOk, icon: 'group', label: t('mJam'), run: function () { jamWith(ids); } },
+        { hidden: !jamOk, icon: 'group', label: jamLabel(), run: function () { jamWith(ids); } },
         { hidden: !(info.sharedWithMe && !info.isOwner), icon: 'close', label: t('mLeave'), run: function () { leavePlaylist(ctx); } },
         { hidden: !info.isOwner, icon: info.isPublic ? 'lock' : 'public', label: info.isPublic ? t('mPrivate') : t('mPublic'), run: function () { toggleVisibility(ctx); } }
       ];
@@ -4357,7 +4387,7 @@
         } },
         { icon: 'playlist_add', label: t('mAddToPlaylist'), run: function () { addToPlaylist(ids); } },
         { icon: 'queue', label: t('mQueue'), run: function () { queueIds(ids); } },
-        { hidden: !jamOk, icon: 'group', label: t('mJam'), run: function () { jamWith(ids); } },
+        { hidden: !jamOk, icon: 'group', label: jamLabel(), run: function () { jamWith(ids); } },
         { hidden: !albumArtistItems(ctx.album).length, icon: 'person', label: t('mArtist'), run: function () { openArtist(albumArtistItems(ctx.album)); } },
         editEntry(ctx.album, function () { if (ctx.reload) ctx.reload(); }),
         deleteFileEntry(ctx.album, leaveDetail)
@@ -4372,7 +4402,7 @@
         } },
         { icon: 'queue', label: t('mQueue'), run: function () { queueIds(ids); } },
         { icon: 'playlist_add', label: t('mAddToPlaylist'), run: function () { addToPlaylist(ids); } },
-        { hidden: !jamOk, icon: 'group', label: t('mJam'), run: function () { jamWith(ids); } },
+        { hidden: !jamOk, icon: 'group', label: jamLabel(), run: function () { jamWith(ids); } },
         { hidden: !isSmart, icon: 'del', label: t('smartDelete'), danger: true, run: function () { Smart.byId(ctx.mix.id).then(function (r) { if (r) Smart.confirmRemove(r, leaveDetail); }); } }
       ];
     }
@@ -4443,7 +4473,7 @@
         deviceNote: 'Lautsprecher und Bluetooth dieses Geräts stellst du in den Systemeinstellungen des Geräts ein.',
         connectedTo: 'Auf {0}', devicePick: 'Wiedergabegerät wählen',
         lyrics: 'Songtext', lyricsNone: 'Kein Songtext vorhanden. Lege eine .lrc- oder .txt-Datei mit exakt dem gleichen Namen wie die Musikdatei in deren Ordner.',
-        lyricsMore: 'Songtext anzeigen', lyricsLoading: 'Lade Songtext …',
+        lyricsMore: 'Songtext anzeigen', lyricsLoading: 'Lade Songtext …', lyricsShow: 'Songtext anzeigen', lyricsHide: 'Songtext ausblenden', queueShow: 'Warteschlange anzeigen', queueHide: 'Warteschlange ausblenden',
         credits: 'Credits', fromAlbum: 'Aus dem Album', openQueue: 'Warteschlange öffnen', fullInfo: 'Songinfos',
         roleComposer: 'Komponist*in', roleLyricist: 'Texter*in', roleProducer: 'Produzent*in', roleArranger: 'Arrangeur*in', roleConductor: 'Dirigent*in',
         roleArtist: 'Interpret*in', roleAlbumArtist: 'Album-Künstler*in', roleGenre: 'Genre', roleYear: 'Jahr', roleAlbum: 'Album',
@@ -4468,7 +4498,7 @@
         deviceNote: 'Speakers and Bluetooth of this device are chosen in the system settings of the device.',
         connectedTo: 'On {0}', devicePick: 'Choose playback device',
         lyrics: 'Lyrics', lyricsNone: 'No lyrics available. Put a .lrc or .txt file with exactly the same name as the music file in its folder.',
-        lyricsMore: 'Show lyrics', lyricsLoading: 'Loading lyrics …',
+        lyricsMore: 'Show lyrics', lyricsLoading: 'Loading lyrics …', lyricsShow: 'Show lyrics', lyricsHide: 'Hide lyrics', queueShow: 'Show queue', queueHide: 'Hide queue',
         credits: 'Credits', fromAlbum: 'From the album', openQueue: 'Open queue', fullInfo: 'Song info',
         roleComposer: 'Composer', roleLyricist: 'Lyricist', roleProducer: 'Producer', roleArranger: 'Arranger', roleConductor: 'Conductor',
         roleArtist: 'Performed by', roleAlbumArtist: 'Album artist', roleGenre: 'Genre', roleYear: 'Year', roleAlbum: 'Album',
@@ -6084,7 +6114,7 @@
       { icon: 'share', label: t('mShare'), run: function () { openShare({ url: linkFor(a.Id), title: a.Name, subtitle: t('artist'), cover: itemImg(a, 120), note: '' }); } },
       { hidden: !ids.length, icon: 'queue', label: t('mQueue'), run: function () { queueIds(ids); } },
       { hidden: !ids.length, icon: 'playlist_add', label: t('mAddToPlaylist'), run: function () { addToPlaylist(ids); } },
-      { hidden: !ids.length || !ML.config().jamEnabled, icon: 'group', label: t('mJam'), run: function () { jamWith(ids); } },
+      { hidden: !ids.length || !ML.config().jamEnabled, icon: 'group', label: jamLabel(), run: function () { jamWith(ids); } },
       editEntry(a, function () { if (ctx.reload) ctx.reload(); })
     ]);
   }
@@ -7766,19 +7796,30 @@
         return call('GET', 'MusicGenres', p).then(function (r2) { return (r2 && r2.Items) || []; });
       });
     }
+    // Schluessel, unter dem Schreibweisen als ein Genre gelten (Gross/Klein, Akzente, Trennzeichen, Reihenfolge bei "A/B")
+    function cleanOf(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim(); }
+    function keyOf(n) {
+      var parts = String(n || '').split(/\s*[\/;,&|]\s*/).map(function (p) { return cleanOf(p).replace(/\s/g, ''); }).filter(Boolean);
+      return parts.length ? parts.sort().join('|') : String(n || '').toLowerCase();
+    }
     function list(force) {
       if (!force && cache.list && cache.uid === uid() && Date.now() - cache.at < 10 * 60000) return Promise.resolve(cache.list);
       return musicLibsOnly().then(function (ids) {
         return Promise.all((ids.length ? ids : [null]).map(function (id) { return fetchFor(id).catch(function () { return []; }); }));
       }).then(function (lists) {
-        var byName = {};
+        var byKey = {};
         [].concat.apply([], lists).forEach(function (g) {
           if (!g || !g.Name || !ID_RE.test(nid(g.Id))) return;
-          var k = g.Name.toLowerCase();
-          if (!byName[k]) byName[k] = { id: nid(g.Id), name: g.Name, songs: g.SongCount || 0 };
-          else byName[k].songs += g.SongCount || 0;
+          var k = keyOf(g.Name), c = cleanOf(g.Name), n = g.SongCount || 0;
+          var e = byKey[k] || (byKey[k] = { id: nid(g.Id), name: g.Name, songs: 0, ids: [], names: [], cl: {}, best: -1 });
+          // Der Server filtert ueber den bereinigten Namen: gleiche bereinigte Namen liefern dieselben Titel (nicht doppelt zaehlen, eine Kennung genuegt)
+          if (!e.cl[c]) { e.cl[c] = { n: n, id: nid(g.Id), name: g.Name }; } else if (n > e.cl[c].n) e.cl[c].n = n;
+          if (n > e.best) { e.best = n; e.id = nid(g.Id); e.name = g.Name; }
         });
-        var out = Object.keys(byName).map(function (k) { return byName[k]; });
+        var out = Object.keys(byKey).map(function (k) {
+          var e = byKey[k]; e.songs = Object.keys(e.cl).reduce(function (a, c) { return a + e.cl[c].n; }, 0);
+          e.ids = Object.keys(e.cl).map(function (c) { return e.cl[c].id; }); e.names = Object.keys(e.cl).map(function (c) { return e.cl[c].name; }); delete e.cl; delete e.best; return e;
+        });
         out.sort(function (a, b) { return (b.songs - a.songs) || a.name.localeCompare(b.name); });
         cache = { at: Date.now(), uid: uid(), list: out };
         return out;
@@ -7786,21 +7827,52 @@
     }
     // Titel eines Genres (zufaellig gemischt, bis 300)
     function tracks(id) {
+      var all = (cache.list || []).filter(function (g) { return g.ids && g.ids.indexOf(id) >= 0; })[0];
+      var gid = all ? all.ids.join('|') : id;
       return musicLibsOnly().then(function (ids) {
-        var q = { GenreIds: id, IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'Random', Limit: 300, Fields: 'ParentId' };
+        var q = { GenreIds: gid, IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'Random', Limit: 300, Fields: 'ParentId' };
         return perLibrary(ids, q, null, 300);
       }).then(function (items) { return shuffled(items).slice(0, 300); });
+    }
+    // Namen einer Auswahl samt allen zusammengefuehrten Schreibweisen (fuer Abfragen ueber den Genre-Namen)
+    function expand(names) {
+      var out = [];
+      (names || []).forEach(function (n) {
+        var k = keyOf(n), hit = ((cache.list || []).filter(function (g) { return keyOf(g.name) === k; })[0]);
+        (hit ? hit.names : [n]).concat([n]).forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); });
+      });
+      return out;
     }
     function card(g) {
       var b = btn('ml-genre-card');
       var h = hueOf(g.name);
-      b.style.background = 'linear-gradient(135deg, hsl(' + h + ',55%,38%), hsl(' + ((h + 40) % 360) + ',60%,24%))';
+      b.style.background = 'linear-gradient(135deg, hsl(' + h + ',55%,38%), hsl(' + ((h + 40) % 360) + ',60%,24%))';   // nur bis paint() greift
       b.appendChild(el('span', 'ml-genre-name', g.name));
       if (g.songs) b.appendChild(el('span', 'ml-genre-count', t('genreSongs', g.songs)));
       b.addEventListener('click', function () { openMix('genre', g.id, 0, g.name); });
       return b;
     }
-    return { list: list, tracks: tracks, card: card };
+    // Ein gemeinsamer Farbverlauf ueber alle Karten (links oben -> rechts unten): jede Karte zeigt ihren Ausschnitt davon
+    var STOPS = (function () { var s = []; for (var i = 0; i <= 12; i++) s.push('hsl(' + Math.round(280 - 270 * i / 12) + ',55%,36%)'); return s.join(','); })();
+    function paint(cards) {
+      var tries = 0;
+      (function start() {
+        var c0 = cards[0];
+        if (!c0 || !c0.isConnected) { if (++tries < 40 && cards.length) requestAnimationFrame(start); return; }
+        var box = c0.parentNode;
+        function layout() {
+          var W = Math.max(box.scrollWidth, 1), H = Math.max(box.scrollHeight, 1), r0 = box.getBoundingClientRect();
+          cards.forEach(function (c) {
+            var r = c.getBoundingClientRect(), x = r.left - r0.left + box.scrollLeft, y = r.top - r0.top + box.scrollTop;
+            c.style.background = 'linear-gradient(135deg, rgba(0,0,0,0), rgba(0,0,0,0.3)), linear-gradient(to bottom right,' + STOPS + ') ' + (-x) + 'px ' + (-y) + 'px / ' + W + 'px ' + H + 'px no-repeat';
+          });
+        }
+        layout();
+        if (window.ResizeObserver) { var ro = new ResizeObserver(function () { if (!box.isConnected) { ro.disconnect(); return; } layout(); }); ro.observe(box); }
+        else window.addEventListener('resize', layout);
+      })();
+    }
+    return { list: list, tracks: tracks, card: card, paint: paint, expand: expand };
   })();
 
   /* ---------- Intelligente Playlists ---------- */
@@ -7873,7 +7945,7 @@
         var q = { IncludeItemTypes: 'Audio', Recursive: true, Fields: 'ParentId,DateCreated', Limit: r.n };
         var s = SORT_Q[r.so] || SORT_Q.random;
         q.SortBy = s[0]; q.SortOrder = s[1];
-        if (r.g.length) q.Genres = r.g.join('|');
+        if (r.g.length) q.Genres = Genres.expand(r.g).join('|');
         if (r.y1 || r.y2) {
           var a = r.y1 || r.y2, b = r.y2 || r.y1, ys = [];
           if (a > b) { var tmp = a; a = b; b = tmp; }
@@ -8009,7 +8081,9 @@
     Genres.list().then(function (gl) {
       if (!live() || !gl.length) return;
       var box = el('div'); slot.appendChild(box);
-      var sh = shelf(box, t('homeGenres'), gl.slice(0, 14).map(function (g) { var c = Genres.card(g); c.classList.add('ml-genre-tile'); return c; }));
+      var tiles = gl.slice(0, 14).map(function (g) { var c = Genres.card(g); c.classList.add('ml-genre-tile'); return c; });
+      var sh = shelf(box, t('homeGenres'), tiles);
+      Genres.paint(tiles);
       if (sh) {
         sh.classList.add('ml-genre-shelf');
         var all = btn('ml-shelf-more', t('homeGenresAll'));
@@ -8039,8 +8113,9 @@
       body.textContent = '';
       if (!gl.length) { body.appendChild(el('p', 'ml-muted ml-pad', t('genresNone'))); return; }
       var grid = el('div', 'ml-genre-grid');
-      gl.forEach(function (g) { grid.appendChild(Genres.card(g)); });
+      var gcards = gl.map(function (g) { var c = Genres.card(g); grid.appendChild(c); return c; });
       body.appendChild(grid);
+      Genres.paint(gcards);
     }, function () { if (seq === state.view) { body.textContent = ''; failNote(body, function () { showGenresView(host, seq); }); } });
   }
   function showSmartsView(host, seq) {
@@ -9850,6 +9925,7 @@
       ui.bFull = iconBtn('expand', t('openFullView'), 'ml-bar-icon', openFull);
       add(right, ui.bSpeed, ui.bLyrics, ui.bQueue, ui.bDevBtn, ui.bVolIc, ui.bVol, ui.bNpBtn, ui.bFull);
       add(bar, left, mid, right);
+      paintPanelBtns();
       return bar;
     }
     var lastVol = 60;
@@ -10441,9 +10517,22 @@
     function openQueuePanel() {
       if (!P.item) return;
       if (queuePanel) return;
+      if (lyPanel) lyPanel.close();   // wie bei Spotify: rechts ist immer nur eine Ansicht offen
       queuePanel = openPanel(t('queueTitle'), '');
-      queuePanel.onClose = function () { queuePanel = null; };
+      queuePanel.onClose = function () { queuePanel = null; paintPanelBtns(); };
+      paintPanelBtns();
       renderQueue(true);
+    }
+    // Symbole in der Leiste: gruen, solange die zugehoerige Ansicht rechts offen ist; der Hinweistext sagt, was ein Klick tut
+    function paintPanelBtns() {
+      function one(b, on, showKey, hideKey) {
+        if (!b) return;
+        b.classList.toggle('ml-on', !!on);
+        var txt = t(on ? hideKey : showKey);
+        b.title = txt; b.setAttribute('aria-label', txt); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      one(ui.bLyrics, !!lyPanel, 'lyricsShow', 'lyricsHide');
+      one(ui.bQueue, !!queuePanel, 'queueShow', 'queueHide');
     }
     function renderQueue(jump) {
       if (!queuePanel) return;
@@ -10534,12 +10623,41 @@
     function openLyricsPanel() {
       var L = P.lyrics;
       if (!L || !P.item || lyPanel) return;
+      if (queuePanel) queuePanel.close();   // rechts ist immer nur eine Ansicht offen
       lyPanel = openPanel(t('lyrics'), P.item.Name);
       lyPanel.el.classList.add('ml-panel-lyrics');
       if (!L.synced) lyPanel.el.classList.add('ml-ly-plain');
       var phead = lyPanel.el.querySelector('.ml-panel-head');
       if (phead && lyPanel.el.classList.contains('ml-panel-np')) phead.appendChild(iconBtn('open_in_full', t('lyricsBig'), 'ml-ly-expand ml-panel-expand', openLyricsFull));
-      lyPanel.onClose = function () { lyPanel = null; lyPanelIdx = -2; };
+      lyPanel.onClose = function () { lyPanel = null; lyPanelIdx = -2; paintPanelBtns(); };
+      fillLyricsPanel();
+      paintPanelBtns();
+    }
+    // Titelwechsel bei offenem Panel (auch ohne offene Vollansicht): Songtext des neuen Titels nachladen
+    var lyPanelLoading = '';
+    function refreshLyricsPanel() {
+      if (!lyPanel || !P.item || P.item.__pv) return;
+      var id = nid(P.item.Id);
+      if (P.lyrics !== undefined || lyPanelLoading === id) return;
+      lyPanelLoading = id;
+      fillLyricsPanel();
+      loadLyrics(P.item.Id).then(function (ly) {
+        if (lyPanelLoading === id) lyPanelLoading = '';
+        if (!P.item || nid(P.item.Id) !== id || P.lyrics !== undefined) return;
+        P.lyrics = ly;
+        if (lyPanel) fillLyricsPanel();
+      }, function () { if (lyPanelLoading === id) lyPanelLoading = ''; });
+    }
+    // Zeilen des Panels aufbauen (beim Oeffnen und bei jedem Titelwechsel)
+    function fillLyricsPanel() {
+      var L = P.lyrics;
+      if (!lyPanel || !P.item) return;
+      lyPanel.el.classList.toggle('ml-ly-plain', !L || !L.synced);
+      var sub = lyPanel.el.querySelector('.ml-panel-sub');
+      if (sub) sub.textContent = P.item.Name || '';
+      lyPanel.body.textContent = '';
+      lyPanelIdx = -2;
+      if (!L) { lyPanel.body.appendChild(el('p', 'ml-card-muted ml-pad', L === undefined ? t('lyricsLoading') : t('lyricsNone'))); return; }
       L.lines.forEach(function (ln, i) {
         var d = el('div', 'ml-ly-big' + (ln.text.trim() ? '' : ' ml-ly-gap'), ln.text);
         if (L.synced && ln.t != null) {
@@ -10549,6 +10667,7 @@
         d.dataset.i = String(i);
         lyPanel.body.appendChild(d);
       });
+      lyPanelIdx = -2;
       paintLyricsPanel(true);
     }
     function paintLyricsPanel(jump) {
@@ -10760,15 +10879,31 @@
       c.textContent = '';
       c.appendChild(el('h3', 'ml-card-title', t('credits')));
       function line(label, value) {
-        if (!value) return;
+        if (!value || (Array.isArray(value) && !value.length)) return;
         var r = el('div', 'ml-credit');
         r.appendChild(el('div', 'ml-credit-k', label));
-        r.appendChild(el('div', 'ml-credit-v', value));
+        if (!Array.isArray(value)) r.appendChild(el('div', 'ml-credit-v', value));
+        else {   // Liste aus { name, run }: Eintraege mit run sind anklickbar (zeigen dann die anderen Titel, Alben ... dazu)
+          var v = el('div', 'ml-credit-v');
+          value.forEach(function (e, i) {
+            if (i) v.appendChild(document.createTextNode(', '));
+            if (!e.run) { v.appendChild(document.createTextNode(e.name)); return; }
+            var b = btn('ml-credit-link', e.name);
+            b.addEventListener('click', function () { if (fullOpen) closeFull(); e.run(); });
+            v.appendChild(b);
+          });
+          r.appendChild(v);
+        }
         c.appendChild(r);
       }
-      line(t('roleArtist'), (it.Artists || []).join(', '));
+      function people(items, names) {
+        var ok = (items || []).filter(function (a) { return a && a.Name && ID_RE.test(String(a.Id || '')); });
+        if (ok.length) return ok.map(function (a) { return { name: a.Name, run: function () { openArtist([a]); } }; });
+        return (names || []).map(function (n) { return { name: n }; });
+      }
+      line(t('roleArtist'), people(it.ArtistItems, it.Artists));
       var aa = (it.AlbumArtist || '').trim();
-      if (aa && (it.Artists || []).join('|') !== aa) line(t('roleAlbumArtist'), aa);
+      if (aa && (it.Artists || []).join('|') !== aa) line(t('roleAlbumArtist'), people(it.AlbumArtists, [aa]));
       var roles = {}, order = [];
       (it.People || []).forEach(function (p) {
         var type = String(p.Type || '').trim();
@@ -10779,9 +10914,10 @@
         if (roles[key].names.indexOf(p.Name) < 0) roles[key].names.push(p.Name);
       });
       order.forEach(function (key) { line(roles[key].label, roles[key].names.join(', ')); });
-      line(t('roleAlbum'), it.Album);
+      line(t('roleAlbum'), it.Album && it.AlbumId ? [{ name: it.Album, run: function () { go(albumHash(it)); } }] : it.Album);
       line(t('roleYear'), it.ProductionYear ? String(it.ProductionYear) : '');
-      line(t('roleGenre'), (it.Genres || []).join(', '));
+      var gi = (it.GenreItems || []).filter(function (g) { return g && g.Name && ID_RE.test(String(g.Id || '')); });
+      line(t('roleGenre'), gi.length ? gi.map(function (g) { return { name: g.Name, run: function () { openMix('genre', g.Id, 0, g.Name); } }; }) : (it.Genres || []).join(', '));
       var info = btn('ml-card-link', t('fullInfo'));
       info.addEventListener('click', function () { openSongInfo(it); });
       c.appendChild(info);
@@ -10816,6 +10952,7 @@
         if (!P.item || P.item.Id !== id) return;
         P.lyrics = ly;
         renderLyricsCard();
+        if (lyPanel) fillLyricsPanel();   // Titelwechsel bei offenem Panel: neuer Text
         if (lyFull) { lyFullFor = ''; fillLyricsFull(); paintLyricsFull(true); }
       });
     }
@@ -11177,11 +11314,10 @@
           ui.tDur.textContent = fmtClock(d);
         }
         var L = P.lyrics;
-        if (L && L.synced) {
-          if (ui.lyBody && lineIndex(L, p) !== lyricIdx) fillLyricsPreview();
-          if (lyPanel) paintLyricsPanel(false);
-        }
+        if (L && L.synced && ui.lyBody && lineIndex(L, p) !== lyricIdx) fillLyricsPreview();
       }
+      // Das Songtext-Panel steht am Computer in der rechten Spalte, auch wenn die Vollansicht zu ist
+      if (lyPanel) { refreshLyricsPanel(); if (P.lyrics && P.lyrics.synced) paintLyricsPanel(false); }
       if (lyFull) paintLyricsFull(false);
     }
 
@@ -11199,11 +11335,9 @@
       q.forEach(function (x) { have[nid(x.Id)] = 1; });
       // Nach Hoerbuechern und Podcasts geht es nicht mit Musik weiter: die Reiter bleiben getrennt
       itemCat(seed).then(function (cat) {
-        return isMusicCat(cat) ? loadSongMix(q.slice(-3).map(function (x) { return x.Id; }), 40) : null;
-      }).then(function (items) {
-        if (!items) return;
-        var ids = [], seen = {};
-        items.forEach(function (i) { var k = nid(i.Id); if (!have[k] && !seen[k] && ids.length < 25) { seen[k] = 1; ids.push(i.Id); } });
+        return isMusicCat(cat) ? autoNext(q.slice(-3).map(function (x) { return x.Id; }), have) : null;
+      }).then(function (ids) {
+        if (!ids) return;
         // Nur anhaengen, wenn sich inzwischen nichts geaendert hat (anderer Titel, andere Warteschlange, Autoplay aus).
         if (!ids.length || !autoplayOn() || !P.item || nid(P.item.Id) !== nid(seed) || (P.queue || []).length !== q.length) { ML.dlog('Autoplay: nichts angehaengt (' + ids.length + ' passende Titel)'); return; }
         return sessionCall(s, 'Playing', { playCommand: 'PlayLast', itemIds: ids.join(',') }).then(function () {
@@ -11227,11 +11361,9 @@
       var have = {}, seeds = q.slice(-3).map(function (x) { return x.Id; });
       q.forEach(function (x) { have[nid(x.Id)] = 1; });
       itemCat(P.item.Id).then(function (cat) {
-        return isMusicCat(cat) ? loadSongMix(seeds, 40) : null;
-      }).then(function (items) {
-        if (!items) return;   // kein Musik-Autoplay nach Hoerbuch/Podcast
-        var ids = [], seen = {};
-        items.forEach(function (i) { var k = nid(i.Id); if (!have[k] && !seen[k] && ids.length < 25) { seen[k] = 1; ids.push(i.Id); } });
+        return isMusicCat(cat) ? autoNext(seeds, have) : null;
+      }).then(function (ids) {
+        if (!ids) return;   // kein Musik-Autoplay nach Hoerbuch/Podcast
         if (!ids.length || !autoplayOn()) { autoFired = ''; return; }
         return playIds(ids, 0).then(function () { kick(); });
       }).then(null, function () { setTimeout(function () { if (autoFired === key) autoFired = ''; }, 15000); });
@@ -11306,6 +11438,7 @@
       renderNpCards();
       resolveContext();
       markContext();
+      openWanted();
       if (!isLocal || s.Stream) { if (!isLocal) maybeAutoplay(s); try { Resume.note(resumeSnap()); } catch (e) { /* Weiterhoeren ist nur eine Zugabe */ } }
     }
     // Stand fuer "Weiter hoeren": Warteschlange, Titel, Position, Herkunft (siehe resume.js)
@@ -11506,6 +11639,16 @@
       });
     }
     // Angetippter Titel: wird sofort angezeigt, die Sitzung bestaetigt ihn erst 3-5 s spaeter (bis dahin bleibt die Anzeige stehen).
+    // Antippen von Jellyfins eigener Leiste: sobald die Ansicht laeuft und ein Titel bekannt ist, oeffnet sich der Player (Handy: Vollansicht, Computer: rechte Spalte)
+    var wantOpenUntil = 0;
+    function wantOpen() { wantOpenUntil = Date.now() + 10000; }
+    function openWanted() {
+      if (!wantOpenUntil || !P.item || P.item.__pv) return;
+      var ok = Date.now() < wantOpenUntil;
+      wantOpenUntil = 0;
+      if (!ok) return;
+      if (isWide() && npRoom()) { if (npHidden) setNpHidden(false); } else openFull();
+    }
     var pv = null;
     function preview(track) {
       if (!track || !ID_RE.test(nid(track.Id)) || Net.offline() || P.targetId) return;
@@ -11521,7 +11664,7 @@
       if (P.item && P.item.__pv) { P.item = null; P.full = null; paint(); markPlaying(); }
     }
     return {
-      preview: preview, dropPreview: dropPreview,
+      preview: preview, dropPreview: dropPreview, wantOpen: wantOpen,
       syncLocal: syncLocal, dropLocal: dropLocal, adoptLocal: adoptLocal,
       start: start, stop: stop, kick: kick, heartbeat: heartbeat, releaseAuto: releaseAuto, finishRelease: finishRelease, toggle: toggle, diag: diagLines, verifyStarted: verifyStarted,
       contextId: function (forMark) {
@@ -11967,6 +12110,8 @@
     route: onRoute,
     diagExtra: function () { var L = []; try { L = Player.diag(); } catch (e) { L = ['Player: Fehler ' + e]; } try { var g = Resume.get(); L.push('Protokoll: Aufzeichnen=' + Plog.isOn() + ' ausstehend=' + Plog.pending() + ' | Weiter hoeren: ' + (g ? 'Nr. ' + (g.i + 1) + ' Fehler ' + (g.fails || 0) : 'leer')); } catch (e2) { /* Zugabe */ } return L; },
     ensure: ensureHealthy,
+    jamLink: function (code) { return shareBase() + '#/home?mljam=' + code; },
+    qrSvg: function (url) { return QR.svg(url, { level: 'L' }); },
     layout: layout,
     forceLeave: forceLeave,
     store: Store, resume: Resume, plog: Plog, openLog: openLog, sleep: Sleep, smart: Smart, genres: Genres, stats: Stats, resumeSave: function () { try { Resume.flush(); } catch (e) { /* ignorieren */ } }, eq: EQ, off: OFF, offdb: MLOff, offplay: OFFPLAY, net: Net, taste: Taste,
@@ -11983,6 +12128,17 @@
     if (c) return { Id: k, Type: 'MusicAlbum', Name: c.name };
     return null;
   };
+  // Jellyfins eigene Player-Leiste (Startseite, Filme ...): Tippen darauf oeffnet Music Look statt der alten Wiedergabeseite (#/queue).
+  // Die Knoepfe der Leiste (Play, Weiter ...) und Links darin bleiben unveraendert bei Jellyfin.
+  document.addEventListener('click', function (e) {
+    var t0 = e.target;
+    if (!t0 || !t0.closest || !t0.closest('.nowPlayingBar') || t0.closest('button, input, a')) return;
+    var cfg = ML.config();
+    if (cfg && cfg.spotifyHome === false) return;
+    e.stopPropagation(); e.preventDefault();
+    Player.wantOpen();
+    ensureLibrary().then(function () { go(homeHash()); }, function () { go('#/music'); });
+  }, true);
   Net.start();
 
   // Der Kern hat die Seite evtl. schon gemeldet, bevor dieses Script geladen war.
