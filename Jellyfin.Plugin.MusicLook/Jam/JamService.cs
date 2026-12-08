@@ -9,8 +9,11 @@ namespace Jellyfin.Plugin.MusicLook.Jam;
 /// </summary>
 public sealed record JamEntry(Guid ItemId, Guid AddedBy, long Seq);
 
+/// <summary>Playback position of the current entry as reported by the device that plays it (At: server time in Unix milliseconds, Device: random per-page token, not a device id).</summary>
+public sealed record JamPlayback(long Seq, long PositionMs, bool Paused, long At, string Device);
+
 /// <summary>Snapshot of a Jam handed to clients.</summary>
-public sealed record JamState(string Code, Guid Host, long Version, int Index, IReadOnlyList<JamEntry> Queue, IReadOnlyList<Guid> Members);
+public sealed record JamState(string Code, Guid Host, long Version, int Index, IReadOnlyList<JamEntry> Queue, IReadOnlyList<Guid> Members, JamPlayback? Playback);
 
 /// <summary>Result of a Jam operation.</summary>
 public sealed record JamResult(JamState? State, string? Error);
@@ -190,6 +193,7 @@ public sealed class JamService
             if (session.Index < 0 || session.Index >= oldCount)
             {
                 session.Index = oldCount;
+                session.Playback = null;
             }
 
             Touch(session);
@@ -223,6 +227,7 @@ public sealed class JamService
             }
 
             session.Queue.RemoveAt(index);
+            session.Playback = null;
             if (index < session.Index)
             {
                 session.Index--;
@@ -255,9 +260,42 @@ public sealed class JamService
             {
                 var target = to ?? from + 1;
                 session.Index = Math.Clamp(target, 0, session.Queue.Count);
+                session.Playback = null;
                 Touch(session);
             }
 
+            return new JamResult(Snapshot(session), null);
+        }
+    }
+
+    /// <summary>Stores the playback position reported by the device that plays the current entry; ignored when the entry is no longer current.</summary>
+    public JamResult Report(string code, Guid user, long seq, long positionMs, bool paused, string? device)
+    {
+        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        {
+            return new JamResult(null, "not_found");
+        }
+
+        lock (session.Gate)
+        {
+            if (!session.Members.Contains(user))
+            {
+                return new JamResult(null, "forbidden");
+            }
+
+            if (session.Index < 0 || session.Index >= session.Queue.Count || session.Queue[session.Index].Seq != seq)
+            {
+                return new JamResult(Snapshot(session), null);
+            }
+
+            var dev = device ?? string.Empty;
+            if (dev.Length > 64)
+            {
+                dev = dev.Substring(0, 64);
+            }
+
+            session.Playback = new JamPlayback(seq, Math.Max(0, positionMs), paused, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), dev);
+            Touch(session);
             return new JamResult(Snapshot(session), null);
         }
     }
@@ -280,7 +318,7 @@ public sealed class JamService
     }
 
     private static JamState Snapshot(Session s) =>
-        new(s.Code, s.Host, s.Version, s.Index, s.Queue.ToArray(), s.Members.ToArray());
+        new(s.Code, s.Host, s.Version, s.Index, s.Queue.ToArray(), s.Members.ToArray(), s.Playback);
 
     private void Cleanup()
     {
@@ -337,6 +375,8 @@ public sealed class JamService
         public List<JamEntry> Queue { get; } = new();
 
         public int Index { get; set; } = -1;
+
+        public JamPlayback? Playback { get; set; }
 
         public long NextSeq;
 

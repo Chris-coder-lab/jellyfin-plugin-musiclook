@@ -1786,3 +1786,14 @@ body.ml-full-on .ml-sleep-chip { bottom: auto; top: 14px; right: 62px; }
 /* Jam: Einladung mit QR-Code und Link */
 .ml-jam-invite { margin: 6px 0 14px; }
 .ml-jam-invite-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+
+/* Jam: Laeuft gerade, Als Naechstes */
+.ml-jam-now { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: rgba(127, 127, 127, 0.14); }
+.ml-jam-now-title { font-weight: 700; margin: 2px 0 8px; word-break: break-word; }
+.ml-jam-bar { height: 4px; border-radius: 2px; background: rgba(127, 127, 127, 0.3); overflow: hidden; }
+.ml-jam-bar i { display: block; height: 100%; width: 0; background: #1ed760; transition: width 0.9s linear; }
+.ml-jam-now-state { margin-top: 6px; font-size: 0.85rem; }
+.ml-jam-listen { margin-top: 8px; }
+.ml-jam-sub { margin: 10px 0 2px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.ml-row-item.ml-played { opacity: 0.55; }
+.ml-jam-up { padding-bottom: 12px; }

@@ -47,7 +47,8 @@ Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugi
 - **Jam mit QR-Code und Link:** „Jam starten“ legt die Jam an und zeigt sofort QR-Code und Einladungslink; wer ihn öffnet, ist ohne Eintippen dabei. Läuft schon eine Jam, heißt der Eintrag „Zur Jam hinzufügen“.
 - **Nie Stille nach dem letzten Titel:** Gibt es keine passenden Titel zum Anhängen, kommt zufällige Musik aus deiner Bibliothek.
 - **Genres ohne Doppelte:** Verschiedene Schreibweisen (Bindestrich, Groß-/Kleinschreibung, Akzente, „A/B“ gegen „B/A“) sind eine Karte.
-- **Genre-Ansicht mit durchgehendem Farbverlauf** von links oben nach rechts unten statt Flickenteppich.
+- **Genre-Kacheln nach Farbe sortiert:** weicher Farbübergang von links oben nach rechts unten, Look der Kacheln wie zuvor.
+- **Jam live auf allen Geräten:** Wer nur zuhört, sieht unten den laufenden Jam-Titel mit Fortschritt (statt „pausiert“) und kann per „Hier mithören“ an der Jam-Position einsteigen. Die folgenden Titel stehen im Jam-Fenster und in der Warteschlange unter „Als Nächstes“.
 
 ## Neu in 2.8
 - **Lautheit anheben:** Im Equalizer-Dialog (Aus · +4 dB wie Spotify · +7 dB laut), mit Begrenzer gegen Übersteuern. Standard: Aus.
@@ -241,7 +242,7 @@ Es wird **keine zusätzliche App** installiert. Downloads, Verwaltung und Abspie
 ## Grenzen
 - **Nicht umgesetzt, weil Jellyfin dafür nichts bietet:** „Zu Video wechseln“ und „Playlist/Titel aus dem Geschmacksprofil ausschließen“ (dafür gibt es in Jellyfin keine Entsprechung).
 - **Zwei Arten von Download:** Das Menü einer Playlist bietet weiter den ZIP-Download (Dateien für eine beliebige Musik-App). Der Download-Knopf lädt dagegen in den Browser-Speicher des Geräts, um die Titel direkt in der Jellyfin-Oberfläche vom Gerät abzuspielen (siehe oben). Die Seite selbst startet ohne Server nicht; laut Jellyfin-Forum hat auch die offizielle Android-App keinen Offline-Modus (Findroid als Fremd-App kann heruntergeladene Titel offline abspielen).
-- Jam synchronisiert die Warteschlange, nicht die Wiedergabeposition: Pause und Spulen sind pro Gerät.
+- Jam synchronisiert die Warteschlange und zeigt Position und Pause des abspielenden Geräts auf den anderen Geräten an; Pause und Spulen gelten aber nur für das jeweilige Gerät.
 - Nicht umgesetzt: Hörerzahlen pro Monat bei Künstlern (Jellyfin kennt sie nicht), Umschalten zwischen Lautsprecher und Bluetooth (Sache des Betriebssystems).
 - Der Player folgt der Wiedergabe des Web-Clients auf dem eigenen Gerät und zeigt, wenn dort nichts läuft, automatisch ein anderes Gerät desselben Benutzers, auf dem Musik läuft (Steuern klappt nur, wenn dessen App Fernsteuerung unterstützt). Die grün markierte Playlist wird aus der Warteschlange erkannt: Sie gilt nur, wenn die Warteschlange genau die Titel der Playlist enthält (nicht mehr, sobald Titel zur Warteschlange hinzugefügt oder entfernt wurden; Zufallsreihenfolge stört nicht); die Position wird alle paar Sekunden abgeglichen.
 - Playlist-Cover aus Titeln werden im Browser aus Alben-Covern zusammengesetzt; ein hochgeladenes Bild wird als JPEG bis 800 × 800 gespeichert.

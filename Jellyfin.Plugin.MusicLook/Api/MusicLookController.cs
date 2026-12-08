@@ -883,6 +883,19 @@ public class MusicLookController : ControllerBase
         return ToResponse(_jam.Advance(code, me, from, to));
     }
 
+    /// <summary>Reports the playback position of the current Jam entry (sent by the device that plays it).</summary>
+    [HttpPost("Jam/{code}/Report")]
+    [Authorize]
+    public IActionResult JamReport([FromRoute] string code, [FromQuery] long seq, [FromQuery] long position, [FromQuery] bool paused, [FromQuery] string? device = null)
+    {
+        if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
+        {
+            return NotFound();
+        }
+
+        return ToResponse(_jam.Report(code, me, seq, position, paused, device));
+    }
+
     private bool JamAllowed(out Guid user)
     {
         user = Guid.Empty;
