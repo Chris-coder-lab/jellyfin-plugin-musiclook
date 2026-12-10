@@ -1319,6 +1319,7 @@ body.ml-kbd .ml-eq-slider:focus-visible .ml-eq-knob { box-shadow: 0 0 0 3px rgba
 @media (max-width: 420px) { .ml-eq-actions { gap: 6px; padding-left: 14px; padding-right: 14px; } .ml-eq-btn { padding: 0 13px; } }
 
 /* Version 1.1.2: Bildlaufleisten im Spotify-Ansicht ausblenden (Scrollen per Rad/Finger/Tastatur bleibt) */
+/* Standard: keine Scrollbalken (Touch, Rueckfall). Mit Maus: Spotify-Balken, siehe Block 2.9.4.0 am Dateiende */
 body.ml-app-on, body.ml-app-on * { scrollbar-width: none !important; }
 body.ml-app-on::-webkit-scrollbar, body.ml-app-on *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
 html:has(body.ml-app-on) { scrollbar-width: none; }
@@ -1445,8 +1446,7 @@ body.ml-music .MuiCircularProgress-circle { stroke-width: 2.2 !important; stroke
 .ml-sp-fields .ml-textarea { min-height: 52px; }
 .ml-sp-check { display: flex; align-items: center; gap: 10px; padding: 6px 0 2px; font-size: 0.92rem; cursor: pointer; }
 .ml-sp-sum { font-weight: 800; padding: 10px 0 6px; }
-.ml-sp-list { max-height: 42vh; overflow-y: auto; border-radius: 10px; background: rgba(255, 255, 255, 0.04); scrollbar-width: none; }
-.ml-sp-list::-webkit-scrollbar { display: none; }
+.ml-sp-list { max-height: 42vh; overflow-y: auto; border-radius: 10px; background: rgba(255, 255, 255, 0.04); }
 .ml-sp-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
 .ml-sp-row + .ml-sp-row { border-top: 1px solid rgba(255, 255, 255, 0.05); }
 .ml-sp-ic { flex: 0 0 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; }
@@ -1507,8 +1507,7 @@ body.ml-music .MuiCircularProgress-circle { stroke-width: 2.2 !important; stroke
 .ml-smart-ic { display: grid; place-items: center; width: 100%; height: 100%; }
 .ml-smart-edit .ml-smart-group { margin: 14px 0 0; }
 .ml-smart-label { margin: 0 0 6px; font-size: 0.82rem; font-weight: 700; color: #b3b3b3; }
-.ml-smart-chips { display: flex; flex-wrap: wrap; gap: 8px; max-height: 168px; overflow-y: auto; scrollbar-width: none; }
-.ml-smart-chips::-webkit-scrollbar { display: none; }
+.ml-smart-chips { display: flex; flex-wrap: wrap; gap: 8px; max-height: 168px; overflow-y: auto; }
 .ml-smart-years { display: flex; align-items: center; gap: 10px; }
 .ml-smart-years .ml-field { flex: 1 1 0; min-width: 0; }
 .ml-stat-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 0 16px 14px; }
@@ -1815,7 +1814,41 @@ body.ml-full-on .ml-sleep-chip { bottom: auto; top: 14px; right: 62px; }
 .ml-lib-list.ml-lv-grid-s .ml-list-row.ml-drop-before, .ml-lib-list.ml-lv-grid-l .ml-list-row.ml-drop-before { box-shadow: -2px 0 0 0 var(--ml-accent, #1ed760); }
 .ml-lib-list.ml-lv-grid-s .ml-list-row.ml-drop-after, .ml-lib-list.ml-lv-grid-l .ml-list-row.ml-drop-after { box-shadow: 2px 0 0 0 var(--ml-accent, #1ed760); }
 /* am Computer: schmale, sichtbare Bildlaufleisten fuer die Bibliotheksliste links, das Hauptfenster (zwischen Hauptfenster und Titel-Vorschau) und die Titel-Vorschau rechts */
-body.ml-app-on .ml-wide .ml-side-list, body.ml-app-on .ml-wide .ml-app-scroll, body.ml-app-on .ml-wide .ml-np-scroll { scrollbar-width: thin !important; scrollbar-color: rgba(255, 255, 255, 0.3) transparent !important; }
-body.ml-app-on .ml-wide .ml-side-list::-webkit-scrollbar, body.ml-app-on .ml-wide .ml-app-scroll::-webkit-scrollbar, body.ml-app-on .ml-wide .ml-np-scroll::-webkit-scrollbar { display: block !important; width: 10px !important; height: 10px !important; }
-body.ml-app-on .ml-wide .ml-side-list::-webkit-scrollbar-thumb, body.ml-app-on .ml-wide .ml-app-scroll::-webkit-scrollbar-thumb, body.ml-app-on .ml-wide .ml-np-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 6px; border: 2px solid transparent; background-clip: content-box; }
-body.ml-app-on .ml-wide .ml-side-list::-webkit-scrollbar-track, body.ml-app-on .ml-wide .ml-app-scroll::-webkit-scrollbar-track, body.ml-app-on .ml-wide .ml-np-scroll::-webkit-scrollbar-track { background: transparent; }
+
+/* 2.9.4.0: Doppelte Dateien - Dateigroesse, roter Papierkorb, Loesch-Warnung */
+.ml-dup-row .ml-dup-open { flex: 1 1 auto; min-width: 0; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.ml-dup-size { flex: 0 0 auto; font-size: 0.8rem; font-weight: 700; opacity: 0.75; white-space: nowrap; }
+.ml-dup-row .ml-dup-del { flex: 0 0 auto; color: #e22134; }
+.ml-dup-row .ml-dup-del:hover { color: #ff4d5e; background: rgba(226, 33, 52, 0.14); }
+.ml-dup-alert { color: #ff6b78; font-weight: 700; }
+.ml-dup-cmp { display: grid; gap: 6px; margin: 6px 0 10px; }
+.ml-dup-cmp-row { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
+.ml-dup-cmp-row.ml-dup-cmp-del { background: rgba(226, 33, 52, 0.16); }
+.ml-dup-cmp-row small { opacity: 0.65; word-break: break-all; }
+.ml-dup-diff { font-size: 0.9rem; padding: 4px 2px 10px; display: grid; gap: 2px; }
+
+/* 2.9.4.0: Scrollbalken wie bei Spotify - jede Liste, die laenger werden kann, hat einen; er ist unsichtbar und erscheint, sobald die Maus ueber der Liste steht.
+   Nicht in der Titel-Vorschau ganz rechts (.ml-np), nicht bei den waagerechten Reihen und nicht im Songtext. Auf Touch-Geraeten bleibt es bei "ohne Balken". */
+@media (hover: hover) and (pointer: fine) {
+  body.ml-app-on *:not(.ml-np):not(.ml-np *):not(.ml-shelf-row):not(.ml-chips):not(.ml-side-chips):not(.ml-lyf-body) { scrollbar-width: thin !important; scrollbar-color: transparent transparent !important; }
+  body.ml-app-on *:not(.ml-np):not(.ml-np *):not(.ml-shelf-row):not(.ml-chips):not(.ml-side-chips):not(.ml-lyf-body):hover { scrollbar-color: rgba(255, 255, 255, 0.38) transparent !important; }
+  html:has(body.ml-app-on):not(:has(.ml-wide)) { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.3) transparent; }
+}
+body.ml-app-on .ml-np, body.ml-app-on .ml-np *, body.ml-app-on .ml-shelf-row, body.ml-app-on .ml-chips, body.ml-app-on .ml-side-chips, body.ml-app-on .ml-lyf-body { scrollbar-width: none !important; }
+
+/* 2.9.4.0: "Alle anzeigen" steht rechts oben in der Regal-Ueberschrift, als Textlink wie bei Spotify */
+.ml-shelf-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ml-shelf-more { margin: 0 0 0 auto; padding: 0; border: 0; border-radius: 0; background: none; color: #b3b3b3; font: inherit; font-size: 0.8rem; font-weight: 700; letter-spacing: 0; white-space: nowrap; cursor: pointer; flex: 0 0 auto; }
+.ml-shelf-more:hover { background: none; color: #fff; text-decoration: underline; }
+.ml-shelf-title.ml-allbar-title { justify-content: flex-start; }
+
+/* 2.9.4.0: Sortier-Knopf im Alben-Regal (links neben "Alle anzeigen") */
+.ml-shelf-sort { margin: 0 0 0 auto; padding: 0; border: 0; background: none; color: #b3b3b3; font: inherit; font-size: 0.8rem; font-weight: 700; white-space: nowrap; cursor: pointer; flex: 0 0 auto; }
+.ml-shelf-sort:hover { color: #fff; text-decoration: underline; }
+.ml-shelf-sort ~ .ml-shelf-more { margin-left: 0; }
+
+/* 2.9.4.0: Such-Aliasse (Einstellungen) */
+.ml-alias-list { display: grid; gap: 8px; margin: 8px 0 12px; }
+.ml-alias-row { display: flex; align-items: center; gap: 8px; }
+.ml-alias-row input { flex: 1 1 auto; min-width: 0; }
+.ml-alias-row .ml-alias-del { color: #e22134; }

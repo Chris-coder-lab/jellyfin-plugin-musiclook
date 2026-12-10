@@ -1,5 +1,14 @@
 # Änderungen
 
+## 2.9.4.0
+- **Playlist bearbeiten: Titel per Ziehen verschieben:** In der Bearbeiten-Ansicht lässt sich jeder Titel am Griff links (sechs Punkte) mit der Maus oder dem Finger an eine beliebige Stelle ziehen (ein einziger Verschiebe-Aufruf an Jellyfin). Die Pfeile hoch/runter bleiben.
+- **Doppelte Dateien: löschen mit Warnung, Dateigröße:** Jede Datei zeigt jetzt ihre Größe. Der rote Papierkorb daneben (nur mit Löschrecht) fragt vorher nach: Warnung, dass die Datei von der Festplatte des Servers gelöscht wird, dazu kurz die Unterschiede zu den anderen Dateien der Gruppe (Größe, Länge, Qualität, Format) oder der Hinweis, dass es keine gibt.
+- **Scrollbalken wie bei Spotify:** Jede Liste, die länger werden kann, hat am Computer einen Scrollbalken, der erst sichtbar wird, wenn die Maus über der Liste steht. Nicht in der Titel-Vorschau ganz rechts und nicht bei den waagerechten Reihen.
+- **„Alle anzeigen“ rechts oben:** Der Knopf steht jetzt als Textlink rechts in der Regal-Überschrift (auch bei Genres und intelligenten Playlists).
+- **Reinhören bei jedem Künstler:** Auf der Künstlerseite spielt „Reinhören“ nacheinander kurze Ausschnitte (ab etwa 30 % des Titels, rund 15 s, mit Ein- und Ausblenden) aus bis zu fünf der meistgespielten Titel. Laufende Musik wird dafür angehalten und danach fortgesetzt.
+- **Alben in Folgenreihenfolge:** Im Alben-Regal der Künstlerseite gibt es „Sortieren“: Automatisch (nach Folgennummer, wenn die Mehrzahl der Alben eine Nummer im Namen hat, sonst neueste zuerst), Folgennummer, Neueste, Älteste, A–Z. Die Wahl wird gemerkt und gilt auch für „Alle anzeigen“.
+- **Such-Aliasse:** Neuer Menüeintrag „Such-Aliasse“ (Zahnrad bzw. Profilmenü). Gruppen wie „drei ???, drei Fragezeichen“ sorgen dafür, dass die Suche beide Schreibweisen findet, in beide Richtungen. Pro Konto auf dem Server gespeichert.
+
 ## 2.9.3.0
 - **Spotify-Import: richtiges Cover:** Aus den Daten der Spotify-Seite wählte Music Look bisher die „größte“ Grafik. Das konnte das Profilbild des Besitzers statt des Playlist-Covers sein (je nach Playlist, deshalb mal ja, mal nein). Jetzt zählen nur Bilder, die nicht zu Besitzer, Künstlern oder Titelliste gehören. Das Protokoll nennt außerdem „Spotify-Cover: geladen / gespeichert / nicht gespeichert“ mit Bildserver, Typ und Größe, damit sich ein kaputtes Cover nachvollziehen lässt. Ob Umlaute im Namen eine Rolle spielen, konnte ich nicht nachweisen.
 - **Weiterhören markiert die Playlist wieder:** Nach dem Neuladen und „Play“ mitten in einer Playlist meldet die Sitzung anfangs nur den laufenden Titel; die gemerkte Herkunft ging dabei verloren, daher fehlten Lautsprecher und grüne Markierung in „Deine Bibliothek“. Die Herkunft bleibt jetzt erhalten (30 s nach dem Start).
