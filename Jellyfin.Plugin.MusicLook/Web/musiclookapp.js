@@ -2232,6 +2232,23 @@
     return null;
   }
   // Letzter bekannter Stand (Speicher oder Browser) oder null.
+  /* Gefolgte Kuenstler: Jellyfin-Favoriten vom Typ Kuenstler. Sie stehen mit den Playlists in "Deine Bibliothek". */
+  var followCache = { at: 0, list: null };
+  function loadFollowed() {
+    if (followCache.list && Date.now() - followCache.at < 30000) return Promise.resolve(followCache.list);
+    return call('GET', 'Artists', { UserId: uid(), IsFavorite: true, SortBy: 'SortName', Fields: 'DateCreated' }).then(function (r) {
+      followCache = { at: Date.now(), list: ((r && r.Items) || []).filter(function (a) { return a && ID_RE.test(nid(a.Id)); }) };
+      return followCache.list;
+    });
+  }
+  function followSig(list) { return (list || []).map(function (a) { return nid(a.Id) + '|' + a.Name + '|' + JSON.stringify(a.ImageTags || {}); }).join(';'); }
+  function setFollow(artist, on) {
+    return setFavorite(artist.Id, on).then(function () {
+      artist.UserData = Object.assign({}, artist.UserData, { IsFavorite: on });
+      followCache.at = 0;
+      invalidatePlaylists();
+    });
+  }
   function peekLists() {
     var pls = plCache.list, all = libCache.all && libCache.all.length ? libCache.all : null;
     if (!pls || !all) {
@@ -4751,7 +4768,38 @@
     tiles.forEach(function (x) { row.appendChild(x); });
     box.appendChild(row);
     host.appendChild(box);
+    shelfMore(box, row, title, tiles);
     return box;
+  }
+
+  /* Passen nicht alle Kacheln in die Reihe, steht oben "Alle anzeigen" (wie bei Spotify): die Kacheln erscheinen dann in einem Raster
+     auf einer eigenen Seite. Regale mit eigenem Knopf (Genres, intelligente Playlists) bleiben, wie sie sind. Die Kacheln werden fuer die
+     Seite nur gemerkt, solange die App offen ist; nach einem Neuladen der Seite ist der Link leer und fuehrt zurueck. */
+  var shelfViews = {}, shelfViewN = 0;
+  function shelfMore(box, row, title, tiles) {
+    if (tiles.length < 4) return;
+    [80, 600, 2000].forEach(function (ms) {
+      setTimeout(function () {
+        if (!box.isConnected || box.querySelector('.ml-shelf-more') || !row.clientWidth) return;
+        if (row.scrollWidth <= row.clientWidth + 4) return;
+        var k = 's' + (++shelfViewN).toString(36);
+        var all = btn('ml-shelf-more', t('seeAll'));
+        all.addEventListener('click', function () {
+          shelfViews[k] = { title: title, tiles: tiles };
+          openAux('shelf', k);
+        });
+        var h = box.querySelector('.ml-shelf-title');
+        if (h) h.appendChild(all);
+      }, ms);
+    });
+  }
+  function showShelfView(host, seq, k) {
+    var v = shelfViews[k];
+    var body = auxShell(host, v ? v.title : '', '');
+    if (!v) { body.appendChild(el('p', 'ml-muted ml-pad', t('shelfGone'))); return; }
+    var grid = el('div', 'ml-aux-tiles');
+    v.tiles.forEach(function (x) { grid.appendChild(x); });
+    body.appendChild(grid);
   }
 
   function emptyNote(host, text, actionLabel, action) {
@@ -4780,6 +4828,104 @@
     newPlaylistDialog([], { onCreated: function (pid) { go('#/details?id=' + pid + (serverId() ? '&serverId=' + serverId() : '')); } });
   }
 
+  /* ---------- Doppelte Dateien finden (nur Admins) ----------
+     Liest alle Musiktitel der Bibliothek (nur lesend) und gruppiert sie nach den gewaehlten Merkmalen. Standard: gleicher Titel und gleicher
+     Kuenstler. Die Merkmale lassen sich nach dem Einlesen aendern, ohne neu zu laden. Gelöscht wird hier nichts: ein Tipp auf eine Datei
+     oeffnet ihr Album. Der Eintrag erscheint nur fuer Administratoren; die Titel selbst sind fuer jedes Konto lesbar. */
+  function openDupScan() {
+    var ui = makeSheet({ cls: 'ml-tall ml-sp ml-dup', title: t('dupTitle') });
+    sheetTitle(ui, t('dupTitle'), '');
+    ui.sheet.appendChild(el('div', 'ml-sheet-note', t('dupIntro')));
+    var crit = { title: true, artist: true, album: false, dur: false }, all = null, busy = false;
+    var box = el('div', 'ml-dup-crit');
+    [['title', 'dupCTitle'], ['artist', 'dupCArtist'], ['album', 'dupCAlbum'], ['dur', 'dupCDur']].forEach(function (c) {
+      var lab = el('label', 'ml-sp-check'), cb = el('input');
+      cb.type = 'checkbox'; cb.checked = crit[c[0]]; cb.dataset.k = c[0];
+      cb.addEventListener('change', function () {
+        crit[c[0]] = cb.checked;
+        if (!crit.title && !crit.artist && !crit.album && !crit.dur) { crit[c[0]] = cb.checked = true; }   // mindestens ein Merkmal
+        if (all) show();
+      });
+      lab.appendChild(cb); lab.appendChild(el('span', null, t(c[1])));
+      box.appendChild(lab);
+    });
+    ui.sheet.appendChild(box);
+    var start = btn('ml-pill ml-primary', t('dupStart'));
+    ui.sheet.appendChild(start);
+    var sum = el('div', 'ml-sp-sum');
+    ui.sheet.appendChild(sum);
+    var list = el('div', 'ml-sp-list');
+    ui.sheet.appendChild(list);
+    function norm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+    function keyOf(it) {
+      var p = [];
+      if (crit.title) p.push(norm(it.Name));
+      if (crit.artist) p.push((it.Artists && it.Artists.length ? it.Artists : [it.AlbumArtist || '']).map(norm).sort().join(','));
+      if (crit.album) p.push(norm(it.Album));
+      if (crit.dur) p.push(String(Math.round((it.RunTimeTicks || 0) / 1e7)));
+      return p.join('|');
+    }
+    function show() {
+      list.textContent = '';
+      var groups = {}, order = [];
+      all.forEach(function (it) {
+        var k = keyOf(it);
+        if (!groups[k]) { groups[k] = []; order.push(k); }
+        groups[k].push(it);
+      });
+      var dups = order.filter(function (k) { return groups[k].length > 1; });
+      var files = dups.reduce(function (n, k) { return n + groups[k].length; }, 0);
+      sum.textContent = dups.length ? t('dupFound', dups.length, files, all.length) : t('dupNone', all.length);
+      dups.sort(function (a, b) { return a < b ? -1 : a > b ? 1 : 0; }).slice(0, 400).forEach(function (k) {
+        var g = groups[k];
+        list.appendChild(el('div', 'ml-dup-head', g[0].Name + (g[0].Artists && g[0].Artists.length ? ' – ' + g[0].Artists.join(', ') : '') + ' (' + g.length + ')'));
+        g.forEach(function (it) {
+          var row = btn('ml-sp-row ml-sp-maybe ml-dup-row');
+          var ic = el('span', 'ml-sp-ic'); ic.appendChild(icon('info')); row.appendChild(ic);
+          var txt = el('div', 'ml-sp-txt');
+          txt.appendChild(el('div', 'ml-sp-name', it.Name));
+          txt.appendChild(el('div', 'ml-sp-art', [firstArtist(it), it.Album, fmtClock((it.RunTimeTicks || 0) / 1e7)].filter(Boolean).join(' · ')));
+          if (it.Path) txt.appendChild(el('div', 'ml-sp-as', it.Path));
+          row.appendChild(txt);
+          row.addEventListener('click', function () {
+            if (!it.AlbumId) return;
+            ui.close(); go('#/details?id=' + it.AlbumId + (serverId() ? '&serverId=' + serverId() : ''));
+          });
+          list.appendChild(row);
+        });
+      });
+      if (dups.length > 400) list.appendChild(el('div', 'ml-sheet-note', t('dupCapped', 400)));
+    }
+    function scan() {
+      if (busy) return;
+      busy = true; start.disabled = true; list.textContent = ''; all = null;
+      var out = [];
+      sum.textContent = t('dupReading', 0);
+      function pages(parent) {
+        function page(from) {
+          var q = { IncludeItemTypes: 'Audio', Recursive: true, Fields: 'Path', SortBy: 'SortName', StartIndex: from, Limit: 1000 };
+          if (parent) q.ParentId = parent;
+          return getItems(q).then(function (r) {
+            r.items.forEach(function (it) { out.push(it); });
+            sum.textContent = t('dupReading', out.length);
+            return r.items.length && from + r.items.length < r.total ? page(from + r.items.length) : null;
+          });
+        }
+        return page(0);
+      }
+      loadLibraries().then(function (libs) { return chipLibIds(libs, 'music'); }, function () { return null; }).then(function (ids) {
+        var seen = {};
+        return (ids && ids.length ? ids : [null]).reduce(function (p, id) { return p.then(function () { return pages(id); }); }, Promise.resolve());
+      }).then(function () {
+        var seen = {};
+        all = out.filter(function (it) { var k = nid(it.Id); if (seen[k]) return false; seen[k] = 1; return true; });
+        busy = false; start.disabled = false; start.textContent = t('dupAgain');
+        show();
+      }, function () { busy = false; start.disabled = false; sum.textContent = t('loadFailed'); });
+    }
+    start.addEventListener('click', scan);
+  }
+
   /* ---------- Kopfzeile (Profil + Chips) ---------- */
   function openAppMenu() {
     loadMe().then(function (me) {
@@ -4794,6 +4940,7 @@
         { icon: 'tune', label: t('smartTitle'), run: function () { openAux('smarts'); } },
         { icon: 'library', label: t('genresTitle'), run: function () { openAux('genres'); } },
         { icon: 'chart', label: t('statsTitle'), run: function () { openAux('stats'); } },
+        { hidden: !me.admin, icon: 'library', label: t('dupTitle'), run: openDupScan },
         { icon: 'moon', label: t('sleepMenu'), run: function () { Sleep.open(); } },
         { icon: 'equalizer', label: t('eqTitle'), run: openEqualizer },
         { icon: 'radio', label: t(autoplayOn() ? 'autoplayIsOn' : 'autoplayIsOff'), run: function () { setAutoplay(!autoplayOn()); toast(t(autoplayOn() ? 'autoplayIsOn' : 'autoplayIsOff')); } },
@@ -5581,25 +5728,28 @@
   function buildLibBody(list, alive, retry, seg, sortKey) {
     list.textContent = '';
     if (seg === 'playlists') {
-      var pre = peekLists(), psig = null;
-      function paintPls(pls) {
+      var pre = peekLists(), psig = null, fol0 = followCache.list || [];
+      function paintPls(pls, fol) {
         list.textContent = '';
-        pls = LibCtl.sortPlaylists(pls, sortKey);
+        // gefolgte Kuenstler laufen wie Playlists durch dieselbe Sortierung (Name, zuletzt geoeffnet, hinzugefuegt)
+        pls = LibCtl.sortPlaylists(pls.concat((fol || []).map(function (a) { return { id: nid(a.Id), item: a, info: { ownerName: a.Name }, artist: true }; })), sortKey);
         list.appendChild(libRow({ id: 'liked', coverEl: likedCoverEl('ml-row-cover'), title: t('liked'), sub: t('playlist'), onClick: function () { ensureLibrary().then(function () { go(likedHash()); }); } }));
         pls.forEach(function (p) {
+          if (p.artist) { list.appendChild(libRow({ id: p.id, img: itemImg(p.item, 120), round: true, title: p.item.Name, sub: t('artist'), onClick: function () { go(hrefFor(p.item)); } })); return; }
           var sub = t('playlist') + ' • ' + (p.info.isOwner ? (p.info.isPublic ? t('publicBadge') : t('privateBadge')) : (p.info.ownerName || t('sharedBadge')));
           list.appendChild(libRow({ id: p.id, coverEl: playlistCover(p, 'ml-row-cover', 120), title: p.item.Name, sub: sub, onClick: function () { go(hrefFor(p.item)); } }));
         });
         if (!pls.length) list.appendChild(el('p', 'ml-muted ml-pad', t('noPlaylistsYet')));
         markSide();
       }
-      if (pre) { psig = plSig(pre.pls); paintPls(pre.pls); }
+      if (pre) { psig = plSig(pre.pls) + '#' + followSig(fol0); paintPls(pre.pls, fol0); }
       else list.appendChild(loaderEl());
-      loadPlaylists(true).then(function (pls) {
+      Promise.all([loadPlaylists(true), loadFollowed().then(null, function () { return fol0; })]).then(function (both) {
+        var pls = both[0], fol = both[1];
         if (!alive() || state.libSeg !== 'playlists') return;
-        if (psig !== null && psig === plSig(pls)) return;
+        if (psig !== null && psig === plSig(pls) + '#' + followSig(fol)) return;
         var keep = list.scrollTop;
-        paintPls(pls);
+        paintPls(pls, fol);
         if (keep) list.scrollTop = keep;
       }, function () { if (alive() && psig === null) { list.textContent = ''; failNote(list, retry); } });
       return;
@@ -6098,7 +6248,7 @@
       Promise.all([
         loadItem(id, 'Overview,Genres'),
         itemsOf({ ArtistIds: id, IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'PlayCount,SortName', SortOrder: 'Descending,Ascending', Limit: 500 }),
-        itemsOf({ ArtistIds: id, IncludeItemTypes: 'MusicAlbum', Recursive: true, SortBy: 'ProductionYear,SortName', SortOrder: 'Descending,Ascending', Limit: 100 }).catch(function () { return []; })
+        itemsOf({ ArtistIds: id, IncludeItemTypes: 'MusicAlbum', Recursive: true, SortBy: 'ProductionYear,SortName', SortOrder: 'Descending,Ascending', Limit: 10000 }).catch(function () { return []; })
       ]).then(function (res) {
         if (seq !== state.view) return;
         if (!res[0]) throw new Error('missing');
@@ -6141,6 +6291,21 @@
 
     var actions = el('div', 'ml-actions');
     var left = el('div', 'ml-actions-left');
+    var follow = btn('ml-pill ml-flat ml-follow');
+    function paintFollow() {
+      var on = !!(a.UserData && a.UserData.IsFavorite);
+      follow.textContent = t(on ? 'following' : 'follow');
+      follow.classList.toggle('ml-on', on);
+      follow.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    follow.addEventListener('click', function () {
+      if (follow.disabled) return;
+      follow.disabled = true;
+      var want = !(a.UserData && a.UserData.IsFavorite);
+      setFollow(a, want).then(function () { toast(t(want ? 'followOn' : 'followOff', a.Name)); }, function () { toast(t('followFail')); }).then(function () { follow.disabled = false; paintFollow(); });
+    });
+    paintFollow();
+    left.appendChild(follow);
     left.appendChild(iconBtn('share', t('share'), '', function () { openShare({ url: linkFor(a.Id), title: a.Name, subtitle: t('artist'), cover: itemImg(a, 120), note: '' }); }));
     left.appendChild(iconBtn('more_v', t('more'), '', function () { artistMenu(ctx); }));
     var right = el('div', 'ml-actions-right');
@@ -7050,14 +7215,17 @@
         if (m.hit && !m.dup && m.q === 'maybe') txt.appendChild(el('div', 'ml-sp-as', t('spFoundAs', m.hit.Name + ' – ' + (m.hit.Artists || []).join(', '))));
         if (m.manual) txt.appendChild(el('div', 'ml-sp-as', t('spLinkMine') + ': ' + m.hit.Name + ' – ' + (m.hit.Artists || []).join(', ')));
         row.appendChild(txt);
-        if (!m.dup && (!m.hit || m.q === 'maybe')) {
+        if (m.dup || !m.hit || m.q === 'maybe') {
           var lk = btn('ml-sp-lnk', t('spLink'));
           lk.addEventListener('click', function () {
             spPickSheet(m.src, function (item) {
               spLinkSave(m.src, item.Id).then(null, function () { toast(t('spLinkFail')); });   // gemerkt fuer alle Playlists
               m.hit = item; m.q = 'sure'; m.manual = true; m.on = true;
               var used = {};
-              res.forEach(function (x) { x.dup = false; if (x.hit) { if (used[nid(x.hit.Id)]) { x.dup = true; x.on = false; } else used[nid(x.hit.Id)] = 1; } });
+              res.forEach(function (x) { x.dup = false; });
+              res.filter(function (x) { return x.manual; }).concat(res.filter(function (x) { return !x.manual; })).forEach(function (x) {
+                if (x.hit) { if (used[nid(x.hit.Id)]) { x.dup = true; x.on = false; } else used[nid(x.hit.Id)] = 1; }
+              });
               pl.name = name.value; pl.description = desc.value; pl.coverOff = !coverOn;
               result(pl, res);
             });
@@ -7707,7 +7875,7 @@
     var extra = {
       de: {
         homeSmart: 'Intelligente Playlists', homeSmartSub: 'Regeln statt fester Titel – die Liste füllt sich von selbst',
-        homeGenres: 'Genres', homeGenresAll: 'Alle anzeigen', seeAll: 'Alle anzeigen',
+        homeGenres: 'Genres', homeGenresAll: 'Alle anzeigen', seeAll: 'Alle anzeigen', dupTitle: 'Doppelte Dateien', dupIntro: 'Sucht in der Musikbibliothek nach Dateien, die in den gewählten Merkmalen übereinstimmen. Es wird nichts gelöscht; ein Tipp auf eine Datei öffnet ihr Album.', dupCTitle: 'Titel', dupCArtist: 'Künstler', dupCAlbum: 'Album', dupCDur: 'Dauer (auf die Sekunde)', dupStart: 'Suche starten', dupAgain: 'Erneut suchen', dupReading: '{0} Titel gelesen …', dupFound: '{0} doppelte Titel in {1} Dateien (von {2} Titeln).', dupNone: 'Keine doppelten Dateien gefunden ({0} Titel geprüft).', dupCapped: 'Es werden nur die ersten {0} Gruppen angezeigt. Wähle mehr Merkmale, um die Liste einzugrenzen.', follow: 'Folgen', following: 'Folge ich', followOn: 'Du folgst jetzt {0}.', followOff: 'Du folgst {0} nicht mehr.', followFail: 'Folgen ist fehlgeschlagen.', shelfGone: 'Diese Ansicht gibt es nach dem Neuladen der Seite nicht mehr. Öffne die Reihe bitte noch einmal.',
         smartTitle: 'Intelligente Playlists', smartLabel: 'Intelligente Playlist', smartNew: 'Neue intelligente Playlist', smartEdit: 'Regeln bearbeiten',
         smartIntro: 'Eine intelligente Playlist hat keine festen Titel, sondern Regeln. Bei jedem Öffnen sucht sie die passenden Titel in deiner Musik.',
         smartName: 'Name', smartNamePh: 'z. B. Ungehörte Rocksongs', smartGenres: 'Genres (ein Treffer genügt, keine Auswahl = alle)', smartYears: 'Erscheinungsjahr',
@@ -7734,7 +7902,7 @@
       },
       en: {
         homeSmart: 'Smart playlists', homeSmartSub: 'Rules instead of fixed tracks – the list fills itself',
-        homeGenres: 'Genres', homeGenresAll: 'Show all', seeAll: 'Show all',
+        homeGenres: 'Genres', homeGenresAll: 'Show all', seeAll: 'Show all', dupTitle: 'Duplicate files', dupIntro: 'Searches the music library for files that match in the chosen properties. Nothing is deleted; tapping a file opens its album.', dupCTitle: 'Title', dupCArtist: 'Artist', dupCAlbum: 'Album', dupCDur: 'Length (to the second)', dupStart: 'Start search', dupAgain: 'Search again', dupReading: '{0} tracks read …', dupFound: '{0} duplicate tracks in {1} files (of {2} tracks).', dupNone: 'No duplicate files found ({0} tracks checked).', dupCapped: 'Only the first {0} groups are shown. Choose more properties to narrow the list.', follow: 'Follow', following: 'Following', followOn: 'You now follow {0}.', followOff: 'You no longer follow {0}.', followFail: 'Could not follow.', shelfGone: 'This view is gone after reloading the page. Please open the row again.',
         smartTitle: 'Smart playlists', smartLabel: 'Smart playlist', smartNew: 'New smart playlist', smartEdit: 'Edit rules',
         smartIntro: 'A smart playlist has no fixed tracks, only rules. Each time you open it, it looks up the matching tracks in your music.',
         smartName: 'Name', smartNamePh: 'e.g. Unheard rock songs', smartGenres: 'Genres (one match is enough, none = all)', smartYears: 'Release year',
@@ -7778,8 +7946,8 @@
     for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
     return h;
   }
-  function auxHash(kind) { return homeHash() + (state.libraryId ? '&' : '?') + 'mlview=' + kind; }
-  function openAux(kind) { ensureLibrary().then(function () { go(auxHash(kind)); }); }
+  function auxHash(kind, k) { return homeHash() + (state.libraryId ? '&' : '?') + 'mlview=' + kind + (k ? '&mlk=' + k : ''); }
+  function openAux(kind, k) { ensureLibrary().then(function () { go(auxHash(kind, k)); }); }
   function musicLibsOnly() {
     return loadLibraries().then(function (libs) { return musicLibIds(libs); }, function () { return []; });
   }
@@ -8251,9 +8419,10 @@
   })();
 
   // Ruft die zusaetzlichen Seiten auf (Aufruf aus der Routenverwaltung)
-  function showAuxView(host, seq, kind) {
+  function showAuxView(host, seq, kind, k) {
     if (Net.offline()) { OFFV.unavailable(host); return; }
-    if (kind === 'genres') showGenresView(host, seq);
+    if (kind === 'shelf') showShelfView(host, seq, String(k || ''));
+    else if (kind === 'genres') showGenresView(host, seq);
     else if (kind === 'smarts') showSmartsView(host, seq);
     else Stats.show(host, seq);
   }
@@ -11137,7 +11306,7 @@
 
     // Verbunden mit einem anderen Geraet, das gerade nichts spielt: Mini-Player und Leiste bleiben, damit man Geraete wechseln kann.
     function paintIdle(m) {
-      if (fullOpen) closeFull();
+      if (fullOpen && !keepLyOpen()) closeFull();
       var name = P.targetName || '…';
       m.hidden = false;
       m.classList.add('ml-idle');
@@ -11219,8 +11388,8 @@
         ui.bPos.textContent = fmtClock(g.pos || 0);
         ui.bDur.textContent = fmtClock(g.dur || 0);
       }
-      if (fullOpen) closeFull();
-      if (np) np.hidden = true;
+      if (fullOpen && !keepLyOpen()) closeFull();
+      if (np && !keepLyOpen()) np.hidden = true;
       if (root) root.classList.remove('ml-has-np');
       try { markContext(); } catch (e) { /* ignorieren */ }
     }
@@ -11249,9 +11418,9 @@
       m.hidden = !has;
       bodyCls('ml-mini-on', has && running);
       if (!has) {
-        if (fullOpen) closeFull();
+        if (fullOpen && !keepLyOpen()) closeFull();
         if (bar) bar.hidden = true;
-        if (np) np.hidden = true;
+        if (np && !keepLyOpen()) np.hidden = true;
         if (root) root.classList.remove('ml-has-np');
         return;
       }
@@ -11356,7 +11525,7 @@
 
     /* ---------- Abfrage der Sitzung ---------- */
     // Autoplay: Laeuft der letzte Titel der Warteschlange, werden passende Titel (Sofortmix) angehaengt, damit die Musik nicht endet.
-    var autoKey = '', autoBusy = false, autoRetryAt = 0, autoAdded = {};
+    var autoKey = '', autoBusy = false, autoRetryAt = 0, autoAdded = {}, lostAt = 0;
     function maybeAutoplay(s) {
       if (ML.jamState().code) return;   // in einer Jam bestimmt die gemeinsame Warteschlange, was folgt
       if (!autoplayOn() || autoBusy || !P.item || P.repeat !== 'RepeatNone' || Date.now() < autoRetryAt) return;
@@ -11384,6 +11553,25 @@
 
     // Rueckfall fuer das Ende der Wiedergabe: Hat das Anhaengen oben nicht geklappt (Sitzung nicht erreichbar, Seite war im Hintergrund,
     // Jellyfin hat den Befehl ignoriert) und der letzte Titel ist zu Ende, startet hier direkt ein neuer Mix zu den letzten Titeln.
+    var stripKey = '';
+    function stripAutoQueue() {
+      if (P.repeat === 'RepeatNone' || !P.item || (P.session && P.session.Id === 'local') || ML.jamState().code) return;
+      var q = P.queue || [];
+      if (!q.some(function (x) { return autoAdded[nid(x.Id)]; })) return;
+      var keep = q.filter(function (x) { return !autoAdded[nid(x.Id)]; });
+      var cur = nid(P.item.Id), idx = -1;
+      keep.forEach(function (x, i) { if (idx < 0 && nid(x.Id) === cur) idx = i; });
+      if (idx < 0 || keep.length === q.length) return;   // laeuft selbst ein Autoplay-Titel: nichts anfassen
+      var key = keep.length + ':' + cur;
+      if (stripKey === key) return;
+      stripKey = key;
+      ML.dlog('Wiederholen an: ' + (q.length - keep.length) + ' Autoplay-Titel aus der Warteschlange genommen');
+      var pos = P.pos + (P.paused ? 0 : (Date.now() - P.at) / 1000);
+      playIds(keep.map(function (x) { return x.Id; }), idx, { positionTicks: Math.round(pos * 1e7), quiet: true }).then(function (ok) {
+        if (ok !== false) autoAdded = {};
+        if (P.paused) setTimeout(function () { command('Playing/Pause').catch(function () { /* ignorieren */ }); }, 1500);
+      }, function () { stripKey = ''; });
+    }
     var autoFired = '';
     function autoEnd() {
       if (ML.jamState().code) return false;
@@ -11430,7 +11618,7 @@
       if (!np) {
         gapSince = 0;
         ctxSig = ''; setCtx('');
-        if (P.item) { ML.dlog('Titel: Sitzung meldet nichts mehr (vorher ' + nid(P.item.Id) + ', Nr. ' + (queueIndex() + 1) + '/' + (P.queue || []).length + ', Autoplay ' + (autoplayOn() ? 'an' : 'aus') + ')'); P.item = null; P.full = null; P.lyrics = undefined; lastItemId = ''; heroCoverId = ''; extrasFor = ''; markPlaying(); }
+        if (P.item) { ML.dlog('Titel: Sitzung meldet nichts mehr (vorher ' + nid(P.item.Id) + ', Nr. ' + (queueIndex() + 1) + '/' + (P.queue || []).length + ', Autoplay ' + (autoplayOn() ? 'an' : 'aus') + ')'); lostAt = Date.now(); P.item = null; P.full = null; P.lyrics = undefined; lastItemId = ''; heroCoverId = ''; extrasFor = ''; markPlaying(); }
         P.queue = [];
         paint();
         return;
@@ -11440,7 +11628,7 @@
       if (!changed && P.item && P.item.__local !== np.__local) changed = true;
       var ps = s.PlayState || {};
       if (changed) ML.dlog('Titel: ' + nid(np.Id) + ' ' + String(np.Name || '').slice(0, 30) + ' | ' + (isLocal ? 'lokal' : 'Sitzung ' + String(s.Id || '').slice(0, 6) + (s.DeviceId && s.DeviceId === thisDeviceId() ? ' (dieses Geraet)' : ' (' + String(s.DeviceName || '?').slice(0, 14) + ')')) + (ps && ps.IsPaused ? ' | pausiert' : ''));
-      P.session = s; P.item = np;
+      P.session = s; P.item = np; lostAt = 0;
       if (pendingPause && Date.now() < pendingPause.until) {
         if (!!ps.IsPaused === pendingPause.want) pendingPause = null; else ps = Object.assign({}, ps, { IsPaused: pendingPause.want });
       } else pendingPause = null;
@@ -11453,6 +11641,7 @@
       if (ps.VolumeLevel != null) P.volume = ps.VolumeLevel;
       P.queue = (s.NowPlayingQueue || []).map(function (x) { return { Id: x.Id, PlaylistItemId: x.PlaylistItemId }; });
       if (P.queue.length && !P.queue.some(function (x) { return autoAdded[nid(x.Id)]; })) autoAdded = {};
+      stripAutoQueue();
       if (changed) {
         P.full = null; P.lyrics = undefined; extrasFor = ''; lyricIdx = -2;
         var id = np.Id;
@@ -11585,6 +11774,9 @@
       paint();
       kick();
     }
+    // Songtext offen und die Sitzung meldet beim Titelwechsel nur kurz keinen Titel (langsamer Start): Ansicht und Songtext bleiben offen,
+    // der Text wird mit dem neuen Titel erneuert. Es schliesst nur der Knopf (oder nach 90 s ohne Titel, wenn wirklich nichts mehr laeuft).
+    function keepLyOpen() { return !!((lyFull || lyPanel) && lostAt && Date.now() - lostAt < 90000); }
     function closeFull(fromHistory) {
       var was = fullOpen;
       fullOpen = false;
@@ -12070,10 +12262,10 @@
       var folderId = isLib && route.params && route.params.mlview === 'folder' && ID_RE.test(route.params.mlid || '') ? route.params.mlid : null;
       var dlView = isLib && route.params && route.params.mlview === 'downloads';
       var mixKind = isLib && route.params && route.params.mlview === 'mix' && /^(mix|radio|mixtape|smart|genre)$/.test(route.params.mlkind || '') && ID_RE.test(route.params.mlid || '') ? route.params.mlkind : null;
-      var auxView = isLib && route.params && /^(genres|smarts|stats)$/.test(route.params.mlview || '') ? route.params.mlview : null;
+      var auxView = isLib && route.params && /^(genres|smarts|stats|shelf)$/.test(route.params.mlview || '') ? route.params.mlview : null;
       if (isLib && route.id && !isMediaLib(route.id)) state.libraryId = route.id;
       var key;
-      if (isLib) key = folderId ? 'folder|' + folderId : dlView ? 'downloads' : auxView ? 'aux|' + auxView : mixKind ? 'mix|' + mixKind + '|' + nid(route.params.mlid) : route.params && route.params.mlview === 'liked' ? 'liked' : 'tab|' + state.tab;
+      if (isLib) key = folderId ? 'folder|' + folderId : dlView ? 'downloads' : auxView ? 'aux|' + auxView + (auxView === 'shelf' ? '|' + (route.params.mlk || '') : '') : mixKind ? 'mix|' + mixKind + '|' + nid(route.params.mlid) : route.params && route.params.mlview === 'liked' ? 'liked' : 'tab|' + state.tab;
       else key = 'detail|' + route.id;
       if (isWide() && state.tab === 'library') state.tab = 'home';
       var mcat = isLib && route.id && !folderId && !mixKind && !dlView && !(route.params && route.params.mlview) ? mediaCategoryOf(route.id) : '';
@@ -12090,7 +12282,7 @@
       var seq = state.view;
       if (folderId) showFolderDetail(content, seq, folderId, route.id);
       else if (dlView) showDownloadsPage(content, seq);
-      else if (auxView) showAuxView(content, seq, auxView);
+      else if (auxView) showAuxView(content, seq, auxView, route.params.mlk);
       else if (mixKind) showMixDetail(content, seq, mixKind, route.params.mlid, parseInt(route.params.mln, 10) || 0, route.params.mlt || '');
       else if (key === 'liked') showLikedDetail(content, seq);
       else if (isDetail) {

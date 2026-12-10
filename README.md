@@ -49,6 +49,8 @@ Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugi
 - **Genres ohne Doppelte:** Verschiedene Schreibweisen (Bindestrich, Groß-/Kleinschreibung, Akzente, „A/B“ gegen „B/A“) sind eine Karte.
 - **Genre-Kacheln nach Farbe sortiert:** weicher Farbübergang von links oben nach rechts unten, Look der Kacheln wie zuvor.
 - **Jam live auf allen Geräten:** Wer nur zuhört, sieht unten den laufenden Jam-Titel mit Fortschritt (statt „pausiert“) und kann per „Hier mithören“ an der Jam-Position einsteigen. Die folgenden Titel stehen im Jam-Fenster und in der Warteschlange unter „Als Nächstes“.
+- **Künstlerseite:** alle Alben (kein Limit 100), „Alle anzeigen“ bei langen Reihen, **Künstlern folgen** (erscheinen in „Deine Bibliothek“).
+- **Admin-Werkzeug:** „Doppelte Dateien“ im Profilmenü (nur Administratoren), Spotify-Abgleich: auch „doppelt“ lässt sich verknüpfen, Songtext bleibt beim Titelwechsel offen.
 
 ## Neu in 2.8
 - **Lautheit anheben:** Im Equalizer-Dialog (Aus · +4 dB wie Spotify · +7 dB laut), mit Begrenzer gegen Übersteuern. Standard: Aus.
@@ -139,10 +141,10 @@ Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugi
 
 ## Bauen und veröffentlichen
 1. Ordner als GitHub-Repository `jellyfin-plugin-musiclook` hochladen.
-2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v2.9.0.0 && git push origin v2.9.0.0`.
+2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v2.9.2.0 && git push origin v2.9.2.0`.
 3. Der Workflow baut die ZIP, legt das Release an und trägt die neue Version selbst in `manifest.json` ein (Bot-Commit auf `main`). Vor dem nächsten Tag deshalb `git pull` ausführen.
 
-**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v2.9.0.0 && git push origin test-v2.9.0.0`, auch von einem Branch) baut dieselbe ZIP als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v2.9.0.0` auf denselben Stand setzen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
+**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v2.9.2.0 && git push origin test-v2.9.2.0`, auch von einem Branch) baut dieselbe ZIP als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v2.9.2.0` auf denselben Stand setzen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
 
 ## Installieren
 Jellyfin → Dashboard → Plugins → Repositories → neues Repository:

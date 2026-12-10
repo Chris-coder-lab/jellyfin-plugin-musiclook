@@ -19,7 +19,7 @@ jobs:
 
       - name: Version bestimmen
         run: |
-          VERSION="2.9.0.0"
+          VERSION="2.9.2.0"
           CHANNEL="stable"
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             VERSION="${GITHUB_REF_NAME#test-}"; VERSION="${VERSION#v}"
