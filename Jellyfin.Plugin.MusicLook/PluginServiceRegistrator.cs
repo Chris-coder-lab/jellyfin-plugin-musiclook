@@ -1,6 +1,7 @@
 using Jellyfin.Plugin.MusicLook.Jam;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
+using MediaBrowser.Model.Tasks;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -15,5 +16,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<JamService>();
         serviceCollection.AddTransient<IStartupFilter, IndexInjectionStartupFilter>();
         serviceCollection.AddHostedService<Inbox.InboxService>();
+        serviceCollection.AddSingleton<IScheduledTask, Gaps.GapScanTask>();
     }
 }

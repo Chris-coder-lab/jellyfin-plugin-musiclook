@@ -1852,3 +1852,26 @@ body.ml-app-on .ml-np, body.ml-app-on .ml-np *, body.ml-app-on .ml-shelf-row, bo
 .ml-alias-row { display: flex; align-items: center; gap: 8px; }
 .ml-alias-row input { flex: 1 1 auto; min-width: 0; }
 .ml-alias-row .ml-alias-del { color: #e22134; }
+
+/* 2.9.5.0: Reihenfolge-Symbol in "Deine Bibliothek" sitzt mittig zur Beschriftung */
+.ml-libctl-btn .ml-ic { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 18px; height: 18px; }
+.ml-libctl-btn .ml-ic svg { display: block; width: 18px; height: 18px; }
+
+/* 2.9.5.0: Statistik - Reiter, Ueberspringen, Uhrzeit-Diagramm */
+.ml-stat-cards { grid-template-columns: repeat(2, 1fr); }
+.ml-stat-card { background: linear-gradient(180deg, #2a2a2a, #1f1f1f); }
+.ml-stat-cardsub { font-size: 0.72rem; opacity: 0.8; }
+.ml-stat-skipcard .ml-stat-num { color: #ff8a65; }
+.ml-app .ml-chips.ml-stat-tabs { padding: 4px 16px 10px; margin-top: 6px; }
+.ml-wide .ml-chips.ml-stat-tabs { padding-left: 24px; padding-right: 24px; }
+.ml-stat-pane { min-height: 120px; }
+.ml-stat-auto { margin: 4px 0 8px; }
+.ml-stat-who { color: #ffb199; }
+.ml-stat-hours { display: flex; align-items: flex-end; gap: 3px; height: 120px; padding: 6px 16px 22px; box-sizing: content-box; }
+.ml-wide .ml-stat-hours { padding-left: 24px; padding-right: 24px; }
+.ml-stat-hcol { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
+.ml-stat-hstack { display: flex; flex-direction: column; width: 100%; border-radius: 3px; overflow: hidden; }
+.ml-stat-hskip { background: #e5533d; min-height: 0; flex-basis: 0; }
+.ml-stat-hok { background: var(--ml-accent, #1ed760); min-height: 0; flex-basis: 0; }
+.ml-stat-hlbl { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font-size: 0.7rem; color: #b3b3b3; }
+@media (min-width: 900px) { .ml-wide .ml-stat-cards { grid-template-columns: repeat(6, 1fr); } }

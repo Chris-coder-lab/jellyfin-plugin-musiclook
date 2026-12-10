@@ -3,7 +3,9 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Jellyfin.Plugin.MusicLook.Gaps;
 using Jellyfin.Plugin.MusicLook.Jam;
+using Jellyfin.Plugin.MusicLook.Listen;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
@@ -912,6 +914,56 @@ public class MusicLookController : ControllerBase
 
         user = id.Value;
         return true;
+    }
+
+    /// <summary>Takes the plays and early leaves the client collected (used for the statistics and for the autoplay choice).</summary>
+    [HttpPost("Listen")]
+    [Authorize]
+    [RequestSizeLimit(65536)]
+    public IActionResult ListenPost([FromBody] ListenRequest body)
+    {
+        var me = CurrentUserId();
+        if (me is null)
+        {
+            return Unauthorized();
+        }
+
+        var events = (body?.Events ?? new List<ListenEvent>()).Take(200).ToList();
+        if (events.Count > 0)
+        {
+            ListenStore.Add(me.Value, events);
+        }
+
+        return NoContent();
+    }
+
+    /// <summary>Gets the listening summary of the current account (own counters; other accounts only as numbers).</summary>
+    [HttpGet("Listen/Me")]
+    [Authorize]
+    public IActionResult ListenMe()
+    {
+        var me = CurrentUserId();
+        if (me is null)
+        {
+            return Unauthorized();
+        }
+
+        return JsonResult(ListenStore.Summary(me.Value));
+    }
+
+    /// <summary>Gets the silence (seconds at the start and at the end) of the given tracks, as far as the scheduled task has measured it.</summary>
+    [HttpGet("Gaps")]
+    [Authorize]
+    public IActionResult GapsGet([FromQuery] string? ids)
+    {
+        var list = (ids ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => Guid.TryParse(x, out var g) ? g.ToString("N") : null)
+            .Where(x => x is not null)
+            .Select(x => x!)
+            .Take(100)
+            .ToList();
+        return JsonResult(new { gaps = GapStore.Lookup(list), analyzed = GapStore.Count });
     }
 
     private Guid? CurrentUserId()

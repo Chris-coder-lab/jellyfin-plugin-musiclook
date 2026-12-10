@@ -1,5 +1,14 @@
 # Änderungen
 
+## 2.9.5.0
+- **Songtext bleibt offen:** Ein Klick auf eine andere Playlist links schließt das Songtext-Feld rechts nicht mehr. Nebenwirkung: Die Zurück-Taste (Android) schließt das angedockte Titel-Fenster rechts nicht mehr mit.
+- **Reihenfolge-Symbol zentriert:** Das Symbol neben „Eigene Reihenfolge“ in „Deine Bibliothek“ sitzt jetzt mittig zur Beschriftung.
+- **Spotify-Cover (Diagnose):** Nach dem Import fragt Music Look beim Server nach, ob das eigene Cover angekommen ist, und schreibt es ins Protokoll („Spotify-Cover: …“, dazu die Bilder aus den Spotify-Daten). Ist es nicht angekommen, erscheint ein Hinweis. Die Ursache ist damit noch nicht behoben, sondern eingrenzbar.
+- **Statistik neu geordnet:** Karten oben (neu: Überspringquote), darunter Reiter für Top-Titel, Künstler, Genres, Jahrzehnte, Zuletzt gehört und Überspringen.
+- **Überspringen auswerten:** Music Look zählt je Titel, ob du ihn zu Ende hörst oder früher weiterschaltest (nach wie vielen Sekunden, zu welcher Uhrzeit). Der Reiter „Überspringen“ zeigt ein Uhrzeit-Diagramm und die meist übersprungenen Titel; andere Konten erscheinen nur als Zahl („1 von 2 anderen Konten überspringen ihn auch“), ohne Namen. Die Daten liegen auf dem Server (`listen.json`) und brauchen Zeit, bis sie aussagekräftig sind.
+- **Statistik fürs Autoplay:** Beim automatischen Weiterspielen werden die Vorschläge nach deinem Hörverhalten geordnet: Lieblinge und oft Gehörtes nach vorn, oft Übersprungenes und gerade erst Gespieltes nach hinten oder ganz heraus, derselbe Künstler nicht direkt hintereinander. Abschaltbar im Reiter „Überspringen“.
+- **Lücken überspringen (neu):** Stille am Anfang eines Titels wird übersprungen, bei Stille am Ende wird zum nächsten Titel geschaltet. Schalter unter dem Equalizer („Lücken überspringen“, Vorgabe an). Gemessen werden die Lücken von der neuen geplanten Aufgabe **„Music Look: Luecken am Anfang und Ende der Titel messen“** (Dashboard → Geplante Aufgaben, Vorgabe täglich 03:30; auf wöchentlich umstellbar). Sie nutzt ffmpeg (`silencedetect`, −55 dB, mind. 0,15 s) auf den ersten und letzten 12 Sekunden jedes Titels und misst nur neue oder geänderte Dateien erneut. Der erste Lauf kann bei großen Bibliotheken Stunden dauern; Ergebnisse werden laufend gespeichert.
+
 ## 2.9.4.0
 - **Playlist bearbeiten: Titel per Ziehen verschieben:** In der Bearbeiten-Ansicht lässt sich jeder Titel am Griff links (sechs Punkte) mit der Maus oder dem Finger an eine beliebige Stelle ziehen (ein einziger Verschiebe-Aufruf an Jellyfin). Die Pfeile hoch/runter bleiben.
 - **Doppelte Dateien: löschen mit Warnung, Dateigröße:** Jede Datei zeigt jetzt ihre Größe. Der rote Papierkorb daneben (nur mit Löschrecht) fragt vorher nach: Warnung, dass die Datei von der Festplatte des Servers gelöscht wird, dazu kurz die Unterschiede zu den anderen Dateien der Gruppe (Größe, Länge, Qualität, Format) oder der Hinweis, dass es keine gibt.

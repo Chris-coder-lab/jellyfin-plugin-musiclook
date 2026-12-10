@@ -1879,6 +1879,22 @@
     liftBox.appendChild(liftRow);
     body.appendChild(liftBox);
 
+    // Luecken ueberspringen (Stille am Anfang/Ende der Titel); wirkt sofort und gilt fuer dieses Geraet
+    var gapRow = btn('ml-eq-switch ml-gap-switch');
+    gapRow.setAttribute('role', 'switch');
+    var gapTx = el('div', 'ml-eq-switch-text');
+    gapTx.appendChild(el('div', 'ml-eq-switch-title', t('gapTitle')));
+    var gapSub = el('div', 'ml-eq-switch-sub', t('gapSub'));
+    gapTx.appendChild(gapSub);
+    var gapKnob = el('span', 'ml-eq-toggle');
+    gapKnob.appendChild(el('span', 'ml-eq-toggle-dot'));
+    add(gapRow, gapTx, gapKnob);
+    function paintGap() { gapRow.setAttribute('aria-checked', Gapskip.on() ? 'true' : 'false'); gapRow.classList.toggle('ml-on', Gapskip.on()); }
+    gapRow.addEventListener('click', function () { Gapskip.set(!Gapskip.on()); paintGap(); });
+    paintGap();
+    body.appendChild(gapRow);
+    Gapskip.status().then(function (n) { gapSub.textContent = t('gapSub') + ' ' + (n == null ? t('gapNoServer') : t('gapMeasured', n)); });
+
     // Aktionen
     var actions = el('div', 'ml-eq-actions');
     var bReset = btn('ml-eq-btn ml-eq-reset'); bReset.textContent = t('eqReset');
@@ -2409,6 +2425,8 @@
   function sessionCall(s, path, params) { return call('POST', 'Sessions/' + s.Id + '/' + path, params || null); }
 
   var playIntent = null;   // { key, ids }: zuletzt von hier gestartete Playlist
+  var lastUserPlayAt = 0;  // wann du zuletzt selbst etwas zum Abspielen gewaehlt hast (dann ist ein Titelwechsel kein "Ueberspringen")
+  var gapNextAt = 0;       // wann der Lueckenspringer zuletzt zum naechsten Titel geschaltet hat (zaehlt als zu Ende gehoert)
   var PLAY_CHUNK = 150;   // Die Titel stehen in der Adresse; so bleibt sie unter ca. 5 KB.
 
   // Wartet, bis der erste Titel laeuft, damit nachfolgende "PlayLast"-Befehle die Warteschlange erweitern statt neu zu starten.
@@ -2444,6 +2462,7 @@
       OFFPLAY.stop();
     }
     // Merkt, aus welcher Playlist (oder Lieblingssongs) hier gestartet wird; so ist die gruene Markierung auf diesem Geraet eindeutig.
+    if (!opts.quiet) lastUserPlayAt = Date.now();
     playIntent = opts.ctx ? { key: String(opts.ctx), ids: (ids.length <= PLAY_CHUNK ? ids : ids.slice(start)).slice(), at: Date.now() } : null;
     if (opts.ctx && typeof Recent !== 'undefined') Recent.note(opts.ctx);
     if (typeof Player !== 'undefined' && Player && Player.releaseAuto) Player.releaseAuto(true);   // das beobachtete Geraet wird erst gestoppt, wenn der Titel hier laeuft
@@ -2609,6 +2628,140 @@
       return items.filter(function (i) { return i && (Taste.has(i.Id) || isMusicCat(catMemo[nid(i.Id)])); });
     });
   }
+  /* ---------- Hoerverlauf: wie oft ein Titel zu Ende gehoert oder frueh verlassen wird ----------
+     Der Player meldet jeden verlassenen Titel (zu Ende / nach x Sekunden weitergeschaltet). Der Server zaehlt das je Konto (und, nur als Zahl, ob
+     auch andere Konten den Titel ueberspringen). Die Auswertung steht in der Statistik und waehlt beim Autoplay die naechsten Titel mit aus. */
+  var Listen = (function () {
+    var queue = [], stats = null, statsAt = 0, loading = null, timer = 0, dead = false, sess = {}, TTL = 10 * 60000;
+    function empty() { return { plays: 0, skips: 0, hours: new Array(48).fill(0), otherAccounts: 0, tracks: [], byId: {} }; }
+    function note(ev) {
+      var k = nid(ev.id);
+      if (!ID_RE.test(k)) return;
+      var s = sess[k] || (sess[k] = { plays: 0, skips: 0, early: 0 });
+      s.plays++;
+      if (!ev.done) { s.skips++; if (ev.seconds < 10) s.early++; }
+      queue.push({ id: k, done: !!ev.done, seconds: Math.max(0, Math.round(ev.seconds || 0)), hour: ev.hour });
+      if (queue.length > 400) queue.shift();
+      if (!timer) timer = setTimeout(function () { timer = 0; flush(); }, 20000);
+    }
+    function flush(beacon) {
+      if (!queue.length || dead) return Promise.resolve();
+      var batch = queue.splice(0, 200);
+      if (beacon) {
+        try {
+          var c = ML.client();
+          if (navigator.sendBeacon && c && c.accessToken) { navigator.sendBeacon(c.getUrl('MusicLook/Listen', { ApiKey: c.accessToken() }), new Blob([JSON.stringify({ events: batch })], { type: 'application/json' })); return Promise.resolve(); }
+        } catch (e) { /* normaler Weg */ }
+      }
+      return call('POST', 'MusicLook/Listen', null, { events: batch }).then(function () { if (queue.length) return flush(); }, function (e) {
+        if (e && (e.status === 404 || e.status === 405)) { dead = true; ML.dlog('Hoerverlauf: Server kennt die Funktion nicht (altes Plugin)'); return; }
+        queue = batch.concat(queue).slice(-400);   // spaeter noch einmal
+      });
+    }
+    function load(force) {
+      if (!force && stats && Date.now() - statsAt < TTL) return Promise.resolve(stats);
+      if (loading) return loading;
+      loading = flush().then(function () { return call('GET', 'MusicLook/Listen/Me'); }).then(function (r) {
+        var d = empty();
+        if (r) {
+          d.plays = r.plays || 0; d.skips = r.skips || 0; d.otherAccounts = r.otherAccounts || 0;
+          if (r.hours && r.hours.length === 48) d.hours = r.hours;
+          d.tracks = (r.tracks || []).map(function (x) { var o = { id: nid(x.id), plays: x.plays, done: x.done, skips: x.skips, early: x.early, avg: x.avgSkip, others: x.otherUsers, otherSkippers: x.otherSkippers }; d.byId[o.id] = o; return o; });
+        }
+        stats = d; statsAt = Date.now(); sess = {};
+        return d;
+      }, function () { return stats || empty(); }).then(function (d) { loading = null; return d; }, function () { loading = null; return empty(); });
+      return loading;
+    }
+    // Stand fuer die Auswahl beim Autoplay: Zahlen vom Server plus das, was in dieser Sitzung seitdem dazukam
+    function byId() {
+      var out = {}, base = stats ? stats.byId : {};
+      Object.keys(base).forEach(function (k) { out[k] = { plays: base[k].plays, skips: base[k].skips, early: base[k].early }; });
+      Object.keys(sess).forEach(function (k) {
+        var o = out[k] || (out[k] = { plays: 0, skips: 0, early: 0 });
+        o.plays += sess[k].plays; o.skips += sess[k].skips; o.early += sess[k].early;
+      });
+      return out;
+    }
+    window.addEventListener('pagehide', function () { flush(true); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) flush(true); });
+    return { note: note, flush: flush, load: load, byId: byId, ready: function () { return !!stats; } };
+  })();
+  // Ordnet Autoplay-Kandidaten (in der Reihenfolge der Aehnlichkeit) nach dem, was du hoerst: Lieblinge und oft Gehoertes nach vorn,
+  // oft Uebersprungenes und gerade erst Gespieltes nach hinten bzw. ganz heraus; derselbe Kuenstler nicht direkt hintereinander.
+  function autoStatsOn() { try { return window.localStorage.getItem('ml.autostats') !== '0'; } catch (e) { return true; } }
+  function setAutoStats(on) { try { window.localStorage.setItem('ml.autostats', on ? '1' : '0'); } catch (e) { /* nur fuer diese Sitzung */ } }
+  function rankByHistory(items, hist, now) {
+    items = items || [];
+    var n = items.length, dropped = 0;
+    var scored = [];
+    items.forEach(function (it, i) {
+      var ud = it.UserData || {}, s = hist[nid(it.Id)];
+      var score = (n - i) / (n || 1);
+      if (ud.IsFavorite) score += 0.35;
+      score += Math.min(0.3, 0.08 * Math.log(1 + (ud.PlayCount || 0)) / Math.LN2);
+      if (s && s.skips) {
+        var rate = s.skips / Math.max(1, s.plays);
+        score -= 0.9 * rate;
+        if (s.early >= 2 && rate >= 0.5) score -= 0.4;
+        if (s.skips >= 3 && rate >= 0.6) { dropped++; return; }   // du ueberspringst ihn fast immer: gar nicht erst vorschlagen
+      }
+      if (ud.LastPlayedDate) {
+        var age = (now - Date.parse(ud.LastPlayedDate)) / 3600000;
+        if (age >= 0 && age < 6) score -= 0.5; else if (age >= 0 && age < 48) score -= 0.15;
+      }
+      scored.push({ it: it, score: score });
+    });
+    scored.sort(function (a, b) { return b.score - a.score; });
+    var out = [], lastArtist = '';
+    while (scored.length) {
+      var pick = 0;
+      if (lastArtist) for (var j = 0; j < Math.min(6, scored.length); j++) if (firstArtist(scored[j].it) !== lastArtist) { pick = j; break; }
+      var x = scored.splice(pick, 1)[0];
+      lastArtist = firstArtist(x.it);
+      out.push(x.it);
+    }
+    out.dropped = dropped;
+    return out;
+  }
+  if (window.__mlTest) window.__mlRank = rankByHistory;   // nur fuer die automatischen Tests
+  function rankedForAuto(items) {
+    if (!autoStatsOn()) return Promise.resolve(items);
+    return Listen.load().then(function () {
+      var r = rankByHistory(items, Listen.byId(), Date.now());
+      ML.dlog('Autoplay: nach Statistik geordnet (' + r.length + ' Titel, ' + r.dropped + ' oft uebersprungene aussortiert)');
+      return r;
+    }, function () { return items; });
+  }
+  /* ---------- Luecken ueberspringen: Stille am Anfang/Ende der Titel (gemessen von der geplanten Aufgabe des Servers) ---------- */
+  var Gapskip = (function () {
+    var cache = {}, cacheAt = 0, inflight = {}, off = false, blockedUntil = 0, analyzed = null, TTL = 10 * 60000;
+    function on() { try { return window.localStorage.getItem('ml.gapskip') !== '0'; } catch (e) { return true; } }
+    function set(v) { try { window.localStorage.setItem('ml.gapskip', v ? '1' : '0'); } catch (e) { /* nur fuer diese Sitzung */ } }
+    // undefined = noch nicht gefragt, null = nicht gemessen, [Anfang, Ende] in Sekunden
+    function get(id) { return cache[nid(id)]; }
+    function load(ids) {
+      if (off || Date.now() < blockedUntil || Net.offline()) return Promise.resolve();
+      if (Date.now() - cacheAt > TTL) { cache = {}; cacheAt = Date.now(); }
+      var need = [], seen = {};
+      ids.forEach(function (id) { var k = nid(id); if (ID_RE.test(k) && cache[k] === undefined && !inflight[k] && !seen[k]) { seen[k] = 1; need.push(k); } });
+      need = need.slice(0, 100);
+      if (!need.length) return Promise.resolve();
+      need.forEach(function (k) { inflight[k] = 1; });
+      return call('GET', 'MusicLook/Gaps', { ids: need.join(',') }).then(function (r) {
+        var g = (r && r.gaps) || {};
+        if (r && r.analyzed != null) analyzed = r.analyzed;
+        need.forEach(function (k) { cache[k] = g[k] || null; delete inflight[k]; });
+      }, function (e) {
+        need.forEach(function (k) { delete inflight[k]; });
+        if (e && (e.status === 404 || e.status === 405)) off = true; else blockedUntil = Date.now() + 30000;
+      });
+    }
+    function status() {
+      return call('GET', 'MusicLook/Gaps', { ids: '' }).then(function (r) { analyzed = r && r.analyzed != null ? r.analyzed : null; return analyzed; }, function () { return null; });
+    }
+    return { on: on, set: set, get: get, load: load, status: status };
+  })();
   // Autoplay: nach dem letzten Titel geht es mit passenden Titeln weiter (Standard: an).
   function autoplayOn() { try { return window.localStorage.getItem('ml.autoplay') !== '0'; } catch (e) { return true; } }
   function setAutoplay(on) { try { window.localStorage.setItem('ml.autoplay', on ? '1' : '0'); } catch (e) { /* nur fuer diese Sitzung */ } }
@@ -2620,12 +2773,12 @@
       (items || []).forEach(function (i) { var k = nid(i.Id); if (!have[k] && !seen[k] && out.length < 25) { seen[k] = 1; out.push(i.Id); } });
       return out;
     }
-    return loadSongMix(seeds, 40).then(null, function () { return []; }).then(function (items) {
+    return loadSongMix(seeds, 40).then(null, function () { return []; }).then(rankedForAuto).then(function (items) {
       var ids = fresh(items);
       if (ids.length) return ids;
       return musicLibsOnly().then(function (libs) {
         return perLibrary(libs, { IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'Random', Limit: 80, Fields: 'ParentId' }, null, 0);
-      }).then(function (any) { ML.dlog('Autoplay: keine aehnlichen Titel, nehme zufaellige Musik (' + (any || []).length + ')'); return fresh(any); }, function () { return []; });
+      }).then(function (any) { ML.dlog('Autoplay: keine aehnlichen Titel, nehme zufaellige Musik (' + (any || []).length + ')'); return rankedForAuto(any).then(fresh); }, function () { return []; });
     });
   }
 
@@ -3412,6 +3565,9 @@
         Object.keys(n).forEach(function (k) { if (!NOT_COVER.test(k)) walk(n[k], depth + 1); });
       })(o, 0);
       cands.sort(function (a, b) { return b.w - a.w; });
+      try {
+        ML.dlog('Spotify-Cover: ' + cands.length + ' Bilder in den Playlist-Daten' + cands.slice(0, 4).map(function (c) { var h = '?'; try { h = new URL(c.url).host; } catch (e) { /* ? */ } return ' [' + c.w + ' px, ' + h + ', …' + c.url.slice(-8) + ']'; }).join(''));
+      } catch (e) { /* nur Protokoll */ }
       return cands.length ? cands[0].url : '';
     }
     function clean(s) { return String(s == null ? '' : s).replace(/ /g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -7738,7 +7894,15 @@
           if (coverOn && pl.cover) {
             job = job.then(function () { return coverBlob || fetchCover(pl.cover); }).then(function (blob) {
               return imageFileToJpeg(blob).then(function (r) { return postText('MusicLook/Playlist/' + pid + '/Cover', r.base64); });
-            }).then(function () { ML.dlog('Spotify-Cover: an Playlist ' + nid(pid) + ' gespeichert'); }, function (e) { ML.dlog('Spotify-Cover: nicht gespeichert (' + (e && (e.status || e.message) || '?') + ')'); toast(t('spCoverFail')); });
+            }).then(function () {
+              ML.dlog('Spotify-Cover: an Playlist ' + nid(pid) + ' gespeichert');
+              // Gegenprobe: meldet der Server die Playlist jetzt mit eigenem Cover? Sonst steht es im Protokoll und die Meldung erscheint.
+              return call('GET', 'MusicLook/Playlist/' + pid).then(function (i) {
+                var ok = !!(i && (i.customCover === true || i.CustomCover === true));
+                ML.dlog('Spotify-Cover: Server meldet eigenes Cover = ' + ok);
+                if (!ok) toast(t('spCoverFail'));
+              }, function () { /* Gegenprobe nicht moeglich */ });
+            }, function (e) { ML.dlog('Spotify-Cover: nicht gespeichert (' + (e && (e.status || e.message) || '?') + ')'); toast(t('spCoverFail')); });
           }
           return job.then(function () {
             return spSrcSave(pid, doc).then(null, function () {
@@ -8357,6 +8521,14 @@
         genreSongs: '{0} Titel',
         statsTitle: 'Statistik', statsSub: 'Was du am meisten hörst – aus den Wiedergabezählern von Jellyfin für dein Konto',
         statPlays: 'Wiedergaben', statTime: 'Hörzeit', statTracks: 'verschiedene Titel', statLiked: 'Lieblingssongs', statLib: 'Titel in der Bibliothek',
+        gapTitle: 'Lücken überspringen', gapSub: 'Überspringt Stille am Anfang und Ende der Titel. Gemessen wird sie von der geplanten Aufgabe „Music Look: Lücken …“ des Servers (Dashboard → Geplante Aufgaben).', gapMeasured: 'Bisher gemessen: {0} Titel.', gapNoServer: 'Server antwortet nicht.',
+        statTabSkips: 'Überspringen', statSkipRate: 'Überspringquote', statSkipRateSub: '{0} von {1} Titeln früh weitergeschaltet',
+        statAutoTitle: 'Statistik fürs Autoplay nutzen', statAutoSub: 'Beim automatischen Weiterspielen kommen Lieblinge und oft Gehörtes zuerst, oft Übersprungenes wird ausgelassen.',
+        statSkipHours: 'Wann du überspringst', statSkipHoursSub: 'Wiedergaben (grün) und Überspringen (rot) nach Uhrzeit',
+        statSkipTop: 'Meist übersprungen', statSkipNone: 'Noch keine Daten. Ab jetzt wird gezählt, ob du einen Titel zu Ende hörst oder früher weiterschaltest – das braucht etwas Zeit.',
+        statSkipLine: '{0}× übersprungen, {1}× zu Ende gehört', statSkipAfter: 'meist nach {0} s', statSkipEarly: 'oft schon in den ersten 10 s',
+        statSkipOthersAll: 'Auch {0} von {1} anderen Konten überspringen ihn', statSkipOnlyYou: 'Nur du überspringst diesen Titel', statSkipNoOthers: 'Sonst hat ihn niemand gespielt',
+        statSkipNoServer: 'Der Server kennt diese Funktion noch nicht (Plugin aktualisieren).', statSkipOthers: 'Andere Konten: nur als Zahl, ohne Namen.',
         statTopTracks: 'Top-Titel', statTopArtists: 'Top-Künstler', statTopGenres: 'Top-Genres', statDecades: 'Jahrzehnte', statRecent: 'Zuletzt gehört',
         statPlayTop: 'Top-Titel abspielen', statEmpty: 'Noch keine gespielten Titel. Sobald du Musik gehört hast, erscheint hier deine Statistik.',
         statNote: 'Ausgewertet: {0} gespielte Titel.', statCapped: ' (die {0} meistgespielten)', statTimes: '{0}×', statDays: '{0} Std.', statHM: '{0} Std. {1} Min.', statMin: '{0} Min.',
@@ -8388,6 +8560,14 @@
         genreSongs: '{0} tracks',
         statsTitle: 'Statistics', statsSub: 'What you listen to most – from Jellyfin’s play counters for your account',
         statPlays: 'Plays', statTime: 'Listening time', statTracks: 'different tracks', statLiked: 'Liked songs', statLib: 'Tracks in library',
+        gapTitle: 'Skip gaps', gapSub: 'Skips silence at the start and end of tracks. The server\'s scheduled task "Music Look: gaps …" measures it (Dashboard → Scheduled Tasks).', gapMeasured: 'Measured so far: {0} tracks.', gapNoServer: 'Server does not answer.',
+        statTabSkips: 'Skips', statSkipRate: 'Skip rate', statSkipRateSub: '{0} of {1} tracks left early',
+        statAutoTitle: 'Use statistics for autoplay', statAutoSub: 'When music continues automatically, favourites and often-played tracks come first and often-skipped ones are left out.',
+        statSkipHours: 'When you skip', statSkipHoursSub: 'Plays (green) and skips (red) by time of day',
+        statSkipTop: 'Skipped most', statSkipNone: 'No data yet. From now on it is counted whether you finish a track or move on early – this takes some time.',
+        statSkipLine: 'skipped {0}×, finished {1}×', statSkipAfter: 'usually after {0} s', statSkipEarly: 'often within the first 10 s',
+        statSkipOthersAll: '{0} of {1} other accounts skip it too', statSkipOnlyYou: 'Only you skip this track', statSkipNoOthers: 'Nobody else has played it',
+        statSkipNoServer: 'The server does not know this feature yet (update the plugin).', statSkipOthers: 'Other accounts: only as a number, no names.',
         statTopTracks: 'Top tracks', statTopArtists: 'Top artists', statTopGenres: 'Top genres', statDecades: 'Decades', statRecent: 'Recently played',
         statPlayTop: 'Play top tracks', statEmpty: 'No played tracks yet. Your statistics appear here once you have listened to music.',
         statNote: 'Analysed: {0} played tracks.', statCapped: ' (the {0} most played)', statTimes: '{0}×', statDays: '{0} h', statHM: '{0} h {1} min', statMin: '{0} min',
@@ -8839,19 +9019,98 @@
       });
       parent.appendChild(sec);
     }
+    function card(num, lbl, sub, cls) {
+      var c = el('div', 'ml-stat-card' + (cls ? ' ' + cls : ''));
+      c.appendChild(el('div', 'ml-stat-num', num));
+      c.appendChild(el('div', 'ml-stat-lbl', lbl));
+      if (sub) c.appendChild(el('div', 'ml-stat-lbl ml-stat-cardsub', sub));
+      return c;
+    }
+    function hoursChart(h) {
+      var wrap = el('div', 'ml-stat-hours'), max = 1, i;
+      for (i = 0; i < 24; i++) max = Math.max(max, h[i] + h[24 + i]);
+      for (i = 0; i < 24; i++) {
+        var col = el('div', 'ml-stat-hcol'), tot = h[i] + h[24 + i];
+        col.title = i + ' Uhr: ' + h[i] + ' / ' + h[24 + i];
+        var stack = el('span', 'ml-stat-hstack');
+        stack.style.height = tot ? Math.max(6, Math.round(tot / max * 100)) + '%' : '0';
+        var sk = el('span', 'ml-stat-hskip'), ok = el('span', 'ml-stat-hok');
+        sk.style.flexGrow = String(h[24 + i]); ok.style.flexGrow = String(h[i]);
+        stack.appendChild(sk); stack.appendChild(ok);
+        col.appendChild(stack);
+        col.appendChild(el('span', 'ml-stat-hlbl', i % 6 === 0 ? String(i) : ''));
+        wrap.appendChild(col);
+      }
+      return wrap;
+    }
+    function skipsPane(pane, seq) {
+      pane.appendChild(loaderEl());
+      Listen.load(true).then(function (L) {
+        if (seq !== state.view || !pane.isConnected) return;
+        pane.textContent = '';
+        var sw = btn('ml-eq-switch ml-stat-auto'), tx = el('div', 'ml-eq-switch-text'), kn = el('span', 'ml-eq-toggle');
+        sw.setAttribute('role', 'switch');
+        tx.appendChild(el('div', 'ml-eq-switch-title', t('statAutoTitle')));
+        tx.appendChild(el('div', 'ml-eq-switch-sub', t('statAutoSub')));
+        kn.appendChild(el('span', 'ml-eq-toggle-dot'));
+        sw.appendChild(tx); sw.appendChild(kn);
+        function paint() { sw.classList.toggle('ml-on', autoStatsOn()); sw.setAttribute('aria-checked', autoStatsOn() ? 'true' : 'false'); }
+        sw.addEventListener('click', function () { setAutoStats(!autoStatsOn()); paint(); });
+        paint(); pane.appendChild(sw);
+        var tracks = L.tracks.filter(function (x) { return x.skips > 0; })
+          .sort(function (a, b) { return (b.skips - a.skips) || (b.skips / b.plays - a.skips / a.plays); }).slice(0, 15);
+        if (!L.plays && !L.skips) { pane.appendChild(el('p', 'ml-muted ml-pad', t('statSkipNone'))); return; }
+        var sec = el('section', 'ml-stat-sec');
+        sec.appendChild(el('h2', 'ml-shelf-title', t('statSkipHours')));
+        sec.appendChild(el('p', 'ml-muted ml-pad ml-stat-note', t('statSkipHoursSub')));
+        sec.appendChild(hoursChart(L.hours));
+        pane.appendChild(sec);
+        if (!tracks.length) return;
+        var sec2 = el('section', 'ml-stat-sec');
+        sec2.appendChild(el('h2', 'ml-shelf-title', t('statSkipTop')));
+        pane.appendChild(sec2);
+        getItems({ Ids: tracks.map(function (x) { return x.id; }).join(','), Fields: '' }).then(function (r) {
+          var by = {}; (r.items || []).forEach(function (it) { by[nid(it.Id)] = it; });
+          var shown = tracks.filter(function (x) { return by[x.id]; });
+          var ids = shown.map(function (x) { return x.id; });
+          shown.forEach(function (x, i) {
+            var it = by[x.id], row = el('button', 'ml-stat-row'); row.type = 'button';
+            row.appendChild(cover(itemImg(it, 80), 'ml-stat-cover'));
+            var mid = el('span', 'ml-stat-mid');
+            mid.appendChild(el('span', 'ml-stat-name', it.Name));
+            mid.appendChild(el('span', 'ml-stat-sub', firstArtist(it)));
+            var line = t('statSkipLine', x.skips, x.done) + ' · ' + t('statSkipAfter', Math.round(x.avg || 0)) + (x.early >= 2 ? ' · ' + t('statSkipEarly') : '');
+            mid.appendChild(el('span', 'ml-stat-sub', line));
+            var who = !x.others ? t('statSkipNoOthers') : (x.otherSkippers ? t('statSkipOthersAll', x.otherSkippers, x.others) : t('statSkipOnlyYou'));
+            mid.appendChild(el('span', 'ml-stat-sub ml-stat-who', who));
+            row.appendChild(mid);
+            row.addEventListener('click', function () { playIds(ids, i); });
+            sec2.appendChild(row);
+          });
+          if (shown.length) sec2.appendChild(el('p', 'ml-muted ml-pad ml-stat-note', t('statSkipOthers')));
+        }, function () { /* Liste entfaellt */ });
+      });
+    }
     function show(host, seq) {
       var body = auxShell(host, t('statsTitle'), t('statsSub'));
       body.appendChild(loaderEl());
+      Listen.load().then(function () { /* Zahlen fuer die Karte vorab holen */ });
       load().then(function (d) {
         if (seq !== state.view) return;
         body.textContent = '';
         if (!d.count) { body.appendChild(el('p', 'ml-muted ml-pad', t('statEmpty'))); return; }
         var cards = el('div', 'ml-stat-cards');
         [[String(d.plays), t('statPlays')], [fmtHours(d.secs), t('statTime')], [String(d.count), t('statTracks')], [String(d.fav), t('statLiked')], [String(d.lib), t('statLib')]].forEach(function (c) {
-          var card = el('div', 'ml-stat-card');
-          card.appendChild(el('div', 'ml-stat-num', c[0]));
-          card.appendChild(el('div', 'ml-stat-lbl', c[1]));
-          cards.appendChild(card);
+          cards.appendChild(card(c[0], c[1]));
+        });
+        var skipCard = card('–', t('statSkipRate'), '', 'ml-stat-skipcard');
+        cards.appendChild(skipCard);
+        Listen.load().then(function (L) {
+          if (L.plays > 0) {
+            var pct = Math.round(L.skips / L.plays * 100);
+            skipCard.querySelector('.ml-stat-num').textContent = pct + ' %';
+            skipCard.appendChild(el('div', 'ml-stat-lbl ml-stat-cardsub', t('statSkipRateSub', L.skips, L.plays)));
+          }
         });
         body.appendChild(cards);
         if (d.tracks.length) {
@@ -8860,28 +9119,42 @@
           play.addEventListener('click', function () { playIds(ids, 0); });
           body.appendChild(play);
         }
-        barList(body, t('statTopTracks'), d.tracks.map(function (x) {
-          return { name: x.Name, sub: firstArtist(x), v: (x.UserData && x.UserData.PlayCount) || 1, id: x.Id };
-        }), function (v) { return t('statTimes', v); }, function (r) { playIds(d.tracks.map(function (x) { return x.Id; }), d.tracks.map(function (x) { return x.Id; }).indexOf(r.id)); });
-        barList(body, t('statTopArtists'), d.artists, function (v) { return t('statTimes', v); }, function (r) { if (r.id) go('#/details?id=' + r.id + (serverId() ? '&serverId=' + serverId() : '')); });
-        barList(body, t('statTopGenres'), d.genres, function (v) { return t('statTimes', v); });
-        barList(body, t('statDecades'), d.decades, function (v) { return t('statTimes', v); });
-        if (d.recent.length) {
-          var rec = el('section', 'ml-stat-sec');
-          rec.appendChild(el('h2', 'ml-shelf-title', t('statRecent')));
-          var rids = d.recent.map(function (x) { return x.Id; });
-          d.recent.forEach(function (x, i) {
-            var row = el('button', 'ml-stat-row'); row.type = 'button';
-            row.appendChild(cover(itemImg(x, 80), 'ml-stat-cover'));
-            var mid = el('span', 'ml-stat-mid');
-            mid.appendChild(el('span', 'ml-stat-name', x.Name));
-            mid.appendChild(el('span', 'ml-stat-sub', firstArtist(x)));
-            row.appendChild(mid);
-            row.addEventListener('click', function () { playIds(rids, i); });
-            rec.appendChild(row);
-          });
-          body.appendChild(rec);
+        var pane = el('div', 'ml-stat-pane');
+        function times(v) { return t('statTimes', v); }
+        function tab(key) {
+          pane.textContent = '';
+          if (key === 'tracks') {
+            barList(pane, t('statTopTracks'), d.tracks.map(function (x) {
+              return { name: x.Name, sub: firstArtist(x), v: (x.UserData && x.UserData.PlayCount) || 1, id: x.Id };
+            }), times, function (r) { playIds(d.tracks.map(function (x) { return x.Id; }), d.tracks.map(function (x) { return x.Id; }).indexOf(r.id)); });
+          } else if (key === 'artists') {
+            barList(pane, t('statTopArtists'), d.artists, times, function (r) { if (r.id) go('#/details?id=' + r.id + (serverId() ? '&serverId=' + serverId() : '')); });
+          } else if (key === 'genres') {
+            barList(pane, t('statTopGenres'), d.genres, times);
+          } else if (key === 'decades') {
+            barList(pane, t('statDecades'), d.decades, times);
+          } else if (key === 'recent') {
+            var rec = el('section', 'ml-stat-sec');
+            var rids = d.recent.map(function (x) { return x.Id; });
+            d.recent.forEach(function (x, i) {
+              var row = el('button', 'ml-stat-row'); row.type = 'button';
+              row.appendChild(cover(itemImg(x, 80), 'ml-stat-cover'));
+              var mid = el('span', 'ml-stat-mid');
+              mid.appendChild(el('span', 'ml-stat-name', x.Name));
+              mid.appendChild(el('span', 'ml-stat-sub', firstArtist(x)));
+              row.appendChild(mid);
+              row.addEventListener('click', function () { playIds(rids, i); });
+              rec.appendChild(row);
+            });
+            pane.appendChild(rec);
+          } else skipsPane(pane, seq);
         }
+        body.appendChild(chipRow([
+          { key: 'tracks', label: t('statTopTracks') }, { key: 'artists', label: t('statTopArtists') }, { key: 'genres', label: t('statTopGenres') },
+          { key: 'decades', label: t('statDecades') }, { key: 'recent', label: t('statRecent') }, { key: 'skips', label: t('statTabSkips') }
+        ], 'tracks', tab, 'ml-stat-tabs'));
+        body.appendChild(pane);
+        tab('tracks');
         body.appendChild(el('p', 'ml-muted ml-pad ml-stat-note', t('statNote', d.count) + (d.capped ? t('statCapped', CAP) : '')));
       }, function () { if (seq === state.view) { body.textContent = ''; failNote(body, function () { show(host, seq); }); } });
     }
@@ -11140,7 +11413,8 @@
       p.appendChild(handle.body);
       if (inNp) { p.classList.add('ml-panel-np'); np.appendChild(p); } else full.appendChild(p);
       panels.push(handle);
-      handle.entry = OV.push(handle.close);
+      // Rechts angedockte Ebene (Computer): keine Ueberlagerung. Sie hat keinen Verlaufseintrag und bleibt beim Seitenwechsel offen (go() schliesst nur Ueberlagerungen).
+      handle.entry = inNp ? null : OV.push(handle.close);
       return handle;
     }
     function closePanels(fromHistory) { panels.slice().reverse().forEach(function (p) { p.close(fromHistory); }); }
@@ -12071,6 +12345,48 @@
       return d > 0 && p >= d - margin;
     }
 
+    // Ein Titel wurde verlassen: zu Ende gehoert (bis auf die letzten 10 s oder per Lueckenspringer) oder frueh weitergeschaltet?
+    function noteLeave(seen) {
+      var dur = seen.dur || 0, pos = seen.pos || 0, now = Date.now();
+      if (!(dur > 20) || ML.jamState().code) return;
+      var cat = catMemo[seen.id];
+      if (cat !== undefined && !isMusicCat(cat)) return;   // Hoerbuecher und Podcasts zaehlen nicht
+      var done = pos >= dur - 10 || now - gapNextAt < 6000;
+      if (!done && now - lastUserPlayAt < 8000) return;    // du hast bewusst etwas anderes gestartet: kein Ueberspringen
+      Listen.note({ id: seen.id, done: done, seconds: pos, hour: new Date().getHours() });
+    }
+    // Luecken ueberspringen: Stille am Anfang wird uebersprungen, am Ende wird zum naechsten Titel geschaltet (Werte misst die geplante Aufgabe)
+    var gapState = { id: '', lead: false, trail: false };
+    function gapTick() {
+      if (!P.item || !Gapskip.on() || isPaused() || (P.session && P.session.jam) || Net.offline() || OFFPLAY.active()) return;
+      var id = nid(P.item.Id);
+      if (gapState.id !== id) {
+        gapState = { id: id, lead: false, trail: false };
+        var q = P.queue || [], at = queueIndex(), ids = [id];
+        for (var i = at + 1; i < q.length && i <= at + 3; i++) if (at >= 0) ids.push(q[i].Id);
+        Gapskip.load(ids);
+      }
+      var g = Gapskip.get(id);
+      if (g === undefined) { Gapskip.load([id]); return; }
+      if (!g) return;
+      var cat = catMemo[id];
+      if (cat !== undefined && !isMusicCat(cat)) return;
+      var p = position(), d = duration();
+      if (!gapState.lead) {
+        if (g[0] >= 0.4 && p < g[0] - 0.2 && p < 15) { gapState.lead = true; ML.dlog('Luecke: ' + g[0].toFixed(1) + ' s Stille am Anfang uebersprungen (' + id + ')'); seekTo(Math.max(0, g[0] - 0.05)); return; }
+        if (p > 1) gapState.lead = true;
+      }
+      if (!gapState.trail && g[1] >= 0.5 && d > g[0] + g[1] + 5 && p >= d - g[1] + 0.3 && p < d - 0.05) {
+        var q2 = P.queue || [], at2 = queueIndex();
+        var hasNext = at2 >= 0 && (at2 < q2.length - 1 || P.repeat === 'RepeatAll');
+        if (P.repeat === 'RepeatOne' || !hasNext) return;
+        gapState.trail = true; gapNextAt = Date.now();
+        ML.dlog('Luecke: ' + g[1].toFixed(1) + ' s Stille am Ende uebersprungen (' + id + ')');
+        command('Playing/NextTrack').then(function () { kick(); }, function () { gapState.trail = false; });
+      }
+    }
+    setInterval(function () { try { gapTick(); } catch (e) { /* die Luecken sind nur eine Zugabe */ } }, 500);
+
     var gapSince = 0;
     function applySession(s) {
       var np = s && s.NowPlayingItem;
@@ -12100,6 +12416,7 @@
       if (!changed && P.item && P.item.__local !== np.__local) changed = true;
       var ps = s.PlayState || {};
       if (changed) ML.dlog('Titel: ' + nid(np.Id) + ' ' + String(np.Name || '').slice(0, 30) + ' | ' + (isLocal ? 'lokal' : 'Sitzung ' + String(s.Id || '').slice(0, 6) + (s.DeviceId && s.DeviceId === thisDeviceId() ? ' (dieses Geraet)' : ' (' + String(s.DeviceName || '?').slice(0, 14) + ')')) + (ps && ps.IsPaused ? ' | pausiert' : ''));
+      if (changed && P.item && !P.item.__pv && P.seen && P.seen.id === nid(P.item.Id) && P.seen.id !== nid(np.Id)) { try { noteLeave(P.seen); } catch (e) { /* Auswertung ist nur eine Zugabe */ } }
       P.session = s; P.item = np; lostAt = 0;
       if (pendingPause && Date.now() < pendingPause.until) {
         if (!!ps.IsPaused === pendingPause.want) pendingPause = null; else ps = Object.assign({}, ps, { IsPaused: pendingPause.want });
