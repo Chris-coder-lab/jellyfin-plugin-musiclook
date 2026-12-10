@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "2.9.4.0",
+        "changelog": "- **Playlist bearbeiten: Titel per Ziehen verschieben:** In der Bearbeiten-Ansicht lässt sich jeder Titel am Griff links (sechs Punkte) mit der Maus oder dem Finger an eine beliebige Stelle ziehen (ein einziger Verschiebe-Aufruf an Jellyfin). Die Pfeile hoch/runter bleiben.\n- **Doppelte Dateien: löschen mit Warnung, Dateigröße:** Jede Datei zeigt jetzt ihre Größe. Der rote Papierkorb daneben (nur mit Löschrecht) fragt vorher nach: Warnung, dass die Datei von der Festplatte des Servers gelöscht wird, dazu kurz die Unterschiede zu den anderen Dateien der Gruppe (Größe, Länge, Qualität, Format) oder der Hinweis, dass es keine gibt.\n- **Scrollbalken wie bei Spotify:** Jede Liste, die länger werden kann, hat am Computer einen Scrollbalken, der erst sichtbar wird, wenn die Maus über der Liste steht. Nicht in der Titel-Vorschau ganz rechts und nicht bei den waagerechten Reihen.\n- **„Alle anzeigen“ rechts oben:** Der Knopf steht jetzt als Textlink rechts in der Regal-Überschrift (auch bei Genres und intelligenten Playlists).\n- **Reinhören bei jedem Künstler:** Auf der Künstlerseite spielt „Reinhören“ nacheinander kurze Ausschnitte (ab etwa 30 % des Titels, rund 15 s, mit Ein- und Ausblenden) aus bis zu fünf der meistgespielten Titel. Laufende Musik wird dafür angehalten und danach fortgesetzt.\n- **Alben in Folgenreihenfolge:** Im Alben-Regal der Künstlerseite gibt es „Sortieren“: Automatisch (nach Folgennummer, wenn die Mehrzahl der Alben eine Nummer im Namen hat, sonst neueste zuerst), Folgennummer, Neueste, Älteste, A–Z. Die Wahl wird gemerkt und gilt auch für „Alle anzeigen“.\n- **Such-Aliasse:** Neuer Menüeintrag „Such-Aliasse“ (Zahnrad bzw. Profilmenü). Gruppen wie „drei ???, drei Fragezeichen“ sorgen dafür, dass die Suche beide Schreibweisen findet, in beide Richtungen. Pro Konto auf dem Server gespeichert.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/v2.9.4.0/musiclook_2.9.4.0.zip",
+        "checksum": "F1B18BBE568A316300D0A1BC87C3192C",
+        "timestamp": "2026-12-10T21:00:46Z"
+      },
+      {
         "version": "2.9.1.0",
         "changelog": "Music Look 2.9.1.0",
         "targetAbi": "12.0.0.0",
