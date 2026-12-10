@@ -30,13 +30,13 @@ public sealed class GapScanTask : IScheduledTask
     }
 
     /// <inheritdoc />
-    public string Name => "Music Look: Luecken am Anfang und Ende der Titel messen";
+    public string Name => "Measure gaps at the start and end of tracks";
 
     /// <inheritdoc />
     public string Key => "MusicLookGapScan";
 
     /// <inheritdoc />
-    public string Description => "Misst mit ffmpeg die Stille am Anfang und Ende jedes Musiktitels. Music Look kann sie beim Abspielen ueberspringen. Neue und geaenderte Dateien werden bei jedem Lauf nachgemessen.";
+    public string Description => "Uses ffmpeg to measure the silence at the start and end of every music track so Music Look can skip it during playback. New and changed files are measured again on every run.";
 
     /// <inheritdoc />
     public string Category => "Music Look";
@@ -58,7 +58,7 @@ public sealed class GapScanTask : IScheduledTask
         var ffmpeg = _encoder.EncoderPath;
         if (string.IsNullOrEmpty(ffmpeg))
         {
-            _logger.LogWarning("Music Look: ffmpeg wurde nicht gefunden, die Luecken werden nicht gemessen.");
+            _logger.LogWarning("Music Look: ffmpeg was not found, gaps are not measured.");
             return;
         }
 
@@ -107,7 +107,7 @@ public sealed class GapScanTask : IScheduledTask
         finally
         {
             GapStore.Save();
-            _logger.LogInformation("Music Look: {Measured} Titel auf Luecken gemessen, {Total} Titel insgesamt.", measured, total);
+            _logger.LogInformation("Music Look: measured gaps of {Measured} tracks, {Total} tracks in total.", measured, total);
         }
     }
 

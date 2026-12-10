@@ -12,8 +12,33 @@ public sealed record JamEntry(Guid ItemId, Guid AddedBy, long Seq);
 /// <summary>Playback position of the current entry as reported by the device that plays it (At: server time in Unix milliseconds, Device: random per-page token, not a device id).</summary>
 public sealed record JamPlayback(long Seq, long PositionMs, bool Paused, long At, string Device);
 
-/// <summary>Snapshot of a Jam handed to clients.</summary>
-public sealed record JamState(string Code, Guid Host, long Version, int Index, IReadOnlyList<JamEntry> Queue, IReadOnlyList<Guid> Members, JamPlayback? Playback);
+/// <summary>
+/// Shared pause state. <c>Cmd</c> counts the pause/play commands of the members; the device that plays the current entry carries out every command
+/// it has not seen yet (<c>Device</c> is the random per-page token of the member who gave it, so that device does not repeat its own command).
+/// </summary>
+public sealed record JamPause(bool Paused, long Cmd, string Device);
+
+/// <summary>A member of a Jam with the number of tracks this member has added and the join time (Unix milliseconds).</summary>
+public sealed record JamMember(Guid Id, int Added, long Joined);
+
+/// <summary>Snapshot of a Jam handed to clients. <c>Names</c> (user id to name) is filled in by the controller.</summary>
+public sealed record JamState(
+    string Code,
+    Guid Host,
+    long Version,
+    int Index,
+    IReadOnlyList<JamEntry> Queue,
+    IReadOnlyList<Guid> Members,
+    JamPlayback? Playback,
+    JamPause Pause,
+    bool AutoClose,
+    long Created,
+    int Played,
+    IReadOnlyList<JamMember> People)
+{
+    /// <summary>Gets the display names of the members (user id in "N" format to name).</summary>
+    public IReadOnlyDictionary<string, string>? Names { get; init; }
+}
 
 /// <summary>Result of a Jam operation.</summary>
 public sealed record JamResult(JamState? State, string? Error);
@@ -52,7 +77,7 @@ public sealed class JamService
     }
 
     /// <summary>Creates a new Jam hosted by <paramref name="user"/>.</summary>
-    public JamResult Create(Guid user, int maxMembers)
+    public JamResult Create(Guid user, int maxMembers, bool autoClose = true)
     {
         Cleanup();
         if (_sessions.Count >= MaxSessions)
@@ -68,8 +93,9 @@ public sealed class JamService
         for (var attempt = 0; attempt < 20; attempt++)
         {
             var code = NewCode();
-            var session = new Session(code, user, Math.Clamp(maxMembers, 2, 20));
+            var session = new Session(code, user, Math.Clamp(maxMembers, 2, 20), autoClose);
             session.Members.Add(user);
+            session.Joined[user] = Now();
             if (_sessions.TryAdd(code, session))
             {
                 lock (session.Gate)
@@ -106,6 +132,7 @@ public sealed class JamService
                 }
 
                 session.Members.Add(user);
+                session.Joined[user] = Now();
                 Touch(session);
             }
 
@@ -113,7 +140,7 @@ public sealed class JamService
         }
     }
 
-    /// <summary>Leaves a Jam; an empty Jam is removed, the host role moves on.</summary>
+    /// <summary>Leaves a Jam; an empty Jam is removed, the host role moves on. With auto-close on, the last remaining member is removed too (a Jam of one is over).</summary>
     public JamResult Leave(string code, Guid user)
     {
         if (!_sessions.TryGetValue(code, out var session))
@@ -128,7 +155,7 @@ public sealed class JamService
                 return new JamResult(null, "forbidden");
             }
 
-            if (session.Members.Count == 0)
+            if (session.Members.Count == 0 || (session.AutoClose && session.Members.Count == 1))
             {
                 _sessions.TryRemove(code, out _);
                 return new JamResult(null, null);
@@ -190,10 +217,11 @@ public sealed class JamService
                 session.Queue.Add(new JamEntry(id, user, ++session.NextSeq));
             }
 
+            session.Added[user] = (session.Added.TryGetValue(user, out var had) ? had : 0) + items.Count;
             if (session.Index < 0 || session.Index >= oldCount)
             {
                 session.Index = oldCount;
-                session.Playback = null;
+                ResetPlayback(session);
             }
 
             Touch(session);
@@ -227,7 +255,7 @@ public sealed class JamService
             }
 
             session.Queue.RemoveAt(index);
-            session.Playback = null;
+            ResetPlayback(session);
             if (index < session.Index)
             {
                 session.Index--;
@@ -260,7 +288,12 @@ public sealed class JamService
             {
                 var target = to ?? from + 1;
                 session.Index = Math.Clamp(target, 0, session.Queue.Count);
-                session.Playback = null;
+                if (from >= 0 && from < session.Queue.Count && session.Index != from)
+                {
+                    session.Played++;
+                }
+
+                ResetPlayback(session);
                 Touch(session);
             }
 
@@ -269,7 +302,7 @@ public sealed class JamService
     }
 
     /// <summary>Stores the playback position reported by the device that plays the current entry; ignored when the entry is no longer current.</summary>
-    public JamResult Report(string code, Guid user, long seq, long positionMs, bool paused, string? device)
+    public JamResult Report(string code, Guid user, long seq, long positionMs, bool paused, string? device, long ack = long.MaxValue)
     {
         if (!_sessions.TryGetValue(code, out var session) || session.Expired)
         {
@@ -294,10 +327,97 @@ public sealed class JamService
                 dev = dev.Substring(0, 64);
             }
 
-            session.Playback = new JamPlayback(seq, Math.Max(0, positionMs), paused, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), dev);
+            // A device that has not yet carried out the latest pause/play command still reports the old state: the wanted state stays.
+            if (ack < session.PauseCmd)
+            {
+                paused = session.WantPaused;
+            }
+            else
+            {
+                session.WantPaused = paused;
+            }
+
+            session.Playback = new JamPlayback(seq, Math.Max(0, positionMs), paused, Now(), dev);
             Touch(session);
             return new JamResult(Snapshot(session), null);
         }
+    }
+
+    /// <summary>Pauses or resumes the Jam for everyone: the device that plays the current entry carries the command out when it next sees it.</summary>
+    public JamResult Pause(string code, Guid user, bool paused, string? device)
+    {
+        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        {
+            return new JamResult(null, "not_found");
+        }
+
+        lock (session.Gate)
+        {
+            if (!session.Members.Contains(user))
+            {
+                return new JamResult(null, "forbidden");
+            }
+
+            if (session.Index < 0 || session.Index >= session.Queue.Count)
+            {
+                return new JamResult(null, "invalid");
+            }
+
+            var dev = device ?? string.Empty;
+            if (dev.Length > 64)
+            {
+                dev = dev.Substring(0, 64);
+            }
+
+            session.WantPaused = paused;
+            session.PauseCmd++;
+            session.PauseDevice = dev;
+            var pb = session.Playback;
+            if (pb is not null)
+            {
+                // Show the new state at once; the position is the one the playing device would be at now.
+                var now = Now();
+                var pos = pb.Paused ? pb.PositionMs : pb.PositionMs + Math.Max(0, now - pb.At);
+                session.Playback = pb with { Paused = paused, PositionMs = pos, At = now };
+            }
+
+            Touch(session);
+            return new JamResult(Snapshot(session), null);
+        }
+    }
+
+    /// <summary>Changes the settings of a Jam (host only): whether the Jam ends when only one member is left.</summary>
+    public JamResult SetAutoClose(string code, Guid user, bool autoClose)
+    {
+        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        {
+            return new JamResult(null, "not_found");
+        }
+
+        lock (session.Gate)
+        {
+            if (!session.Members.Contains(user))
+            {
+                return new JamResult(null, "forbidden");
+            }
+
+            if (session.Host != user)
+            {
+                return new JamResult(null, "forbidden");
+            }
+
+            session.AutoClose = autoClose;
+            Touch(session);
+            return new JamResult(Snapshot(session), null);
+        }
+    }
+
+    private static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    private static void ResetPlayback(Session s)
+    {
+        s.Playback = null;
+        s.WantPaused = false;
     }
 
     private static string NewCode()
@@ -318,7 +438,19 @@ public sealed class JamService
     }
 
     private static JamState Snapshot(Session s) =>
-        new(s.Code, s.Host, s.Version, s.Index, s.Queue.ToArray(), s.Members.ToArray(), s.Playback);
+        new(
+            s.Code,
+            s.Host,
+            s.Version,
+            s.Index,
+            s.Queue.ToArray(),
+            s.Members.ToArray(),
+            s.Playback,
+            new JamPause(s.WantPaused, s.PauseCmd, s.PauseDevice),
+            s.AutoClose,
+            s.Created,
+            s.Played,
+            s.Members.Select(m => new JamMember(m, s.Added.TryGetValue(m, out var n) ? n : 0, s.Joined.TryGetValue(m, out var j) ? j : s.Created)).ToArray());
 
     private void Cleanup()
     {
@@ -357,12 +489,30 @@ public sealed class JamService
 
     private sealed class Session
     {
-        public Session(string code, Guid host, int maxMembers)
+        public Session(string code, Guid host, int maxMembers, bool autoClose)
         {
             Code = code;
             Host = host;
             MaxMembers = maxMembers;
+            AutoClose = autoClose;
+            Created = Now();
         }
+
+        public bool AutoClose { get; set; }
+
+        public long Created { get; }
+
+        public int Played { get; set; }
+
+        public bool WantPaused { get; set; }
+
+        public long PauseCmd { get; set; }
+
+        public string PauseDevice { get; set; } = string.Empty;
+
+        public Dictionary<Guid, int> Added { get; } = new();
+
+        public Dictionary<Guid, long> Joined { get; } = new();
 
         public string Code { get; }
 

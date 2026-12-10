@@ -158,7 +158,7 @@
       editTitle: 'Playlist bearbeiten', moveUp: 'Nach oben', moveDown: 'Nach unten', dragHandle: 'Ziehen zum Verschieben', removeTrack: 'Entfernen', editFailed: 'Änderung fehlgeschlagen',
       addSongsTitle: 'Titel hinzufügen', searchSongsPh: 'Titel, Alben oder Künstler suchen', added: 'Hinzugefügt', addFailed: 'Hinzufügen fehlgeschlagen',
       addToTitle: 'Zu Playlist hinzufügen', addedTo: 'Zu „{0}“ hinzugefügt', wrongName: 'Falsche Aufnahmen', mWrong: 'Falsche Aufnahme merken', wrongHave: 'Steht schon in „{0}“', playlistCreated: 'Playlist „{0}“ erstellt', createFailed: 'Erstellen fehlgeschlagen',
-      newPlaylistPh: 'Name der neuen Playlist', createPlaylist: 'Erstellen', toJam: 'Zur Jam-Warteschlange', jamUpNext: 'Als Nächstes', jamViewOnly: 'Der Jam läuft auf einem anderen Gerät. Zum Mithören öffne den Jam und tippe auf „Hier mithören“.', jamAdded: 'Zur Jam hinzugefügt', jamFailed: 'Jam: Aktion fehlgeschlagen',
+      newPlaylistPh: 'Name der neuen Playlist', createPlaylist: 'Erstellen', toJam: 'Zur Jam-Warteschlange', jamUpNext: 'Als Nächstes', jamAddedBy: 'Hinzugefügt von {0}', jamViewOnly: 'Der Jam läuft auf einem anderen Gerät. Zum Mithören öffne den Jam und tippe auf „Hier mithören“.', jamAdded: 'Zur Jam hinzugefügt', jamFailed: 'Jam: Aktion fehlgeschlagen',
       queued: 'Zur Warteschlange hinzugefügt', playFailed: 'Wiedergabe konnte nicht gestartet werden', playNoStart: 'Der Titel startet nicht. Verbindung prüfen, App neu öffnen oder Diagnose im Menü ansehen.', left: 'Aus deiner Bibliothek entfernt', leaveFailed: 'Entfernen fehlgeschlagen',
       madePrivate: 'Playlist ist jetzt privat', madePublic: 'Playlist ist jetzt öffentlich', visibilityFailed: 'Umstellen fehlgeschlagen',
       searchPh: 'Was möchtest du hören?', searchHint: 'Suche nach Titeln, Alben, Künstlern und Playlists.', noResults: 'Keine Treffer für „{0}“.',
@@ -202,7 +202,7 @@
       editTitle: 'Edit playlist', moveUp: 'Move up', moveDown: 'Move down', dragHandle: 'Drag to move', removeTrack: 'Remove', editFailed: 'Change failed',
       addSongsTitle: 'Add tracks', searchSongsPh: 'Search tracks, albums or artists', added: 'Added', addFailed: 'Could not add',
       addToTitle: 'Add to playlist', addedTo: 'Added to "{0}"', wrongName: 'Wrong recordings', mWrong: 'Mark as wrong recording', wrongHave: 'Already in "{0}"', playlistCreated: 'Playlist "{0}" created', createFailed: 'Could not create',
-      newPlaylistPh: 'Name of the new playlist', createPlaylist: 'Create', toJam: 'Add to Jam queue', jamUpNext: 'Up next', jamViewOnly: 'The Jam is playing on another device. To listen along, open the Jam and tap “Listen here”.', jamAdded: 'Added to the Jam', jamFailed: 'Jam: action failed',
+      newPlaylistPh: 'Name of the new playlist', createPlaylist: 'Create', toJam: 'Add to Jam queue', jamUpNext: 'Up next', jamAddedBy: 'Added by {0}', jamViewOnly: 'The Jam is playing on another device. To listen along, open the Jam and tap “Listen here”.', jamAdded: 'Added to the Jam', jamFailed: 'Jam: action failed',
       queued: 'Added to queue', playFailed: 'Playback could not be started', playNoStart: 'The track does not start. Check the connection, reopen the app or see Diagnostics in the menu.', left: 'Removed from your library', leaveFailed: 'Could not remove',
       madePrivate: 'Playlist is now private', madePublic: 'Playlist is now public', visibilityFailed: 'Could not change',
       searchPh: 'What do you want to listen to?', searchHint: 'Search for tracks, albums, artists and playlists.', noResults: 'No results for "{0}".',
@@ -5117,47 +5117,87 @@
     var ms = it.MediaSources && it.MediaSources[0] || {};
     return { size: ms.Size || 0, secs: Math.round((it.RunTimeTicks || 0) / 1e7), kbps: ms.Bitrate ? Math.round(ms.Bitrate / 1000) : 0, fmt: ms.Container || '' };
   }
-  /* Warnung vor dem Loeschen einer Datei aus der Dublettenliste: zeigt kurz, worin sie sich von den anderen Dateien der Gruppe unterscheidet. Antwortet mit true/false. */
+  /* Laenge als "4 Min. 16 Sek." bzw. "1 Std. 2 Min. 3 Sek." */
+  function fmtDur(secs) {
+    secs = Math.max(0, Math.round(secs || 0));
+    if (!secs) return '–';
+    var h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60, out = [];
+    if (h) out.push(t('durH', h));
+    if (h || m) out.push(t('durM', m));
+    out.push(t('durS', s));
+    return out.join(' ');
+  }
+  /* Warnung vor dem Loeschen aus der Dublettenliste. Zeigt alle Dateien der Gruppe (Pfad per Hover), die zu loeschenden sind waehlbar (mindestens eine bleibt),
+     darunter die Unterschiede "Bleibt ↔ Wird geloescht". Antwortet mit der Liste der zu loeschenden Dateien oder null (abgebrochen). */
   function dupDeleteSheet(it, group) {
     return new Promise(function (resolve) {
       var answered = false;
-      var ui = makeSheet({ cls: 'ml-dup-warn', title: t('dupDelTitle'), onClose: function () { if (!answered) resolve(false); } });
+      var ui = makeSheet({ cls: 'ml-dup-warn', title: t('dupDelTitle'), onClose: function () { if (!answered) resolve(null); } });
       sheetTitle(ui, t('dupDelTitle'), it.Name);
       ui.sheet.appendChild(el('p', 'ml-sheet-text ml-dup-alert', t('dupDelWarn')));
-      var me = dupInfo(it);
+      var infos = group.map(dupInfo), del = group.map(function (g) { return g === it; });
       function line(inf) {
-        return [inf.size ? fmtBytes(inf.size) : '', fmtClock(inf.secs), inf.kbps ? inf.kbps + ' kbit/s' : '', inf.fmt].filter(Boolean).join(' · ');
+        return [inf.size ? fmtBytes(inf.size) : '', fmtDur(inf.secs), inf.kbps ? inf.kbps + ' kbit/s' : '', inf.fmt].filter(Boolean).join(' · ');
       }
-      var tbl = el('div', 'ml-dup-cmp');
-      var r0 = el('div', 'ml-dup-cmp-row ml-dup-cmp-del');
-      r0.appendChild(el('b', null, t('dupThis')));
-      r0.appendChild(el('span', null, line(me)));
-      if (it.Path) r0.appendChild(el('small', null, it.Path));
-      tbl.appendChild(r0);
-      var diffs = [];
-      group.filter(function (o) { return o !== it; }).forEach(function (o) {
-        var oi = dupInfo(o), r = el('div', 'ml-dup-cmp-row');
-        r.appendChild(el('b', null, t('dupKeep')));
-        r.appendChild(el('span', null, line(oi)));
-        if (o.Path) r.appendChild(el('small', null, o.Path));
-        tbl.appendChild(r);
-        if (me.size !== oi.size) diffs.push(t('dupSize') + ': ' + (me.size ? fmtBytes(me.size) : '–') + ' ↔ ' + (oi.size ? fmtBytes(oi.size) : '–'));
-        if (me.secs !== oi.secs) diffs.push(t('dupLen') + ': ' + fmtClock(me.secs) + ' ↔ ' + fmtClock(oi.secs));
-        if (me.kbps !== oi.kbps) diffs.push(t('dupBit') + ': ' + (me.kbps || '–') + ' ↔ ' + (oi.kbps || '–') + ' kbit/s');
-        if (me.fmt !== oi.fmt) diffs.push(t('dupFmt') + ': ' + (me.fmt || '–') + ' ↔ ' + (oi.fmt || '–'));
-      });
-      ui.sheet.appendChild(tbl);
-      var dl = el('div', 'ml-dup-diff');
-      if (diffs.length) { dl.appendChild(el('b', null, t('dupDiff'))); diffs.filter(function (d, i) { return diffs.indexOf(d) === i; }).forEach(function (d) { dl.appendChild(el('div', null, d)); }); }
-      else dl.appendChild(el('b', null, t('dupNoDiff')));
-      ui.sheet.appendChild(dl);
-      var row = el('div', 'ml-sheet-actions');
-      var no = btn('ml-pill ml-flat', t('cancel'));
+      var tbl = el('div', 'ml-dup-cmp'), diffBox = el('div', 'ml-dup-diff'), row = el('div', 'ml-sheet-actions');
       var yes = btn('ml-pill ml-danger-pill', t('mDeleteFile'));
+      function toggle(i) {
+        if (!del[i]) {
+          del[i] = true;
+          if (!del.some(function (d) { return !d; })) del = del.map(function (d, k) { return k === i; });   // wuerde nichts bleiben: tauschen (die bisher geloeschten bleiben)
+        } else del[i] = false;
+        paint();
+      }
+      function paint() {
+        tbl.textContent = ''; diffBox.textContent = '';
+        group.forEach(function (o, i) {
+          var inf = infos[i], r = el('div', 'ml-dup-cmp-row' + (del[i] ? ' ml-dup-cmp-del' : ''));
+          r.dataset.state = del[i] ? 'del' : 'keep';
+          var head = el('div', 'ml-dup-cmp-head');
+          head.appendChild(el('b', null, (group.length > 2 ? (i + 1) + ' · ' : '') + t(del[i] ? 'dupThis' : 'dupKeep')));
+          var sw = btn('ml-dup-switch', t(del[i] ? 'dupSwitchKeep' : 'dupSwitchDel'));
+          sw.addEventListener('click', function () { toggle(i); });
+          head.appendChild(sw);
+          r.appendChild(head);
+          r.appendChild(el('span', null, line(inf)));
+          if (o.Path) { var sm = el('small', null, o.Path); sm.title = o.Path; r.appendChild(sm); }
+          tbl.appendChild(r);
+        });
+        var keep = [], gone = [];
+        group.forEach(function (o, i) { (del[i] ? gone : keep).push(i); });
+        yes.disabled = !gone.length;
+        yes.textContent = gone.length > 1 ? t('dupDeleteN', gone.length) : t('mDeleteFile');
+        diffBox.appendChild(el('b', null, t('dupDiff')));
+        var any = false;
+        keep.forEach(function (k) {
+          gone.forEach(function (g) {
+            var a = infos[k], b = infos[g], lines = [];
+            if (a.size !== b.size) lines.push(t('dupSize') + ': ' + (a.size ? fmtBytes(a.size) : '–') + ' ↔ ' + (b.size ? fmtBytes(b.size) : '–'));
+            if (a.secs !== b.secs) lines.push(t('dupLen') + ': ' + fmtDur(a.secs) + ' ↔ ' + fmtDur(b.secs));
+            if (a.kbps !== b.kbps) lines.push(t('dupBit') + ': ' + (a.kbps ? a.kbps + ' kbit/s' : '–') + ' ↔ ' + (b.kbps ? b.kbps + ' kbit/s' : '–'));
+            if (a.fmt !== b.fmt) lines.push(t('dupFmt') + ': ' + (a.fmt || '–') + ' ↔ ' + (b.fmt || '–'));
+            if (!lines.length) return;
+            any = true;
+            var blk = el('div', 'ml-dup-diff-block');
+            if (keep.length * gone.length > 1) blk.appendChild(el('div', 'ml-dup-diff-pair', (k + 1) + ' ↔ ' + (g + 1)));
+            lines.forEach(function (l) { blk.appendChild(el('div', null, l)); });
+            diffBox.appendChild(blk);
+          });
+        });
+        if (!any) diffBox.appendChild(el('div', null, t('dupNoDiff')));
+      }
+      ui.sheet.appendChild(tbl);
+      ui.sheet.appendChild(diffBox);
+      var no = btn('ml-pill ml-flat', t('cancel'));
       no.addEventListener('click', function () { ui.close(); });
-      yes.addEventListener('click', function () { answered = true; ui.close(); resolve(true); });
+      yes.addEventListener('click', function () {
+        var chosen = group.filter(function (o, i) { return del[i]; });
+        if (!chosen.length) return;
+        answered = true; ui.close(); resolve(chosen);
+      });
       add(row, no, yes);
       ui.sheet.appendChild(row);
+      paint();
     });
   }
   /* ---------- Such-Aliasse ---------- */
@@ -5245,7 +5285,7 @@
           var txt = btn('ml-sp-txt ml-dup-open');
           txt.appendChild(el('div', 'ml-sp-name', it.Name));
           txt.appendChild(el('div', 'ml-sp-art', [firstArtist(it), it.Album, fmtClock((it.RunTimeTicks || 0) / 1e7)].filter(Boolean).join(' · ')));
-          if (it.Path) txt.appendChild(el('div', 'ml-sp-as', it.Path));
+          if (it.Path) { var pth = el('div', 'ml-sp-as', it.Path); pth.title = it.Path; txt.appendChild(pth); }
           row.appendChild(txt);
           txt.addEventListener('click', function () {
             if (!it.AlbumId) return;
@@ -5254,12 +5294,24 @@
           var sz = dupInfo(it).size;
           row.appendChild(el('span', 'ml-dup-size', sz ? fmtBytes(sz) : '–'));
           if (meNow.del) row.appendChild(iconBtn('del', t('mDeleteFile'), 'ml-dup-del', function () {
-            dupDeleteSheet(it, g).then(function (yes) {
-              if (!yes) return;
-              call('DELETE', 'Items/' + it.Id).then(function () {
-                all = all.filter(function (x) { return x !== it; });
-                toast(t('delFileDone')); show();
-              }, function (e) { toast(t(e && (e.status === 401 || e.status === 403) ? 'delNoRight' : 'deleteFailed')); });
+            dupDeleteSheet(it, g).then(function (chosen) {
+              if (!chosen || !chosen.length) return;
+              var folderGone = false, okN = 0, failed = null;
+              // Eins nach dem anderen. Der Server loescht die Datei wie Jellyfin; war sie der einzige Titel ihres Albums, gehen Cover und leerer Ordner mit
+              // (aeltere Plugin-Version ohne diese Funktion: Rueckfall auf das normale Loeschen von Jellyfin)
+              chosen.reduce(function (p, x) {
+                return p.then(function () {
+                  if (failed) return;
+                  return call('POST', 'MusicLook/Duplicates/Delete', { id: x.Id }).then(function (r) { if (r && r.folderRemoved) folderGone = true; }, function (e) {
+                    if (e && (e.status === 404 || e.status === 405)) return call('DELETE', 'Items/' + x.Id);
+                    throw e;
+                  }).then(function () { okN++; all = all.filter(function (y) { return y !== x; }); }, function (e) { failed = e || {}; });
+                });
+              }, Promise.resolve()).then(function () {
+                if (okN) toast(folderGone ? t('delFileFolder') : (okN > 1 ? t('delFilesDone', okN) : t('delFileDone')));
+                if (failed) toast(t(failed.status === 401 || failed.status === 403 ? 'delNoRight' : 'deleteFailed'));
+                show();
+              });
             });
           }));
           list.appendChild(row);
@@ -8504,7 +8556,7 @@
         homeGenres: 'Genres', homeGenresAll: 'Alle anzeigen', seeAll: 'Alle anzeigen', dupTitle: 'Doppelte Dateien', dupIntro: 'Sucht in der Musikbibliothek nach Dateien, die in den gewählten Merkmalen übereinstimmen. Ein Tipp auf eine Datei öffnet ihr Album; der rote Papierkorb löscht die Datei nach einer Warnung von der Festplatte.', dupCTitle: 'Titel', dupCArtist: 'Künstler', dupCAlbum: 'Album', dupCDur: 'Dauer (auf die Sekunde)', dupStart: 'Suche starten', dupAgain: 'Erneut suchen', dupReading: '{0} Titel gelesen …', dupFound: '{0} doppelte Titel in {1} Dateien (von {2} Titeln).', dupNone: 'Keine doppelten Dateien gefunden ({0} Titel geprüft).', albSortBy: 'Sortieren', albSort_auto: 'Automatisch (Folgennummer, sonst neueste)', albSort_num: 'Folgennummer', albSort_new: 'Neueste zuerst', albSort_old: 'Älteste zuerst', albSort_az: 'A–Z',
         previewBtn: 'Reinhören', previewTip: 'Hör in die Songs dieses Künstlers rein', previewStop: 'Vorschau stoppen ({0}/{1})',
         aliasMenu: 'Such-Aliasse', aliasTitle: 'Such-Aliasse', aliasIntro: 'Begriffe, die bei der Suche dasselbe bedeuten. Pro Zeile eine Gruppe, die Begriffe durch Komma getrennt, z. B. „drei ???, drei Fragezeichen“. Die Suche findet dann beide Schreibweisen, in beide Richtungen.', aliasPh: 'drei ???, drei Fragezeichen', aliasAdd: 'Alias hinzufügen', aliasSaved: 'Such-Aliasse gespeichert',
-        dupDelTitle: 'Datei wirklich löschen?', dupDelWarn: 'Achtung: Damit löschst du die Musikdatei endgültig von der Festplatte des Servers. Das lässt sich nicht rückgängig machen.', dupThis: 'Wird gelöscht', dupKeep: 'Bleibt', dupSize: 'Größe', dupLen: 'Länge', dupBit: 'Qualität', dupFmt: 'Format', dupDiff: 'Unterschiede:', dupNoDiff: 'Keine Unterschiede bei Größe, Länge und Qualität.',
+        dupDelTitle: 'Datei wirklich löschen?', dupDelWarn: 'Achtung: Damit löschst du die Musikdatei endgültig von der Festplatte des Servers. Das lässt sich nicht rückgängig machen.', dupThis: 'Wird gelöscht', dupKeep: 'Bleibt', dupSwitchDel: 'Stattdessen löschen', dupSwitchKeep: 'Doch behalten', dupDeleteN: '{0} Dateien löschen', durH: '{0} Std.', durM: '{0} Min.', durS: '{0} Sek.', delFileFolder: 'Datei gelöscht, dazu Cover und der leere Albumordner', delFilesDone: '{0} Dateien gelöscht', dupSize: 'Größe', dupLen: 'Länge', dupBit: 'Qualität', dupFmt: 'Format', dupDiff: 'Unterschiede (Bleibt ↔ Wird gelöscht):', dupNoDiff: 'Keine Unterschiede bei Größe, Länge und Qualität.',
         dupCapped: 'Es werden nur die ersten {0} Gruppen angezeigt. Wähle mehr Merkmale, um die Liste einzugrenzen.', follow: 'Folgen', following: 'Folge ich', followOn: 'Du folgst jetzt {0}.', followOff: 'Du folgst {0} nicht mehr.', followFail: 'Folgen ist fehlgeschlagen.', shelfGone: 'Diese Ansicht gibt es nach dem Neuladen der Seite nicht mehr. Öffne die Reihe bitte noch einmal.',
         smartTitle: 'Intelligente Playlists', smartLabel: 'Intelligente Playlist', smartNew: 'Neue intelligente Playlist', smartEdit: 'Regeln bearbeiten',
         smartIntro: 'Eine intelligente Playlist hat keine festen Titel, sondern Regeln. Bei jedem Öffnen sucht sie die passenden Titel in deiner Musik.',
@@ -8543,7 +8595,7 @@
         homeGenres: 'Genres', homeGenresAll: 'Show all', seeAll: 'Show all', dupTitle: 'Duplicate files', dupIntro: 'Searches the music library for files that match in the chosen properties. Tapping a file opens its album; the red trash can deletes the file from the hard disk after a warning.', dupCTitle: 'Title', dupCArtist: 'Artist', dupCAlbum: 'Album', dupCDur: 'Length (to the second)', dupStart: 'Start search', dupAgain: 'Search again', dupReading: '{0} tracks read …', dupFound: '{0} duplicate tracks in {1} files (of {2} tracks).', dupNone: 'No duplicate files found ({0} tracks checked).', albSortBy: 'Sort', albSort_auto: 'Automatic (episode number, else newest)', albSort_num: 'Episode number', albSort_new: 'Newest first', albSort_old: 'Oldest first', albSort_az: 'A–Z',
         previewBtn: 'Preview', previewTip: 'Listen to a short preview of this artist\'s songs', previewStop: 'Stop preview ({0}/{1})',
         aliasMenu: 'Search aliases', aliasTitle: 'Search aliases', aliasIntro: 'Terms that mean the same thing when searching. One group per line, terms separated by commas, e.g. "drei ???, drei Fragezeichen". Searching for one finds both spellings, in both directions.', aliasPh: 'drei ???, drei Fragezeichen', aliasAdd: 'Add alias', aliasSaved: 'Search aliases saved',
-        dupDelTitle: 'Really delete this file?', dupDelWarn: 'Warning: this permanently deletes the music file from the server\'s hard disk. This cannot be undone.', dupThis: 'Will be deleted', dupKeep: 'Stays', dupSize: 'Size', dupLen: 'Length', dupBit: 'Quality', dupFmt: 'Format', dupDiff: 'Differences:', dupNoDiff: 'No differences in size, length or quality.',
+        dupDelTitle: 'Really delete this file?', dupDelWarn: 'Warning: this permanently deletes the music file from the server\'s hard disk. This cannot be undone.', dupThis: 'Will be deleted', dupKeep: 'Stays', dupSwitchDel: 'Delete this one instead', dupSwitchKeep: 'Keep after all', dupDeleteN: 'Delete {0} files', durH: '{0} h', durM: '{0} min', durS: '{0} s', delFileFolder: 'File deleted, along with the cover and the empty album folder', delFilesDone: '{0} files deleted', dupSize: 'Size', dupLen: 'Length', dupBit: 'Quality', dupFmt: 'Format', dupDiff: 'Differences (Stays ↔ Will be deleted):', dupNoDiff: 'No differences in size, length or quality.',
         dupCapped: 'Only the first {0} groups are shown. Choose more properties to narrow the list.', follow: 'Follow', following: 'Following', followOn: 'You now follow {0}.', followOff: 'You no longer follow {0}.', followFail: 'Could not follow.', shelfGone: 'This view is gone after reloading the page. Please open the row again.',
         smartTitle: 'Smart playlists', smartLabel: 'Smart playlist', smartNew: 'New smart playlist', smartEdit: 'Edit rules',
         smartIntro: 'A smart playlist has no fixed tracks, only rules. Each time you open it, it looks up the matching tracks in your music.',
@@ -11065,8 +11117,11 @@
     /* Befehle an die gesteuerte Sitzung (der jeweilige Web-Client fuehrt sie selbst aus). */
     function command(path, params, body) {
       if (OFFPLAY.active()) return Promise.reject(new Error('local'));
-      if (P.session && P.session.jam) {   // Jam-Anzeige: Weiter schaltet die gemeinsame Warteschlange weiter, alles andere gehoert dem abspielenden Geraet
+      if (P.session && P.session.jam) {   // Jam-Anzeige: Weiter schaltet die gemeinsame Warteschlange weiter, Pause/Weiter gilt fuer alle (das spielende Geraet fuehrt es aus), der Rest gehoert dem abspielenden Geraet
         if (path === 'Playing/NextTrack') return ML.jamNext();
+        if (path === 'Playing/Pause') return ML.jamPause(true);
+        if (path === 'Playing/Unpause') return ML.jamPause(false);
+        if (path === 'Playing/PlayPause') return ML.jamPause(!P.paused);
         if (path === 'Playing/PreviousTrack' || path === 'Playing/Seek') toast(t('jamViewOnly'));
         return Promise.resolve();
       }
@@ -11328,9 +11383,10 @@
     }
     function toggle() {
       if (!P.item && ghostRec()) { resumeGhost(); return; }
-      if (P.session && P.session.jam) {   // Pause gehoert dem abspielenden Geraet; steht die Jam dort auf Pause, startet Play sie hier an dieser Stelle
-        if (!P.paused) { toast(t('jamViewOnly')); return; }
-        ML.jamJoinHere().then(function () { kick(); }, function () { toast(t('playFailed')); });
+      if (P.session && P.session.jam) {   // Pause und Play gelten fuer alle in der Jam: das Geraet, das spielt, fuehrt den Befehl aus
+        var wantPause = !P.paused;
+        P.paused = wantPause; paint();
+        ML.jamPause(wantPause).then(function () { kick(); }, function () { toast(t('playFailed')); kick(); });
         return;
       }
       var a = audioEl();
@@ -11466,12 +11522,20 @@
         if (!list.length) return;
         var sec = el('div', 'ml-jam-up');
         sec.appendChild(el('div', 'ml-queue-sep', t('jamUpNext') + ' · Jam ' + code));
+        var st = ML.jamState().state, people = st && st.people ? st.people : [];
+        if (people.length) {   // wer ist dabei (Profilbilder; der Name steht im Hinweistext und im Jam-Fenster)
+          var strip = el('div', 'ml-jam-strip');
+          people.forEach(function (p) { strip.appendChild(ML.avatarEl(p.id, (st.names && st.names[nid(p.id)]) || '')); });
+          sec.appendChild(strip);
+        }
         list.forEach(function (x) {
           var row = btn('ml-list-row ml-queue-row');
+          row.appendChild(cover(x.img || null, 'ml-row-cover'));
           var txt = el('div', 'ml-row-text');
           txt.appendChild(el('div', 'ml-row-title', x.name));
           txt.appendChild(el('div', 'ml-row-sub', x.artist));
           row.appendChild(txt);
+          if (x.by) { var who = ML.avatarEl(x.by, x.byName || ''); who.title = (x.byName || '') ? t('jamAddedBy', x.byName) : ''; row.appendChild(who); }
           row.addEventListener('click', function () { ML.openJamSheet(); });
           sec.appendChild(row);
         });

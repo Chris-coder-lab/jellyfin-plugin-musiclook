@@ -23,6 +23,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets a value indicating whether Jam sessions are enabled.</summary>
     public bool JamEnabled { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether a Jam ends automatically when only one member is left (default for new Jams; the host can change it per Jam).</summary>
+    public bool JamAutoClose { get; set; } = true;
+
     /// <summary>Gets or sets the maximum number of members per Jam.</summary>
     public int JamMaxMembers { get; set; } = 8;
 

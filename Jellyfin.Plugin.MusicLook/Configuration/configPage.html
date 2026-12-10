@@ -40,6 +40,10 @@
                     <input id="JamEnabled" name="JamEnabled" type="checkbox" is="emby-checkbox" />
                     <span>Jam-Sitzungen aktivieren</span>
                 </label>
+                <label class="checkboxContainer">
+                    <input id="JamAutoClose" name="JamAutoClose" type="checkbox" is="emby-checkbox" />
+                    <span>Jam automatisch beenden, wenn nur noch eine Person übrig ist (Vorgabe für neue Jams; der Gastgeber kann es pro Jam ändern)</span>
+                </label>
                 <br />
                 <h3>Automatisch einsortieren</h3>
                 <div class="fieldDescription">Alle MP3-Dateien in den Eingangsordner legen. Das Plugin liest die Tags (sonst den Dateinamen "Künstler - Titel") und verschiebt sie nach Künstler/Album in den Musikordner. Der Jellyfin-Dienst braucht Schreibrechte auf beide Ordner.</div>
@@ -80,6 +84,7 @@
                     document.querySelector('#AccentColor').value = c.AccentColor || '#1ed760';
                     document.querySelector('#JamMaxMembers').value = c.JamMaxMembers || 8;
                     document.querySelector('#JamEnabled').checked = c.JamEnabled !== false;
+                    document.querySelector('#JamAutoClose').checked = c.JamAutoClose !== false;
                     document.querySelector('#SpotifyHome').checked = c.SpotifyHome !== false;
                     document.querySelector('#PodcastKeywords').value = c.PodcastKeywords != null ? c.PodcastKeywords : 'podcast,predigt';
                     document.querySelector('#AudiobookKeywords').value = c.AudiobookKeywords != null ? c.AudiobookKeywords.replace(/(^|,)\s*hörbüch\s*(?=,|$)/gi, '$1hörbücher') : 'hörbuch,hörbücher,audiobook,hörspiel';
@@ -101,6 +106,7 @@
                     var max = parseInt(document.querySelector('#JamMaxMembers').value, 10);
                     c.JamMaxMembers = Math.min(20, Math.max(2, isNaN(max) ? 8 : max));
                     c.JamEnabled = document.querySelector('#JamEnabled').checked;
+                    c.JamAutoClose = document.querySelector('#JamAutoClose').checked;
                     c.SpotifyHome = document.querySelector('#SpotifyHome').checked;
                     c.PodcastKeywords = document.querySelector('#PodcastKeywords').value.trim();
                     c.AudiobookKeywords = document.querySelector('#AudiobookKeywords').value.trim();

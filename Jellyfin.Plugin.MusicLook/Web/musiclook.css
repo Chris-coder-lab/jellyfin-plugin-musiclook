@@ -1875,3 +1875,32 @@ body.ml-app-on .ml-np, body.ml-app-on .ml-np *, body.ml-app-on .ml-shelf-row, bo
 .ml-stat-hok { background: var(--ml-accent, #1ed760); min-height: 0; flex-basis: 0; }
 .ml-stat-hlbl { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font-size: 0.7rem; color: #b3b3b3; }
 @media (min-width: 900px) { .ml-wide .ml-stat-cards { grid-template-columns: repeat(6, 1fr); } }
+
+/* 2.9.6.0: Jam - Teilnehmer, Profilbilder, Cover in der Warteschlange */
+.ml-jam-avatar { flex: 0 0 auto; width: 24px; height: 24px; font-size: 0.7rem; }
+.ml-jam-people { margin: 6px 0 12px; }
+.ml-jam-person { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.ml-jam-person .ml-jam-avatar { width: 36px; height: 36px; font-size: 0.95rem; }
+.ml-jam-person-text { min-width: 0; }
+.ml-jam-person-name { font-weight: 700; word-break: break-word; }
+.ml-jam-person-sub { font-size: 0.8rem; }
+.ml-jam-badge { margin-left: 8px; padding: 1px 7px; border-radius: 10px; font-size: 0.68rem; font-weight: 800; background: var(--ml-accent, #1ed760); color: #000; vertical-align: middle; }
+.ml-jam-fact-list { margin: 2px 0 6px; padding-left: 18px; font-size: 0.88rem; }
+.ml-jam-auto { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.9rem; cursor: pointer; }
+.ml-jam-auto-note { font-size: 0.78rem; margin-left: 26px; }
+.ml-jam-all { margin: 8px 8px 0 0; }
+.ml-jam-thumb { flex: 0 0 auto; position: relative; width: 36px; height: 36px; border-radius: 4px; overflow: hidden; background: rgba(127, 127, 127, 0.25); margin-right: 8px; }
+.ml-jam-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ml-jam-strip { display: flex; gap: 6px; padding: 4px 16px 8px; flex-wrap: wrap; }
+.ml-jam-up .ml-queue-row > .ml-jam-avatar { margin-left: 10px; }
+
+/* 2.9.6.0: Doppelte Dateien - breitere Fenster, wechselbare Auswahl, Hover-Pfad */
+.ml-sheet.ml-dup, .ml-sheet.ml-dup-warn { max-width: min(820px, 96vw); }
+.ml-dup-cmp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ml-dup-switch { flex: 0 0 auto; padding: 3px 10px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.28); background: transparent; color: inherit; font: inherit; font-size: 0.78rem; cursor: pointer; }
+@media (hover: hover) { .ml-dup-switch:hover { background: rgba(255, 255, 255, 0.1); } }
+.ml-dup-cmp-row small, .ml-dup-row .ml-sp-as { cursor: help; }
+.ml-dup-row .ml-sp-as { white-space: normal; word-break: break-all; }
+.ml-dup-diff-block { padding: 2px 0 6px; }
+.ml-dup-diff-pair { font-weight: 700; opacity: 0.75; font-size: 0.8rem; }
+.ml-dup-warn button:disabled { opacity: 0.45; cursor: not-allowed; }

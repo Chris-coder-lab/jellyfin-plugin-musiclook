@@ -54,8 +54,11 @@ Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugi
 - **Bibliotheksliste in eigener Reihenfolge** (Ziehen oder Alt + Pfeil, Neues unten, Künstler und Playlists gemischt), sichtbare Scrollbalken am Computer; richtiges Cover beim Spotify-Import.
 - **2.9.4.0:** Playlist-Titel per Ziehen sortieren, Doppelte Dateien mit Größe und Löschen (mit Warnung), Hover-Scrollbalken, „Alle anzeigen“ rechts oben, „Reinhören“ bei Künstlern, Alben nach Folgennummer sortierbar, Such-Aliasse.
 
-- **Lücken überspringen:** Stille am Anfang/Ende der Titel wird automatisch übersprungen (Schalter unter dem Equalizer); die Lücken misst eine geplante Aufgabe im Dashboard („Music Look: Luecken …“, täglich 03:30).
+- **Lücken überspringen:** Stille am Anfang/Ende der Titel wird automatisch übersprungen (Schalter unter dem Equalizer); die Lücken misst eine geplante Aufgabe im Dashboard („Measure gaps at the start and end of tracks“, täglich 03:30).
 - **Statistik mit Überspringen-Reiter:** zeigt, wann und wie schnell du Titel weiterschaltest (andere Konten nur als Zahl), und das Autoplay nutzt diese Daten für bessere Vorschläge.
+
+- **Jam mit Teilnehmerliste:** Profilbilder, Fun Facts, Cover in der Warteschlange; Pause/Weiter gilt für alle in der Jam; die Jam endet automatisch, wenn nur noch eine Person übrig ist (abschaltbar).
+- **Doppelte Dateien:** Auswahl, welche Datei gelöscht wird (auch mehrere), „Bleibt ↔ Wird gelöscht“, Pfad per Hover; ein leeres Album wird samt Cover und Ordner mitgelöscht.
 
 ## Neu in 2.8
 - **Lautheit anheben:** Im Equalizer-Dialog (Aus · +4 dB wie Spotify · +7 dB laut), mit Begrenzer gegen Übersteuern. Standard: Aus.
@@ -146,10 +149,10 @@ Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugi
 
 ## Bauen und veröffentlichen
 1. Ordner als GitHub-Repository `jellyfin-plugin-musiclook` hochladen.
-2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v2.9.5.0 && git push origin v2.9.5.0`.
+2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v2.9.6.0 && git push origin v2.9.6.0`.
 3. Der Workflow baut die ZIP, legt das Release an und trägt die neue Version selbst in `manifest.json` ein (Bot-Commit auf `main`). Vor dem nächsten Tag deshalb `git pull` ausführen.
 
-**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v2.9.5.0 && git push origin test-v2.9.5.0`, auch von einem Branch) baut dieselbe ZIP als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v2.9.5.0` auf denselben Stand setzen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
+**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v2.9.6.0 && git push origin test-v2.9.6.0`, auch von einem Branch) baut dieselbe ZIP als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v2.9.6.0` auf denselben Stand setzen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
 
 ## Installieren
 Jellyfin → Dashboard → Plugins → Repositories → neues Repository:

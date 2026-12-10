@@ -6,6 +6,8 @@ using System.Text.RegularExpressions;
 using Jellyfin.Plugin.MusicLook.Gaps;
 using Jellyfin.Plugin.MusicLook.Jam;
 using Jellyfin.Plugin.MusicLook.Listen;
+using Jellyfin.Data.Enums;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
@@ -786,7 +788,8 @@ public class MusicLookController : ControllerBase
         }
 
         var max = Plugin.Instance?.Configuration.JamMaxMembers ?? 8;
-        return ToResponse(_jam.Create(me, max));
+        var autoClose = Plugin.Instance?.Configuration.JamAutoClose ?? true;
+        return ToResponse(_jam.Create(me, max, autoClose));
     }
 
     /// <summary>Joins a Jam.</summary>
@@ -888,14 +891,40 @@ public class MusicLookController : ControllerBase
     /// <summary>Reports the playback position of the current Jam entry (sent by the device that plays it).</summary>
     [HttpPost("Jam/{code}/Report")]
     [Authorize]
-    public IActionResult JamReport([FromRoute] string code, [FromQuery] long seq, [FromQuery] long position, [FromQuery] bool paused, [FromQuery] string? device = null)
+    public IActionResult JamReport([FromRoute] string code, [FromQuery] long seq, [FromQuery] long position, [FromQuery] bool paused, [FromQuery] string? device = null, [FromQuery] long? ack = null)
     {
         if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
         {
             return NotFound();
         }
 
-        return ToResponse(_jam.Report(code, me, seq, position, paused, device));
+        return ToResponse(_jam.Report(code, me, seq, position, paused, device, ack ?? long.MaxValue));
+    }
+
+    /// <summary>Pauses or resumes the Jam for everyone (the device that plays it carries the command out).</summary>
+    [HttpPost("Jam/{code}/Pause")]
+    [Authorize]
+    public IActionResult JamPause([FromRoute] string code, [FromQuery] bool paused, [FromQuery] string? device = null)
+    {
+        if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
+        {
+            return NotFound();
+        }
+
+        return ToResponse(_jam.Pause(code, me, paused, device));
+    }
+
+    /// <summary>Host only: whether the Jam ends automatically when only one member is left.</summary>
+    [HttpPost("Jam/{code}/Settings")]
+    [Authorize]
+    public IActionResult JamSettings([FromRoute] string code, [FromQuery] bool autoClose)
+    {
+        if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
+        {
+            return NotFound();
+        }
+
+        return ToResponse(_jam.SetAutoClose(code, me, autoClose));
     }
 
     private bool JamAllowed(out Guid user)
@@ -966,6 +995,135 @@ public class MusicLookController : ControllerBase
         return JsonResult(new { gaps = GapStore.Lookup(list), analyzed = GapStore.Count });
     }
 
+    private static readonly string[] CoverExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tbn" };
+    private static readonly string[] SidecarExtensions = { ".nfo", ".lrc" };
+
+    /// <summary>
+    /// Deletes a duplicate file exactly like Jellyfin does (the file is removed from the disk; needs the deletion right of the user).
+    /// If it was the only track of its album folder and the folder holds nothing else than cover images and sidecar files,
+    /// those and the then empty album folder are removed as well. The folder is never a library root and never has sub folders or other files.
+    /// </summary>
+    [HttpPost("Duplicates/Delete")]
+    [Authorize]
+    public IActionResult DuplicateDelete([FromQuery] Guid id)
+    {
+        var me = CurrentUserId();
+        var user = me is null ? null : _users.GetUserById(me.Value);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var item = _library.GetItemById<Audio>(id, user);
+        if (item is null)
+        {
+            return NotFound();
+        }
+
+        if (!item.CanDelete(user))
+        {
+            return Unauthorized("Unauthorized access");
+        }
+
+        var file = item.Path;
+        var folder = string.IsNullOrEmpty(file) ? null : System.IO.Path.GetDirectoryName(file);
+        var parent = item.GetParent();
+        var otherTracks = 0;
+        try
+        {
+            otherTracks = _library.GetItemList(new InternalItemsQuery
+            {
+                ParentId = item.ParentId,
+                IncludeItemTypes = [BaseItemKind.Audio],
+                Recursive = true,
+                IsVirtualItem = false
+            }).Count(x => x.Id != item.Id);
+        }
+        catch (Exception)
+        {
+            otherTracks = 1;   // unknown: do not touch the folder
+        }
+
+        _library.DeleteItem(item, new DeleteOptions { DeleteFileLocation = true }, true);
+
+        var removed = 0;
+        var folderRemoved = false;
+        if (otherTracks == 0 && !string.IsNullOrEmpty(folder) && IsAlbumFolderSafe(folder))
+        {
+            try
+            {
+                var entries = System.IO.Directory.GetFileSystemEntries(folder);
+                var onlyCovers = entries.All(e =>
+                    System.IO.File.Exists(e)
+                    && (CoverExtensions.Contains(System.IO.Path.GetExtension(e), StringComparer.OrdinalIgnoreCase)
+                        || SidecarExtensions.Contains(System.IO.Path.GetExtension(e), StringComparer.OrdinalIgnoreCase)));
+                if (onlyCovers)
+                {
+                    foreach (var e in entries)
+                    {
+                        System.IO.File.Delete(e);
+                        removed++;
+                    }
+
+                    System.IO.Directory.Delete(folder, false);   // throws if something is left: then the folder stays
+                    folderRemoved = true;
+                }
+            }
+            catch (Exception)
+            {
+                // Whatever could not be removed stays; the track itself is already deleted.
+            }
+        }
+
+        if (folderRemoved && parent is not null && parent is not CollectionFolder)
+        {
+            try
+            {
+                var left = _library.GetItemList(new InternalItemsQuery { ParentId = parent.Id, Recursive = false }).Count;
+                if (left == 0)
+                {
+                    _library.DeleteItem(parent, new DeleteOptions { DeleteFileLocation = false }, true);
+                }
+            }
+            catch (Exception)
+            {
+                // The next library scan removes the empty album.
+            }
+        }
+
+        return JsonResult(new { deleted = true, folderRemoved, filesRemoved = removed });
+    }
+
+    // The folder must lie inside a library location and must not be one itself.
+    private bool IsAlbumFolderSafe(string folder)
+    {
+        try
+        {
+            var full = System.IO.Path.GetFullPath(folder).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+            var inside = false;
+            foreach (var root in _library.GetVirtualFolders().SelectMany(v => v.Locations))
+            {
+                var r = System.IO.Path.GetFullPath(root).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+                if (string.Equals(full, r, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                if (full.StartsWith(r + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    || full.StartsWith(r + System.IO.Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    inside = true;
+                }
+            }
+
+            return inside;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     private Guid? CurrentUserId()
     {
         // "Jellyfin-UserId" is the claim Jellyfin's own authentication handler sets.
@@ -978,7 +1136,7 @@ public class MusicLookController : ControllerBase
     {
         if (r.Error is null)
         {
-            return r.State is null ? NoContent() : JsonResult(r.State);
+            return r.State is null ? NoContent() : JsonResult(WithNames(r.State));
         }
 
         return r.Error switch
@@ -988,6 +1146,30 @@ public class MusicLookController : ControllerBase
             "rate" => StatusCode(StatusCodes.Status429TooManyRequests),
             _ => BadRequest(new { error = r.Error })
         };
+    }
+
+    // Members of one Jam see each other's names (they chose to join the same Jam); the profile picture is fetched by the client from Jellyfin by user id.
+    private JamState WithNames(JamState state)
+    {
+        var names = new Dictionary<string, string>();
+        foreach (var id in state.Members)
+        {
+            names[id.ToString("N")] = NameOfUser(id);
+        }
+
+        return state with { Names = names };
+    }
+
+    private string NameOfUser(Guid id)
+    {
+        try
+        {
+            return _users.GetUserById(id)?.Username ?? string.Empty;
+        }
+        catch (Exception)
+        {
+            return string.Empty;   // the client shows a placeholder
+        }
     }
 
     private ContentResult JsonResult(object value) =>

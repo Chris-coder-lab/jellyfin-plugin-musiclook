@@ -48,7 +48,10 @@
       jamStart: 'Jam starten', jamCodePh: 'Code eingeben (6 Zeichen)', jamJoin: 'Beitreten', jamInvalid: 'Ungültiger Code', jamNotFound: 'Jam nicht gefunden oder voll',
       jamStartFail: 'Jam konnte nicht gestartet werden', jamInviteHint: 'Andere scannen den QR-Code oder öffnen den Link und sind sofort in der Jam.', jamCopy: 'Link kopieren', jamCopied: 'Link kopiert', jamShare: 'Teilen …', jamJoined: 'Jam beigetreten', jamCode: 'Code: {0} · {1} Teilnehmer', jamEmpty: 'Die Warteschlange ist leer. Nutze das „+“ an Titeln und Alben.',
       jamNow: 'Läuft gerade', jamPaused: 'Pausiert', jamNoInfo: 'Keine Live-Anzeige: Das abspielende Gerät meldet gerade nichts.', jamUpNext: 'Als Nächstes', jamViewOnly: 'Der Jam läuft auf einem anderen Gerät. Zum Mithören öffne den Jam und tippe auf „Hier mithören“.', jamListen: 'Hier mithören', jamListenFail: 'Mithören nicht möglich', jamNext: 'Nächster Titel', jamLeave: 'Jam verlassen', jamEnded: 'Jam beendet', jamAdded: 'Zur Jam hinzugefügt', jamAddFail: 'Jam: Hinzufügen fehlgeschlagen',
-      jamOwnOnly: 'Nur eigene Titel entfernbar', diagTitle: 'Diagnose', diagCopy: 'Kopieren', diagCopied: 'Bericht kopiert', diagRefresh: 'Aktualisieren', diagBusy: 'Wird erstellt …', diagOffer: 'Music Look konnte nicht vollständig geladen werden.', jamNoSession: 'Wiedergabe konnte nicht gestartet werden', jamQueueEnd: 'Ende der Warteschlange erreicht.', track: 'Titel'
+      jamOwnOnly: 'Nur eigene Titel entfernbar', jamPeople: 'Wer ist dabei', jamHost: 'Gastgeber', jamYou: 'du', jamAddedN: '{0} Titel hinzugefügt', jamAdded1: '1 Titel hinzugefügt', jamAddedNone: 'noch nichts hinzugefügt',
+      jamFacts: 'Fun Facts', jamFactRunning: 'Die Jam läuft seit {0}', jamFactPlayed: '{0} Titel schon gespielt', jamFactTop: 'Die meisten Titel hat {0} hinzugefügt ({1})', jamFactLeft: 'Noch {0} Musik in der Warteschlange',
+      jamFactArtist: 'Lieblingskünstler der Jam: {0}', jamAutoClose: 'Jam beenden, wenn nur noch eine Person übrig ist', jamAutoCloseHost: 'Nur der Gastgeber kann das ändern.', jamEndedAlone: 'Die Jam wurde beendet, weil alle anderen gegangen sind.',
+      jamPauseFail: 'Pause/Weiter hat nicht geklappt', jamPauseAll: 'Pause für alle', jamPlayAll: 'Weiter für alle', jamMin: '{0} Min.', jamHrMin: '{0} Std. {1} Min.', jamUnknown: 'Unbekannt', diagTitle: 'Diagnose', diagCopy: 'Kopieren', diagCopied: 'Bericht kopiert', diagRefresh: 'Aktualisieren', diagBusy: 'Wird erstellt …', diagOffer: 'Music Look konnte nicht vollständig geladen werden.', jamNoSession: 'Wiedergabe konnte nicht gestartet werden', jamQueueEnd: 'Ende der Warteschlange erreicht.', track: 'Titel'
     },
     en: {
       addTitle: 'Add to …', loadingTracks: 'Loading tracks …', noTracks: 'No tracks found.', tracks1: '1 track', tracksN: '{0} tracks',
@@ -63,7 +66,10 @@
       jamStart: 'Start Jam', jamCodePh: 'Enter code (6 characters)', jamJoin: 'Join', jamInvalid: 'Invalid code', jamNotFound: 'Jam not found or full',
       jamStartFail: 'Could not start the Jam', jamInviteHint: 'Others scan the QR code or open the link and are in the Jam right away.', jamCopy: 'Copy link', jamCopied: 'Link copied', jamShare: 'Share …', jamJoined: 'Joined the Jam', jamCode: 'Code: {0} · {1} members', jamEmpty: 'The queue is empty. Use the "+" on tracks and albums.',
       jamNow: 'Now playing', jamPaused: 'Paused', jamNoInfo: 'No live display: the playing device is not reporting right now.', jamUpNext: 'Up next', jamViewOnly: 'The Jam is playing on another device. To listen along, open the Jam and tap “Listen here”.', jamListen: 'Listen here', jamListenFail: 'Could not listen along', jamNext: 'Next track', jamLeave: 'Leave Jam', jamEnded: 'Jam ended', jamAdded: 'Added to the Jam', jamAddFail: 'Jam: could not add',
-      jamOwnOnly: 'You can only remove your own tracks', diagTitle: 'Diagnostics', diagCopy: 'Copy', diagCopied: 'Report copied', diagRefresh: 'Refresh', diagBusy: 'Creating …', diagOffer: 'Music Look could not be loaded completely.', jamNoSession: 'Playback could not be started', jamQueueEnd: 'End of the queue reached.', track: 'Track'
+      jamOwnOnly: 'You can only remove your own tracks', jamPeople: 'Who is in', jamHost: 'Host', jamYou: 'you', jamAddedN: '{0} tracks added', jamAdded1: '1 track added', jamAddedNone: 'nothing added yet',
+      jamFacts: 'Fun facts', jamFactRunning: 'The Jam has been running for {0}', jamFactPlayed: '{0} tracks played so far', jamFactTop: '{0} added the most tracks ({1})', jamFactLeft: '{0} of music left in the queue',
+      jamFactArtist: 'Favourite artist of the Jam: {0}', jamAutoClose: 'End the Jam when only one person is left', jamAutoCloseHost: 'Only the host can change this.', jamEndedAlone: 'The Jam ended because everyone else left.',
+      jamPauseFail: 'Pause/resume did not work', jamPauseAll: 'Pause for everyone', jamPlayAll: 'Resume for everyone', jamMin: '{0} min', jamHrMin: '{0} h {1} min', jamUnknown: 'Unknown', diagTitle: 'Diagnostics', diagCopy: 'Copy', diagCopied: 'Report copied', diagRefresh: 'Refresh', diagBusy: 'Creating …', diagOffer: 'Music Look could not be loaded completely.', jamNoSession: 'Playback could not be started', jamQueueEnd: 'End of the queue reached.', track: 'Track'
     }
   };
   var LANG = String(navigator.language || 'en').toLowerCase().indexOf('de') === 0 ? 'de' : 'en';
@@ -102,7 +108,7 @@
   var configWaiters = [];
   var routeInfo = { kind: 'none' };
   var resumed = false;
-  var jam = { code: null, state: null, version: 0, names: {}, startedSeq: null, timer: null, busy: false, rt: null, playRecv: 0, sig: '', seenSeq: null, seenAt: 0, realAt: 0 };
+  var jam = { code: null, state: null, version: 0, names: {}, startedSeq: null, timer: null, busy: false, rt: null, playRecv: 0, sig: '', seenSeq: null, seenAt: 0, realAt: 0, pauseSeen: null };
   var musicOn = false;
   var updateSeq = 0;
   var lastKey = null;
@@ -724,7 +730,7 @@
   }
 
   // opts.silent: nur uebernehmen, den aktuellen Titel aber nicht starten (z. B. nach einem Neuladen der Seite)
-  function jamSig(s) { return s.code + '|' + s.index + '|' + s.queue.map(function (q) { return q.seq; }).join(',') + '|' + s.members.length; }
+  function jamSig(s) { return s.code + '|' + s.index + '|' + s.queue.map(function (q) { return q.seq; }).join(',') + '|' + s.members.join(',') + '|' + s.host + '|' + (s.autoClose ? 1 : 0) + '|' + (s.played || 0); }
   function applyJamState(s, opts) {
     if (!s) return;
     var prevAt = jam.state && jam.state.playback ? jam.state.playback.at : 0;
@@ -742,13 +748,41 @@
     }
     ensureJamButton();
     startPolling();
+    applyPauseCmd(s);
     followEntry();
     var open = document.querySelector('.ml-jam-body');
     if (open && (changed || open.dataset.sig !== sig)) renderJamBody(open);
   }
 
+  // Pause/Play eines Mitglieds: Das Geraet, das den aktuellen Titel wirklich spielt, fuehrt jeden Befehl aus, den es noch nicht kennt.
+  // Der erste Stand nach dem Beitritt zaehlt nur als bekannt (ein alter Befehl wird nicht nachtraeglich ausgefuehrt).
+  function applyPauseCmd(s) {
+    var pc = s.pause;
+    if (!pc) return;
+    if (jam.pauseSeen == null) { jam.pauseSeen = pc.cmd; return; }
+    if (pc.cmd <= jam.pauseSeen) return;
+    jam.pauseSeen = pc.cmd;
+    if (pc.device && pc.device === deviceKey()) return;   // diesen Befehl hat diese Seite selbst gegeben
+    var a = jamAudio();
+    if (!a) return;
+    dlog('Jam: Befehl ' + pc.cmd + ' von einem anderen Mitglied: ' + (pc.paused ? 'Pause' : 'Weiter'));
+    try {
+      var r = pc.paused ? a.pause() : a.play();
+      if (r && r.catch) r.catch(function (e) { dlog('Jam: Befehl nicht ausgefuehrt (' + (e && e.name) + ')'); });
+    } catch (e) { dlog('Jam: Befehl nicht ausgefuehrt'); }
+    try { setTimeout(function () { try { reportTick(); } catch (e2) { /* naechste Meldung */ } }, 300); } catch (e3) { /* ignorieren */ }
+  }
+  // Pause/Weiter fuer alle: Befehl an den Server; das spielende Geraet fuehrt ihn beim naechsten Abgleich aus
+  function setPaused(paused) {
+    if (!jam.code || !jam.state) return Promise.resolve(false);
+    return call('POST', 'MusicLook/Jam/' + jam.code + '/Pause', { paused: !!paused, device: deviceKey() }).then(function (st) {
+      if (st) { jam.pauseSeen = st.pause ? st.pause.cmd : jam.pauseSeen; applyJamState(st); }
+      return true;
+    });
+  }
+
   function leaveLocal() {
-    jam.code = null; jam.state = null; jam.version = 0; jam.startedSeq = null; jam.playRecv = 0; jam.sig = '';
+    jam.code = null; jam.state = null; jam.version = 0; jam.startedSeq = null; jam.playRecv = 0; jam.sig = ''; jam.pauseSeen = null;
     rep = { seq: null, pos: 0, at: 0, paused: null };
     safeStore('ml.jamCode', null);
     if (jam.timer) { clearInterval(jam.timer); jam.timer = null; }
@@ -758,7 +792,7 @@
   }
 
   function startPolling() {
-    if (!jam.timer) jam.timer = setInterval(pollJam, 2500);
+    if (!jam.timer) jam.timer = setInterval(pollJam, 1500);
     if (!jam.rt) jam.rt = setInterval(reportTick, 3000);
   }
 
@@ -774,6 +808,11 @@
     var e = currentEntry(), a = document.querySelector('audio.mediaPlayerAudio');
     return e && a && nid(a.currentSrc || a.src || '').indexOf(nid(e.itemId)) >= 0 ? a : null;
   }
+  function reportParams(seq, pos, paused, me) {
+    var q = { seq: seq, position: pos, paused: paused, device: me };
+    if (jam.pauseSeen != null) q.ack = jam.pauseSeen;   // so weiss der Server, ob dieses Geraet den letzten Pause-Befehl schon ausgefuehrt hat
+    return q;
+  }
   function reportTick() {
     if (!jam.code || !jam.state) return;
     var e = currentEntry(), a = jamAudio();
@@ -785,7 +824,7 @@
     if (rep.seq === e.seq && rep.paused === paused && Math.abs(pos - exp) <= 2500 && now - rep.at <= 8000) return;
     if (rep.seq !== e.seq || rep.paused !== paused) dlog('Jam: melde Seq ' + e.seq + (paused ? ' pausiert' : ' spielt') + ' bei ' + Math.round(pos / 1000) + ' s');
     rep = { seq: e.seq, pos: pos, at: now, paused: paused };
-    call('POST', 'MusicLook/Jam/' + jam.code + '/Report', { seq: e.seq, position: pos, paused: paused, device: me }).then(function (st) { if (st) applyJamState(st); }, function () { /* naechster Versuch */ });
+    call('POST', 'MusicLook/Jam/' + jam.code + '/Report', reportParams(e.seq, pos, paused, me)).then(function (st) { if (st) applyJamState(st); }, function () { /* naechster Versuch */ });
   }
   // Stand, den ein anderes Geraet meldet (null: dieses Geraet spielt selbst, es meldet niemand oder die Meldung ist veraltet)
   function live() {
@@ -821,7 +860,7 @@
     var s = jam.state;
     if (!s) return Promise.resolve([]);
     var list = s.queue.slice(Math.max(0, s.index + 1));
-    function out() { return list.map(function (q) { var i = jam.names[nid(q.itemId)] || {}; return { id: q.itemId, name: i.n || T('track'), artist: i.a || '' }; }); }
+    function out() { return list.map(function (q) { var i = jam.names[nid(q.itemId)] || {}; return { id: q.itemId, name: i.n || T('track'), artist: i.a || '', img: i.img || null, by: q.addedBy, byName: personName(s, q.addedBy), seq: q.seq }; }); }
     return itemNames(list.map(function (q) { return q.itemId; })).then(out, out);
   }
 
@@ -833,7 +872,7 @@
       if (s) applyJamState(s);
     }, function (err) {
       jam.busy = false;
-      if (err && (err.status === 404 || err.status === 403)) { toast(T('jamEnded')); leaveLocal(); }
+      if (err && (err.status === 404 || err.status === 403)) { toast(T(jam.state && jam.state.members.length <= 2 && jam.state.autoClose ? 'jamEndedAlone' : 'jamEnded')); leaveLocal(); }
     });
   }
 
@@ -906,16 +945,102 @@
     call('POST', 'MusicLook/Jam/' + jam.code + '/Advance', { from: from }).then(function (s) { applyJamState(s); }, function () { /* naechster Poll */ });
   }, true);
 
+  function imgOf(id, tag) {
+    var c = client();
+    return c && id ? c.getUrl('Items/' + id + '/Images/Primary', tag ? { maxWidth: 96, quality: 90, tag: tag } : { maxWidth: 96, quality: 90 }) : null;
+  }
+  function coverUrl(i) {
+    var tags = i.ImageTags || {};
+    if (tags.Primary) return imgOf(i.Id, tags.Primary);
+    if (i.AlbumId && i.AlbumPrimaryImageTag) return imgOf(i.AlbumId, i.AlbumPrimaryImageTag);
+    return null;
+  }
+  function userImg(id) {
+    var c = client();
+    return c && id ? c.getUrl('Users/' + id + '/Images/Primary', { maxWidth: 96, quality: 90 }) : null;
+  }
+  // Kleines rundes Profilbild (Anfangsbuchstabe, bis das Bild geladen ist oder wenn es keins gibt)
+  function avatarEl(id, name) {
+    var a = el('span', 'ml-avatar ml-jam-avatar');
+    a.title = name || '';
+    a.appendChild(el('span', 'ml-avatar-initial', String(name || '?').charAt(0).toUpperCase()));
+    var u = userImg(id);
+    if (u) {
+      var i = el('img'); i.alt = '';
+      i.addEventListener('error', function () { if (i.parentNode) i.parentNode.removeChild(i); });
+      i.src = u; a.appendChild(i);
+    }
+    return a;
+  }
+  function personName(s, id) {
+    var n = s && s.names && s.names[nid(id)];
+    return n || T('jamUnknown');
+  }
   function itemNames(ids) {
     var missing = ids.filter(function (id) { return !jam.names[nid(id)]; });
     if (!missing.length) return Promise.resolve();
     return call('GET', 'Items', { UserId: uid(), Ids: missing.slice(0, 200).join(','), Fields: '' }).then(function (r) {
       ((r && r.Items) || []).forEach(function (i) {
-        jam.names[nid(i.Id)] = { n: i.Name, a: (i.Artists && i.Artists[0]) || i.AlbumArtist || '', d: i.RunTimeTicks ? i.RunTimeTicks / 1e4 : 0 };
+        jam.names[nid(i.Id)] = { n: i.Name, a: (i.Artists && i.Artists[0]) || i.AlbumArtist || '', d: i.RunTimeTicks ? i.RunTimeTicks / 1e4 : 0, img: coverUrl(i) };
       });
     });
   }
 
+  function fmtSpan(ms) {
+    var m = Math.max(1, Math.round(ms / 60000));
+    return m >= 60 ? T('jamHrMin', Math.floor(m / 60), m % 60) : T('jamMin', m);
+  }
+  // Wer ist dabei (Profilbild, Name, Gastgeber, Anzahl hinzugefuegter Titel), Fun Facts und die Einstellung "Jam beenden, wenn nur noch einer uebrig ist"
+  function jamPeopleBox(s) {
+    var box = el('div', 'ml-jam-people'), me = nid(uid());
+    box.appendChild(el('div', 'ml-muted ml-jam-sub', T('jamPeople')));
+    var people = s.people && s.people.length ? s.people : s.members.map(function (m) { return { id: m, added: 0 }; });
+    people.forEach(function (p) {
+      var row = el('div', 'ml-jam-person');
+      row.appendChild(avatarEl(p.id, personName(s, p.id)));
+      var tx = el('div', 'ml-jam-person-text');
+      var nm = personName(s, p.id) + (nid(p.id) === me ? ' (' + T('jamYou') + ')' : '');
+      var line = el('div', 'ml-jam-person-name', nm);
+      if (nid(p.id) === nid(s.host)) line.appendChild(el('span', 'ml-jam-badge', T('jamHost')));
+      tx.appendChild(line);
+      tx.appendChild(el('div', 'ml-muted ml-jam-person-sub', p.added ? (p.added === 1 ? T('jamAdded1') : T('jamAddedN', p.added)) : T('jamAddedNone')));
+      row.appendChild(tx);
+      box.appendChild(row);
+    });
+    var facts = el('div', 'ml-jam-facts');
+    facts.appendChild(el('div', 'ml-muted ml-jam-sub', T('jamFacts')));
+    var list = el('ul', 'ml-jam-fact-list');
+    function fact(txt) { list.appendChild(el('li', null, txt)); }
+    if (s.created) fact(T('jamFactRunning', fmtSpan(Date.now() - s.created)));
+    if (s.played) fact(T('jamFactPlayed', s.played));
+    var best = people.slice().sort(function (a, b) { return b.added - a.added; })[0];
+    if (best && best.added > 0 && people.length > 1) fact(T('jamFactTop', personName(s, best.id), best.added));
+    var rest = 0, known = true, byArtist = {};
+    s.queue.forEach(function (q, i) {
+      var nmI = jam.names[nid(q.itemId)];
+      if (!nmI) { known = false; return; }
+      if (i >= s.index) rest += nmI.d || 0;
+      if (nmI.a) byArtist[nmI.a] = (byArtist[nmI.a] || 0) + 1;
+    });
+    if (known && rest > 0) fact(T('jamFactLeft', fmtSpan(rest)));
+    var topA = Object.keys(byArtist).sort(function (a, b) { return byArtist[b] - byArtist[a]; })[0];
+    if (known && topA && byArtist[topA] > 1) fact(T('jamFactArtist', topA));
+    if (list.children.length) { facts.appendChild(list); box.appendChild(facts); }
+    var lab = el('label', 'ml-jam-auto'), cb = el('input');
+    cb.type = 'checkbox'; cb.checked = !!s.autoClose; cb.className = 'ml-jam-auto-cb';
+    var isHost = nid(s.host) === me;
+    cb.disabled = !isHost;
+    cb.addEventListener('change', function () {
+      cb.disabled = true;
+      call('POST', 'MusicLook/Jam/' + s.code + '/Settings', { autoClose: cb.checked }).then(function (st) { applyJamState(st); }, function () { cb.checked = !cb.checked; toast(T('saveFailed')); }).then(function () { cb.disabled = !isHost; });
+    });
+    lab.appendChild(cb);
+    var lt = el('span', null, T('jamAutoClose'));
+    lab.appendChild(lt);
+    box.appendChild(lab);
+    if (!isHost) box.appendChild(el('div', 'ml-muted ml-jam-auto-note', T('jamAutoCloseHost')));
+    return box;
+  }
   function fmtMs(ms) { var t = Math.max(0, Math.round(ms / 1000)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }
   function renderJamBody(body) {
     body.textContent = '';
@@ -943,10 +1068,14 @@
     }
 
     body.appendChild(el('div', 'ml-muted', T('jamCode', s.code, s.members.length)));
-    body.appendChild(jamInviteBox(s.code));
     var ids = s.queue.map(function (q) { return q.itemId; });
+    var peopleSlot = el('div');
+    body.appendChild(peopleSlot);
+    body.appendChild(jamInviteBox(s.code));
+    peopleSlot.appendChild(jamPeopleBox(s));
     itemNames(ids).then(function () {
       if (!body.isConnected || jam.state !== s) return;
+      peopleSlot.textContent = ''; peopleSlot.appendChild(jamPeopleBox(s));
       var cur = s.index >= 0 && s.index < s.queue.length ? s.queue[s.index] : null;
       if (cur) {
         var ci = jam.names[nid(cur.itemId)] || { n: T('track'), a: '', d: 0 };
@@ -955,6 +1084,12 @@
         nb.appendChild(el('div', 'ml-jam-now-title', ci.n + (ci.a ? ' – ' + ci.a : '')));
         var bar = el('div', 'ml-jam-bar'), fill = el('i'); bar.appendChild(fill); nb.appendChild(bar);
         var stt = el('div', 'ml-muted ml-jam-now-state'); nb.appendChild(stt);
+        var allBtn = button('ml-pill ml-jam-all', T('jamPauseAll'));
+        allBtn.addEventListener('click', function () {
+          var pb = s.playback, nowPaused = pb ? !!pb.paused : false;
+          setPaused(!nowPaused).then(null, function () { toast(T('jamPauseFail')); });
+        });
+        nb.appendChild(allBtn);
         var listen = button('ml-pill ml-jam-listen', T('jamListen'));
         listen.addEventListener('click', function () { joinHere().then(null, function () { toast(T('jamListenFail')); }); });
         nb.appendChild(listen);
@@ -962,6 +1097,7 @@
           var lv = live(), a = jamAudio(), pos = -1, paused = false;
           if (lv) { pos = lv.posMs; paused = lv.paused; } else if (a && isFinite(a.currentTime)) { pos = a.currentTime * 1000; paused = !!a.paused; }
           listen.style.display = lv ? '' : 'none';
+          allBtn.textContent = T(paused ? 'jamPlayAll' : 'jamPauseAll');
           if (pos < 0) { fill.style.width = '0%'; stt.textContent = T('jamNoInfo'); return; }
           fill.style.width = (ci.d > 0 ? Math.min(100, pos / ci.d * 100) : 0) + '%';
           stt.textContent = (paused ? T('jamPaused') + ' · ' : '') + fmtMs(pos) + (ci.d > 0 ? ' / ' + fmtMs(ci.d) : '');
@@ -975,7 +1111,11 @@
         var info = jam.names[nid(q.itemId)] || { n: T('track'), a: '' };
         if (idx === s.index + 1) list.appendChild(el('div', 'ml-muted ml-jam-sub', T('jamUpNext')));
         var row = el('div', 'ml-row-item' + (idx === s.index ? ' ml-current' : '') + (idx < s.index ? ' ml-played' : ''));
+        var th = el('span', 'ml-jam-thumb');
+        if (info.img) { var im = el('img'); im.alt = ''; im.addEventListener('error', function () { if (im.parentNode) im.parentNode.removeChild(im); }); im.src = info.img; th.appendChild(im); }
+        row.appendChild(th);
         row.appendChild(el('span', 'ml-grow', (idx === s.index ? '▶ ' : '') + info.n + (info.a ? ' – ' + info.a : '')));
+        row.appendChild(avatarEl(q.addedBy, personName(s, q.addedBy)));
         var jump = button('ml-pill', '▶');
         jump.addEventListener('click', function () {
           call('POST', 'MusicLook/Jam/' + jam.code + '/Advance', { from: s.index, to: idx }).then(function (st) { applyJamState(st); });
@@ -1310,7 +1450,7 @@
     isMusic: function () { return musicOn; },
     jamAddIds: jamAddIds, mySession: mySession, pickSession: pickSession,
     jamState: function () { return { code: jam.code, state: jam.state }; },
-    jamLive: live, jamJoinHere: joinHere, jamNext: advanceNow, jamUpcoming: upcoming,
+    jamLive: live, jamJoinHere: joinHere, jamNext: advanceNow, jamUpcoming: upcoming, jamPause: setPaused, avatarEl: avatarEl,
     refresh: function () { updateContext(); },
     forceMusic: function (on) { musicOn = null; setMusic(!!on); },
     uncloak: uncloak,
