@@ -162,7 +162,7 @@
       queued: 'Zur Warteschlange hinzugefügt', playFailed: 'Wiedergabe konnte nicht gestartet werden', playNoStart: 'Der Titel startet nicht. Verbindung prüfen, App neu öffnen oder Diagnose im Menü ansehen.', left: 'Aus deiner Bibliothek entfernt', leaveFailed: 'Entfernen fehlgeschlagen',
       madePrivate: 'Playlist ist jetzt privat', madePublic: 'Playlist ist jetzt öffentlich', visibilityFailed: 'Umstellen fehlgeschlagen',
       searchPh: 'Was möchtest du hören?', searchHint: 'Suche nach Titeln, Alben, Künstlern und Playlists.', noResults: 'Keine Treffer für „{0}“.',
-      loadMore: 'Mehr laden', libSortRecent: 'Zuletzt', libSortAlpha: 'A–Z', libSortHint: 'Sortierung und Ansicht', libPlaylists: 'Playlists', libAlbums: 'Alben', libArtists: 'Künstler', yourLibrary: 'Deine Bibliothek',
+      loadMore: 'Mehr laden', libSortRecent: 'Zuletzt', libSortCustom: 'Eigene Reihenfolge', libDragHint: 'Zeilen ziehen oder Alt + Pfeil hoch/runter drücken, um sie zu verschieben.', libSortAlpha: 'A–Z', libSortHint: 'Sortierung und Ansicht', libPlaylists: 'Playlists', libAlbums: 'Alben', libArtists: 'Künstler', yourLibrary: 'Deine Bibliothek',
       nowPlaying: 'Wiedergabe', queue: 'Warteschlange', queueEmpty: 'Die Warteschlange ist leer.', speedTitle: 'Geschwindigkeit', speedNormal: 'Normal',
       volume: 'Lautstärke', repeat: 'Wiederholen', repeatOne: 'Titel wiederholen', repeatOff: 'Wiederholen aus', noPlayer: 'Es läuft gerade nichts.',
       infoTitle: 'Songinfos', iTitle: 'Titel', iArtist: 'Künstler', iAlbum: 'Album', iYear: 'Jahr', iLength: 'Länge', iFormat: 'Format', iBitrate: 'Bitrate',
@@ -206,7 +206,7 @@
       queued: 'Added to queue', playFailed: 'Playback could not be started', playNoStart: 'The track does not start. Check the connection, reopen the app or see Diagnostics in the menu.', left: 'Removed from your library', leaveFailed: 'Could not remove',
       madePrivate: 'Playlist is now private', madePublic: 'Playlist is now public', visibilityFailed: 'Could not change',
       searchPh: 'What do you want to listen to?', searchHint: 'Search for tracks, albums, artists and playlists.', noResults: 'No results for "{0}".',
-      loadMore: 'Load more', libSortRecent: 'Recents', libSortAlpha: 'A–Z', libSortHint: 'Sort order and view', libPlaylists: 'Playlists', libAlbums: 'Albums', libArtists: 'Artists', yourLibrary: 'Your library',
+      loadMore: 'Load more', libSortRecent: 'Recents', libSortCustom: 'Custom order', libDragHint: 'Drag rows or press Alt + Arrow up/down to move them.', libSortAlpha: 'A–Z', libSortHint: 'Sort order and view', libPlaylists: 'Playlists', libAlbums: 'Albums', libArtists: 'Artists', yourLibrary: 'Your library',
       nowPlaying: 'Now playing', queue: 'Queue', queueEmpty: 'The queue is empty.', speedTitle: 'Speed', speedNormal: 'Normal',
       volume: 'Volume', repeat: 'Repeat', repeatOne: 'Repeat track', repeatOff: 'Repeat off', noPlayer: 'Nothing is playing.',
       infoTitle: 'Song info', iTitle: 'Title', iArtist: 'Artist', iAlbum: 'Album', iYear: 'Year', iLength: 'Length', iFormat: 'Format', iBitrate: 'Bitrate',
@@ -2376,7 +2376,7 @@
       OFFPLAY.stop();
     }
     // Merkt, aus welcher Playlist (oder Lieblingssongs) hier gestartet wird; so ist die gruene Markierung auf diesem Geraet eindeutig.
-    playIntent = opts.ctx ? { key: String(opts.ctx), ids: (ids.length <= PLAY_CHUNK ? ids : ids.slice(start)).slice() } : null;
+    playIntent = opts.ctx ? { key: String(opts.ctx), ids: (ids.length <= PLAY_CHUNK ? ids : ids.slice(start)).slice(), at: Date.now() } : null;
     if (opts.ctx && typeof Recent !== 'undefined') Recent.note(opts.ctx);
     if (typeof Player !== 'undefined' && Player && Player.releaseAuto) Player.releaseAuto(true);   // das beobachtete Geraet wird erst gestoppt, wenn der Titel hier laeuft
     if (opts.track && !remoteNow() && typeof Player !== 'undefined' && Player && Player.preview) Player.preview(opts.track);   // sofort anzeigen, nicht erst auf die Sitzung warten
@@ -3333,13 +3333,15 @@
       })(doc, [], 0);
       return best;
     }
+    // Bilder des Besitzers, der Kuenstler usw. gehoeren nicht zum Cover (sonst wird oft das Profilbild die "groesste" Grafik)
+    var NOT_COVER = /^(trackList|tracks|owner|ownerV2|owners|author|authors|creator|creators|user|users|avatar|avatars|profile|artists|artist|contributors|collaborators|related|recommendations)$/i;
     function bestImage(o) {
       var cands = [];
       (function walk(n, depth) {
-        if (!n || typeof n !== 'object' || depth > 5) return;
-        if (Array.isArray(n)) { n.forEach(function (c) { walk(c, depth + 1); }); return; }
+        if (!n || typeof n !== 'object' || depth > 6) return;
+        if (Array.isArray(n)) { if (n.length && isTrackObj(n[0])) return; n.forEach(function (c) { walk(c, depth + 1); }); return; }
         if (typeof n.url === 'string' && /^https?:/.test(n.url)) cands.push({ url: n.url, w: +n.width || +n.maxWidth || 0 });
-        Object.keys(n).forEach(function (k) { if (k !== 'trackList' && k !== 'tracks' && k !== 'items') walk(n[k], depth + 1); });
+        Object.keys(n).forEach(function (k) { if (!NOT_COVER.test(k)) walk(n[k], depth + 1); });
       })(o, 0);
       cands.sort(function (a, b) { return b.w - a.w; });
       return cands.length ? cands[0].url : '';
@@ -5728,11 +5730,16 @@
   function buildLibBody(list, alive, retry, seg, sortKey) {
     list.textContent = '';
     if (seg === 'playlists') {
-      var pre = peekLists(), psig = null, fol0 = followCache.list || [];
-      function paintPls(pls, fol) {
+      var pre = peekLists(), psig = null, fol0 = followCache.list || [], custom = sortKey === 'custom';
+      // Playlists und gefolgte Kuenstler in einer Liste: "Eigene Reihenfolge" (Vorgabe, bleibt wie sie ist, Neues unten) oder eine der Sortierungen
+      function ordered(pls, fol, persist) {
+        var all = pls.concat((fol || []).map(function (a) { return { id: nid(a.Id), item: a, info: { ownerName: a.Name }, artist: true }; }));
+        return custom ? LibOrder.apply(LibCtl.sortPlaylists(all, 'recent'), persist) : LibCtl.sortPlaylists(all, sortKey);
+      }
+      function sigOf(pls, fol) { return plSig(pls) + '#' + followSig(fol) + '#' + (custom ? LibOrder.ver() : ''); }
+      function paintPls(pls, fol, persist) {
         list.textContent = '';
-        // gefolgte Kuenstler laufen wie Playlists durch dieselbe Sortierung (Name, zuletzt geoeffnet, hinzugefuegt)
-        pls = LibCtl.sortPlaylists(pls.concat((fol || []).map(function (a) { return { id: nid(a.Id), item: a, info: { ownerName: a.Name }, artist: true }; })), sortKey);
+        pls = ordered(pls, fol, persist);
         list.appendChild(libRow({ id: 'liked', coverEl: likedCoverEl('ml-row-cover'), title: t('liked'), sub: t('playlist'), onClick: function () { ensureLibrary().then(function () { go(likedHash()); }); } }));
         pls.forEach(function (p) {
           if (p.artist) { list.appendChild(libRow({ id: p.id, img: itemImg(p.item, 120), round: true, title: p.item.Name, sub: t('artist'), onClick: function () { go(hrefFor(p.item)); } })); return; }
@@ -5740,16 +5747,18 @@
           list.appendChild(libRow({ id: p.id, coverEl: playlistCover(p, 'ml-row-cover', 120), title: p.item.Name, sub: sub, onClick: function () { go(hrefFor(p.item)); } }));
         });
         if (!pls.length) list.appendChild(el('p', 'ml-muted ml-pad', t('noPlaylistsYet')));
+        list.__sortable = custom;
+        libDrag(list, function (ids) { LibOrder.set(ids, list); });
         markSide();
       }
-      if (pre) { psig = plSig(pre.pls) + '#' + followSig(fol0); paintPls(pre.pls, fol0); }
+      if (pre) { psig = sigOf(pre.pls, fol0); paintPls(pre.pls, fol0, false); }
       else list.appendChild(loaderEl());
-      Promise.all([loadPlaylists(true), loadFollowed().then(null, function () { return fol0; })]).then(function (both) {
+      Promise.all([loadPlaylists(true), loadFollowed().then(null, function () { return fol0; }), LibOrder.load()]).then(function (both) {
         var pls = both[0], fol = both[1];
         if (!alive() || state.libSeg !== 'playlists') return;
-        if (psig !== null && psig === plSig(pls) + '#' + followSig(fol)) return;
+        if (psig !== null && psig === sigOf(pls, fol)) { ordered(pls, fol, true); return; }   // gleiche Anzeige: nur Neues in der Reihenfolge festhalten
         var keep = list.scrollTop;
-        paintPls(pls, fol);
+        paintPls(pls, fol, true);
         if (keep) list.scrollTop = keep;
       }, function () { if (alive() && psig === null) { list.textContent = ''; failNote(list, retry); } });
       return;
@@ -6417,15 +6426,149 @@
     return api;
   })();
 
+  /* Eigene Reihenfolge der Bibliotheksliste (Playlists und gefolgte Kuenstler gemischt). Gemerkt wird nur die Liste der Kennungen, auf dem
+     Server im Store (gilt auf jedem Geraet) und lokal als Kopie. Neues (neue Playlist, neu gefolgter Kuenstler) wird unten angehaengt.
+     Beim allerersten Mal wird die gerade sichtbare Reihenfolge eingefroren, damit beim Umstieg nichts springt. */
+  var LibOrder = (function () {
+    var KEY = 'libOrder', LS = 'ml.liborder', MAX = 1500, ids = null, loading = null, ver = 0;
+    function lsRead() { try { var v = JSON.parse(window.localStorage.getItem(LS) || 'null'); return Array.isArray(v) ? v : null; } catch (e) { return null; } }
+    function lsWrite() { try { window.localStorage.setItem(LS, JSON.stringify(ids)); } catch (e) { /* nur ohne lokale Kopie */ } }
+    function clean(v) { var seen = {}; return (v || []).filter(function (x) { x = nid(x); if (typeof x !== 'string' || !x || seen[x]) return false; seen[x] = 1; return true; }).map(nid).slice(0, MAX); }
+    ids = lsRead() ? clean(lsRead()) : null;
+    var api = { onChange: null };
+    api.ver = function () { return ver; };
+    api.load = function () {
+      if (!loading) loading = Store.get(KEY, null).then(function (v) {
+        if (Array.isArray(v)) { var c = clean(v); if (!ids || JSON.stringify(c) !== JSON.stringify(ids)) { ids = c; lsWrite(); ver++; } }
+        return ids;
+      }, function () { return ids; });
+      return loading;
+    };
+    function save() { lsWrite(); return Store.set(KEY, ids).then(null, function () { /* naechstes Mal */ }); }
+    // items: Eintraege mit .id, bereits in der Ausweichreihenfolge (fuer Unbekannte). persist: Neues anhaengen bzw. beim ersten Mal einfrieren und speichern.
+    api.apply = function (items, persist) {
+      function key(x) { return nid(x.id); }
+      if (ids === null) {
+        if (persist && items.length) { ids = items.map(key); ver++; save(); }
+        return items.slice();
+      }
+      var pos = {};
+      ids.forEach(function (id, i) { if (!(id in pos)) pos[id] = i; });
+      var known = items.filter(function (x) { return key(x) in pos; }).sort(function (a, b) { return pos[key(a)] - pos[key(b)]; });
+      var fresh = items.filter(function (x) { return !(key(x) in pos); });
+      if (fresh.length && persist) { ids = clean(ids.concat(fresh.map(key))); ver++; save(); }
+      return known.concat(fresh);
+    };
+    // Neue Reihenfolge der sichtbaren Eintraege; Unsichtbares (z. B. gerade nicht geladen) bleibt dahinter erhalten.
+    api.set = function (visible, origin) {
+      var vis = clean(visible), inVis = {};
+      vis.forEach(function (x) { inVis[x] = 1; });
+      ids = clean(vis.concat((ids || []).filter(function (x) { return !inVis[x]; })));
+      ver++;
+      save();
+      if (api.onChange) api.onChange(origin);
+    };
+    return api;
+  })();
+
+  /* Zeilen der Bibliotheksliste per Ziehen verschieben (Maus sofort, Finger nach langem Druck) oder mit Alt + Pfeil hoch/runter.
+     Nur aktiv, solange list.__sortable gesetzt ist ("Eigene Reihenfolge"). done(ids) bekommt die neue Reihenfolge der Zeilen. */
+  function libDrag(list, done) {
+    list.__done = done;
+    if (list.__drag) return;
+    list.__drag = true;
+    var st = null, noClickUntil = 0, HOLD = 380;
+    function rows() { return ML.qsa('.ml-list-row[data-id]', list).filter(function (r) { return r.parentNode === list && r.dataset.id !== 'liked'; }); }
+    function mark(r, cls) { rows().forEach(function (x) { x.classList.remove('ml-drop-before', 'ml-drop-after'); }); if (r) r.classList.add(cls); }
+    function finish() {
+      if (!st) return;
+      clearTimeout(st.timer);
+      st.row.classList.remove('ml-dragging');
+      mark(null);
+      list.classList.remove('ml-sorting');
+      document.removeEventListener('pointermove', onMove, true);
+      document.removeEventListener('pointerup', onUp, true);
+      document.removeEventListener('pointercancel', onCancel, true);
+      st = null;
+    }
+    function begin() { st.on = true; st.row.classList.add('ml-dragging'); list.classList.add('ml-sorting'); }
+    function rowAt(x, y) {
+      var e = document.elementFromPoint(x, y), r = e && e.closest ? e.closest('.ml-list-row[data-id]') : null;
+      return r && r.parentNode === list && r.dataset.id !== 'liked' && r !== st.row ? r : null;
+    }
+    function onMove(e) {
+      if (!st || e.pointerId !== st.id) return;
+      if (!st.on) {
+        if (Math.abs(e.clientX - st.x) + Math.abs(e.clientY - st.y) < 6) return;
+        if (st.touch) { finish(); return; }   // der Finger bewegt sich vor dem langen Druck: das ist normales Scrollen
+        begin();
+      }
+      e.preventDefault();
+      var r = rowAt(e.clientX, e.clientY);
+      if (r) {
+        var b = r.getBoundingClientRect(), grid = /ml-lv-grid/.test(list.className);
+        st.after = grid ? e.clientX > b.left + b.width / 2 : e.clientY > b.top + b.height / 2;
+        st.target = r; mark(r, st.after ? 'ml-drop-after' : 'ml-drop-before');
+      } else { st.target = null; mark(null); }
+      var lb = list.getBoundingClientRect();
+      if (e.clientY < lb.top + 28) list.scrollTop -= 14; else if (e.clientY > lb.bottom - 28) list.scrollTop += 14;
+    }
+    function onUp(e) {
+      if (!st || e.pointerId !== st.id) return;
+      var s = st, moved = false;
+      if (s.on) {
+        noClickUntil = Date.now() + 400;
+        if (s.target) {
+          list.insertBefore(s.row, s.after ? s.target.nextSibling : s.target);
+          moved = true;
+        }
+      }
+      finish();
+      if (moved && list.__done) list.__done(rows().map(function (r) { return r.dataset.id; }));
+    }
+    function onCancel(e) { if (st && e.pointerId === st.id) finish(); }
+    list.addEventListener('pointerdown', function (e) {
+      if (!list.__sortable || e.button > 0 || e.isPrimary === false) return;
+      var r = e.target.closest ? e.target.closest('.ml-list-row[data-id]') : null;
+      if (!r || r.parentNode !== list || r.dataset.id === 'liked') return;
+      st = { row: r, x: e.clientX, y: e.clientY, id: e.pointerId, on: false, touch: e.pointerType === 'touch' || e.pointerType === 'pen', target: null, after: false, timer: 0 };
+      if (st.touch) st.timer = setTimeout(function () { if (st && !st.on) begin(); }, HOLD);
+      document.addEventListener('pointermove', onMove, true);
+      document.addEventListener('pointerup', onUp, true);
+      document.addEventListener('pointercancel', onCancel, true);
+    });
+    list.addEventListener('click', function (e) { if (Date.now() < noClickUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+    list.addEventListener('contextmenu', function (e) { if (st && st.touch) e.preventDefault(); });
+    list.addEventListener('touchmove', function (e) { if (st && st.on) e.preventDefault(); }, { passive: false });
+    list.addEventListener('keydown', function (e) {
+      if (!list.__sortable || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      var r = e.target.closest ? e.target.closest('.ml-list-row[data-id]') : null;
+      if (!r || r.parentNode !== list || r.dataset.id === 'liked') return;
+      var other = e.key === 'ArrowUp' ? r.previousElementSibling : r.nextElementSibling;
+      if (!other || !other.dataset || !other.dataset.id || other.dataset.id === 'liked') return;
+      e.preventDefault();
+      list.insertBefore(r, e.key === 'ArrowUp' ? other : other.nextSibling);
+      r.focus();
+      if (list.__done) list.__done(rows().map(function (x) { return x.dataset.id; }));
+    });
+  }
+
   var LibCtl = (function () {
-    var SORTS = { playlists: ['recent', 'added', 'alpha', 'creator'], albums: ['recent', 'added', 'alpha', 'creator'], artists: ['recent', 'added', 'alpha'] };
+    var SORTS = { playlists: ['custom', 'recent', 'added', 'alpha', 'creator'], albums: ['recent', 'added', 'alpha', 'creator'], artists: ['recent', 'added', 'alpha'] };
     var VIEWS = [['compact', 'view_compact', 'libViewCompact'], ['list', 'view_list', 'libViewList'], ['grid-s', 'view_grid_s', 'libViewGridS'], ['grid-l', 'view_grid_l', 'libViewGridL']];
     function ls(k, v) { try { if (v == null) return window.localStorage.getItem(k); window.localStorage.setItem(k, v); } catch (e) { /* nur diese Sitzung */ } return null; }
-    state.libSort = (function () { var v = ls('ml.libsort'); return /^(recent|added|alpha|creator)$/.test(v || '') ? v : 'recent'; })();
+    // Vorgabe fuer Playlists: "Eigene Reihenfolge". Eine frueher gewaehlte Sortierung A-Z / Hinzugefuegt / Ersteller bleibt; das alte "Zuletzt" war nur die Vorgabe.
+    state.libSort = (function () {
+      var v = ls('ml.libsort2');
+      if (/^(custom|recent|added|alpha|creator)$/.test(v || '')) return v;
+      var old = ls('ml.libsort');
+      return /^(added|alpha|creator)$/.test(old || '') ? old : 'custom';
+    })();
     state.libView = (function () { var v = ls('ml.libview'); return VIEWS.some(function (x) { return x[0] === v; }) ? v : 'list'; })();
 
-    function sortFor(seg) { var ok = SORTS[seg] || SORTS.playlists; return ok.indexOf(state.libSort) >= 0 ? state.libSort : 'recent'; }
+    function sortFor(seg) { var ok = SORTS[seg] || SORTS.playlists; return ok.indexOf(state.libSort) >= 0 ? state.libSort : (seg === 'playlists' ? 'custom' : 'recent'); }
     function labelOf(seg, key) {
+      if (key === 'custom') return t('libSortCustom');
       if (key === 'alpha') return t('libSortAlpha');
       if (key === 'added') return t('libSortAdded');
       if (key === 'creator') return seg === 'playlists' ? t('libSortCreator') : t('libSortArtist');
@@ -6483,8 +6626,9 @@
           b.dataset.sort = k;
           b.appendChild(el('span', 'ml-pop-lbl', labelOf(seg, k)));
           if (sortFor(seg) === k) b.appendChild(icon('check'));
-          b.addEventListener('click', function () { state.libSort = k; ls('ml.libsort', k); closePop(); changed(); });
+          b.addEventListener('click', function () { state.libSort = k; ls('ml.libsort2', k); closePop(); changed(); });
           box.appendChild(b);
+          if (k === 'custom' && sortFor(seg) === 'custom') box.appendChild(el('div', 'ml-pop-note', t('libDragHint')));
         });
         box.appendChild(el('div', 'ml-pop-sep'));
         box.appendChild(el('div', 'ml-pop-h', t('libViewLbl')));
@@ -7137,11 +7281,12 @@
 
     /* --- Schritt 3: Vorschau und Erstellen --- */
     function fetchCover(url) {
-      var c = ML.client();
+      var c = ML.client(), host = '';
+      try { host = new URL(url).host; } catch (e) { host = '?'; }
       return fetch(c.getUrl('MusicLook/Spotify/Image', { url: url, ApiKey: c.accessToken() }), { credentials: 'omit' }).then(function (r) {
-        if (!r.ok) throw new Error('cover ' + r.status);
+        if (!r.ok) { ML.dlog('Spotify-Cover: Laden fehlgeschlagen (HTTP ' + r.status + ', ' + host + ')'); throw new Error('cover ' + r.status); }
         return r.blob();
-      });
+      }).then(function (b) { ML.dlog('Spotify-Cover: geladen (' + host + ', ' + (b.type || '?') + ', ' + b.size + ' Bytes)'); return b; });
     }
     function labelsOf() { return { sure: t('spSure'), maybe: t('spMaybe'), none: t('spNone') }; }
     function result(pl, res) {
@@ -7276,7 +7421,7 @@
           if (coverOn && pl.cover) {
             job = job.then(function () { return coverBlob || fetchCover(pl.cover); }).then(function (blob) {
               return imageFileToJpeg(blob).then(function (r) { return postText('MusicLook/Playlist/' + pid + '/Cover', r.base64); });
-            }).then(null, function () { toast(t('spCoverFail')); });
+            }).then(function () { ML.dlog('Spotify-Cover: an Playlist ' + nid(pid) + ' gespeichert'); }, function (e) { ML.dlog('Spotify-Cover: nicht gespeichert (' + (e && (e.status || e.message) || '?') + ')'); toast(t('spCoverFail')); });
           }
           return job.then(function () {
             return spSrcSave(pid, doc).then(null, function () {
@@ -11246,6 +11391,8 @@
     function intentMatches(ids) {
       var it = playIntent;
       if (!it || !it.key || !ids.length) return false;
+      // gerade gestartet: die Sitzung meldet anfangs oft nur den laufenden Titel (mitten in der Liste passt er nicht zum Listenanfang)
+      if (ids.length === 1 && Date.now() - (it.at || 0) < 30000 && it.ids.some(function (x) { return nid(x) === nid(ids[0]); })) return true;
       if (sameIds(ids, it.ids) || sameOrder(ids, it.ids.slice(0, ids.length))) return true;
       return ids.length > it.ids.length && sameOrder(ids.slice(0, it.ids.length), it.ids);   // hinten angehaengte Titel
     }
@@ -12050,6 +12197,7 @@
   var sideTimer = null;
   // Aendert sich die Reihenfolge "Zuletzt" (etwas geoeffnet oder abgespielt), wird die Bibliothek links kurz darauf neu aufgebaut.
   Recent.onChange = function () { if (state.libSort === 'recent') { sideDirty = true; scheduleSide(); } };
+  LibOrder.onChange = function (origin) { if (origin !== sideList) { sideDirty = true; scheduleSide(); } };
   // Nach Aenderungen (Playlist angelegt, Titel hinzugefuegt ...) die Seitenleiste kurz darauf auffrischen.
   function scheduleSide() {
     clearTimeout(sideTimer);
