@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "2.9.1.0",
+        "changelog": "Music Look 2.9.1.0",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/v2.9.1.0/musiclook_2.9.1.0.zip",
+        "checksum": "5E4AB7C0624CB28B2FAE88A91834ED7A",
+        "timestamp": "2026-12-10T18:38:56Z"
+      },
+      {
         "version": "2.8.0.0",
         "changelog": "- **Lautheit anheben (ein/aus):** Im Equalizer-Dialog neue Zeile „Lautheit anheben“: Aus · +4 dB (wie Spotify) · +7 dB (laut). Jellyfins eigene Angleichung zielt auf −18 LUFS, Spotify auf −14; deshalb klingen Jellyfin-Titel bei gleicher Reglerstellung zurückhaltender. Ein Begrenzer arbeitet auf dem Pegel nach Jellyfins Angleichung und verhindert Übersteuern; bei leiser gemasterten Titeln kommt die volle Anhebung an, bei bereits vollen Aufnahmen wird nur begrenzt. Voreinstellungen (Musik, Bass …) ändern die Lautheit nicht. Standard: Aus.\n- **Test-Kanal für Releases:** Ein Tag `test-v…` baut als Pre-Release und trägt nur `manifest-test.json` ein, sodass Testbuilds über ein zweites Repository in Jellyfin installiert werden können, ohne das stabile Manifest zu ändern.",
         "targetAbi": "12.0.0.0",
