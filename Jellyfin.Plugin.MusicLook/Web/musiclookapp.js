@@ -12752,6 +12752,16 @@
         return P.ctxId;
       }, isPlayingNow: function () { return !!P.item && !isPaused(); }, isRunning: function () { return running; }, hasUi: function () { return !!P.item; }, currentId: currentId, refreshFavorite: refreshFavorite,
       open: openFull, close: closeFull, isOpen: function () { return fullOpen; },
+      // Fernbedienung am Fernseher (Fire TV): Medientasten steuern dieselben Funktionen wie die Knoepfe der Wiedergabe
+      tvMedia: function (cmd) {
+        if (cmd === 'playpause') { playPress(); return true; }
+        if (cmd === 'play') { if (isPaused() || ghostOn()) playPress(); return true; }
+        if (cmd === 'pause') { if (P.item && !isPaused()) playPress(); return true; }
+        if (cmd === 'next') { skip('NextTrack'); return true; }
+        if (cmd === 'prev') { skip('PreviousTrack'); return true; }
+        if (cmd === 'fwd' || cmd === 'rew') { if (!P.item) return false; seekTo(position() + (cmd === 'fwd' ? 15 : -15)); return true; }
+        return false;
+      },
       targetId: function () { return P.targetId; }, sessionNow: fetchState, openDevices: openDevices,
       remaining: remaining, fade: fade, pauseNow: pauseNow,
       mount: function () {
@@ -13187,6 +13197,37 @@
     document.addEventListener(ev, function () { document.body.classList.remove('ml-kbd'); }, true);
   });
 
+  /* ---------- TV-Modus (Fire TV) ----------
+     Erkennung: Adresszusatz mltv=1 / mltv=0 (wird gemerkt), sonst gemerkter Wert, sonst Fire-TV-Kennung im User-Agent
+     (Modellname beginnt mit "AFT", laut Amazon fuer alle Fire-TV-Geraete mit Fire OS) oder die Kennung "MusicLookTV" der Fire-TV-App.
+     Nur dann wird musiclooktv.js nachgeladen (Steuerkreuz, Fokus, Medientasten); auf Handy und Computer aendert sich nichts. */
+  function tvWanted() {
+    try {
+      var m = /[?&]mltv=([01])(?:[&#]|$)/.exec(location.href);
+      if (m) { try { window.localStorage.setItem('ml.tv', m[1]); } catch (e) { /* kein Speicher */ } return m[1] === '1'; }
+      var st = null;
+      try { st = window.localStorage.getItem('ml.tv'); } catch (e) { st = null; }
+      if (st === '1') return true;
+      if (st === '0') return false;
+      return /\bAFT[A-Z0-9]+\b|MusicLookTV/.test(navigator.userAgent || '');
+    } catch (e) { return false; }
+  }
+  function tvStart() {
+    if (!tvWanted() || window.MusicLookTV) return;
+    document.documentElement.classList.add('ml-tv');
+    try {
+      var s = document.querySelector('script[src*="MusicLook/app.js"]'), v = '';
+      if (s) { var mv = /[?&]v=([^&]+)/.exec(s.getAttribute('src') || ''); if (mv) v = '?v=' + mv[1]; }
+      var base = s ? s.src.replace(/app\.js(\?.*)?$/, '') : new URL('../MusicLook/', document.baseURI).href;
+      var n = document.createElement('script');
+      n.src = base + 'tv.js' + v;
+      n.onerror = function () { ML.dlog('TV-Modus: tv.js konnte nicht geladen werden'); };
+      document.head.appendChild(n);
+      ML.dlog('TV-Modus: an');
+    } catch (e) { /* ohne TV-Skript bleibt die normale Bedienung */ }
+  }
+  tvStart();
+
   ML.app = {
     route: onRoute,
     diagExtra: function () { var L = []; try { L = Player.diag(); } catch (e) { L = ['Player: Fehler ' + e]; } try { var g = Resume.get(); L.push('Protokoll: Aufzeichnen=' + Plog.isOn() + ' ausstehend=' + Plog.pending() + ' | Weiter hoeren: ' + (g ? 'Nr. ' + (g.i + 1) + ' Fehler ' + (g.fails || 0) : 'leer')); } catch (e2) { /* Zugabe */ } return L; },
@@ -13194,6 +13235,7 @@
     jamLink: function (code) { return shareBase() + '#/home?mljam=' + code; },
     qrSvg: function (url) { return QR.svg(url, { level: 'L' }); },
     layout: layout,
+    tvMedia: function (cmd) { return Player.tvMedia(cmd); },
     forceLeave: forceLeave,
     store: Store, resume: Resume, plog: Plog, openLog: openLog, sleep: Sleep, smart: Smart, genres: Genres, stats: Stats, resumeSave: function () { try { Resume.flush(); } catch (e) { /* ignorieren */ } }, eq: EQ, off: OFF, offdb: MLOff, offplay: OFFPLAY, net: Net, taste: Taste,
     addToPlaylist: function (ids) { addToPlaylist(ids); },

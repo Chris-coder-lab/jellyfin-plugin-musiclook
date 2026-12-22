@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Music Look</string>
+    <string name="ask_title">Jellyfin-Server</string>
+    <string name="ask_hint">http://192.168.1.10:8096</string>
+    <string name="ask_message">Adresse deines Jellyfin-Servers eingeben (mit http:// oder https://). Das Music-Look-Plugin muss dort installiert sein.</string>
+    <string name="ok">Öffnen</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="retry">Erneut versuchen</string>
+    <string name="change">Adresse ändern</string>
+    <string name="quit">Beenden</string>
+    <string name="error_title">Server nicht erreichbar</string>
+    <string name="bad_url">Das ist keine gültige Adresse.</string>
+</resources>

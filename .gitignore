@@ -7,3 +7,8 @@ __pycache__/
 *.pyc
 .vs/
 .idea/
+fire-tv-app/.gradle/
+fire-tv-app/build/
+fire-tv-app/app/build/
+fire-tv-app/local.properties
+*.apk

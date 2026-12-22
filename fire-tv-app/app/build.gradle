@@ -1,0 +1,32 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'io.github.chriscoderlab.musiclooktv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.github.chriscoderlab.musiclooktv'
+        minSdk 24          // Fire OS 6 (Android 7.1) und neuer
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+// Keine Abhaengigkeiten: die App nutzt nur das Android-Framework (WebView).

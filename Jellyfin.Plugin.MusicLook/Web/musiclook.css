@@ -1876,7 +1876,7 @@ body.ml-app-on .ml-np, body.ml-app-on .ml-np *, body.ml-app-on .ml-shelf-row, bo
 .ml-stat-hlbl { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font-size: 0.7rem; color: #b3b3b3; }
 @media (min-width: 900px) { .ml-wide .ml-stat-cards { grid-template-columns: repeat(6, 1fr); } }
 
-/* 2.9.6.0: Jam - Teilnehmer, Profilbilder, Cover in der Warteschlange */
+/* 3.0.0.0: Jam - Teilnehmer, Profilbilder, Cover in der Warteschlange */
 .ml-jam-avatar { flex: 0 0 auto; width: 24px; height: 24px; font-size: 0.7rem; }
 .ml-jam-people { margin: 6px 0 12px; }
 .ml-jam-person { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
@@ -1894,7 +1894,7 @@ body.ml-app-on .ml-np, body.ml-app-on .ml-np *, body.ml-app-on .ml-shelf-row, bo
 .ml-jam-strip { display: flex; gap: 6px; padding: 4px 16px 8px; flex-wrap: wrap; }
 .ml-jam-up .ml-queue-row > .ml-jam-avatar { margin-left: 10px; }
 
-/* 2.9.6.0: Doppelte Dateien - breitere Fenster, wechselbare Auswahl, Hover-Pfad */
+/* 3.0.0.0: Doppelte Dateien - breitere Fenster, wechselbare Auswahl, Hover-Pfad */
 .ml-sheet.ml-dup, .ml-sheet.ml-dup-warn { max-width: min(820px, 96vw); }
 .ml-dup-cmp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ml-dup-switch { flex: 0 0 auto; padding: 3px 10px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.28); background: transparent; color: inherit; font: inherit; font-size: 0.78rem; cursor: pointer; }
@@ -1904,3 +1904,33 @@ body.ml-app-on .ml-np, body.ml-app-on .ml-np *, body.ml-app-on .ml-shelf-row, bo
 .ml-dup-diff-block { padding: 2px 0 6px; }
 .ml-dup-diff-pair { font-weight: 700; opacity: 0.75; font-size: 0.8rem; }
 .ml-dup-warn button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ---------- TV-Modus (Fire TV): gut sichtbarer Fokus fuer die Bedienung mit der Fernbedienung ---------- */
+html.ml-tv .ml-app button:focus,
+html.ml-tv .ml-app a:focus,
+html.ml-tv .ml-app input:focus,
+html.ml-tv .ml-app select:focus,
+html.ml-tv .ml-app [tabindex]:focus,
+html.ml-tv .ml-app [role="button"]:focus,
+html.ml-tv .ml-app [role="slider"]:focus,
+html.ml-tv .ml-full button:focus,
+html.ml-tv .ml-full a:focus,
+html.ml-tv .ml-full input:focus,
+html.ml-tv .ml-full select:focus,
+html.ml-tv .ml-full [tabindex]:focus,
+html.ml-tv .ml-full [role="button"]:focus,
+html.ml-tv .ml-full [role="slider"]:focus,
+html.ml-tv .ml-backdrop button:focus,
+html.ml-tv .ml-backdrop a:focus,
+html.ml-tv .ml-backdrop input:focus,
+html.ml-tv .ml-backdrop select:focus,
+html.ml-tv .ml-backdrop [tabindex]:focus,
+html.ml-tv .ml-backdrop [role="button"]:focus,
+html.ml-tv .ml-backdrop [role="slider"]:focus {
+  outline: 3px solid #fff; outline-offset: 3px;
+  scroll-margin: 96px 48px 150px;
+}
+html.ml-tv .ml-app .ml-tile:focus { transform: scale(1.05); z-index: 2; }
+html.ml-tv .ml-app .ml-tile { transition: transform 0.12s ease; }
+html.ml-tv .ml-plus.ml-card:focus { opacity: 1; }
+html.ml-tv .ml-eq-slider:focus .ml-eq-knob { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.8); }

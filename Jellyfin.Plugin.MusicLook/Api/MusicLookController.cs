@@ -69,6 +69,12 @@ public class MusicLookController : ControllerBase
     [ResponseCache(Duration = 300)]
     public IActionResult EqDspJs() => Embedded("Web.eqdsp.js", "application/javascript");
 
+    /// <summary>Gets the TV mode script (d-pad navigation for Fire TV); the app view loads it only on televisions.</summary>
+    [HttpGet("tv.js")]
+    [AllowAnonymous]
+    [ResponseCache(Duration = 300)]
+    public IActionResult TvJs() => Embedded("Web.musiclooktv.js", "application/javascript");
+
     /// <summary>Gets the client stylesheet.</summary>
     [HttpGet("client.css")]
     [AllowAnonymous]
