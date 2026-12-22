@@ -155,9 +155,21 @@ public class MusicLookController : ControllerBase
 
     // Hidden and disabled accounts are left out, exactly like Jellyfin's own public user list does.
     private IEnumerable<(Guid Id, string Name)> ListUsers() =>
-        _users.GetUsers()
+        AllUsers()
             .Where(u => !u.HasPermission(PermissionKind.IsHidden) && !u.HasPermission(PermissionKind.IsDisabled))
             .Select(u => (u.Id, u.Username));
+
+    // Jellyfin 12 has GetUsers(). In 10.11 it only exists from 10.11.9 on, older servers have the property Users.
+    // One DLL serves all of 10.11, so that build has to look the member up at run time.
+    private IEnumerable<Jellyfin.Database.Implementations.Entities.User> AllUsers() =>
+#if NET10_0_OR_GREATER
+        _users.GetUsers();
+#else
+        (IEnumerable<Jellyfin.Database.Implementations.Entities.User>)(
+            typeof(IUserManager).GetMethod("GetUsers", Type.EmptyTypes) is { } method
+                ? method.Invoke(_users, null)!
+                : typeof(IUserManager).GetProperty("Users")!.GetValue(_users)!);
+#endif
 
     // ---------- Playlists ----------
 
