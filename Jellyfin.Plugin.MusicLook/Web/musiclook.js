@@ -563,6 +563,8 @@
   }
 
   function applyConfig(c) {
+    config.userDefaults = c.userDefaults && typeof c.userDefaults === 'object' ? c.userDefaults : {};
+    config.lockedSettings = Array.isArray(c.lockedSettings) ? c.lockedSettings.map(String) : [];
     if (/^#[0-9a-fA-F]{6}$/.test(c.accentColor || '')) {
       config.accentColor = c.accentColor;
       document.documentElement.style.setProperty('--ml-accent', c.accentColor);
@@ -572,6 +574,7 @@
     config.shareBaseUrl = typeof c.shareBaseUrl === 'string' ? c.shareBaseUrl : '';
     if (Array.isArray(c.podcastKeywords)) config.podcastKeywords = c.podcastKeywords.map(String);
     if (Array.isArray(c.audiobookKeywords)) config.audiobookKeywords = c.audiobookKeywords.map(String).map(function (k) { return k.toLowerCase() === 'hörbüch' ? 'hörbücher' : k; });
+    if (api.app && api.app.prefs) { try { api.app.prefs(); } catch (e) { dlog('Vorgaben: ' + (e && e.message)); } }
   }
   // Die Einstellungen werden gemerkt: ohne Server (offline) startet die Ansicht trotzdem mit den zuletzt bekannten Werten.
   var CFG_KEY = 'ml.cfg1';
@@ -1579,7 +1582,12 @@
 
   // Stopp von einem anderen Geraet merken (sonst wuerde die Luecken-Rettung den Titel neu starten). Haengt an der Verteilung des
   // Jellyfin-Clients: 12 bietet apiClient.subscribe, 10.11 das Ereignis "message" (Jellyfins Events legt die Liste in _callbacks an).
-  function onPlaystate(msg) { if (msg && msg.Data && msg.Data.Command === 'Stop' && window.MusicLook) window.MusicLook.remoteStopAt = Date.now(); }
+  function onPlaystate(msg) {
+    if (!msg || !msg.Data || !window.MusicLook) return;
+    if (msg.Data.Command === 'Stop') window.MusicLook.remoteStopAt = Date.now();
+    var app = window.MusicLook.app;
+    if (app && app.playstate) { try { app.playstate(msg.Data); } catch (e) { dlog('Fernbefehl: ' + (e && e.message)); } }
+  }
   function watchRemoteStop() {
     var c = client();
     if (!c) return;
@@ -1819,7 +1827,7 @@
     call: call, el: el, button: button, toast: toast, chunk: chunk, qsa: qsa, safeStore: safeStore,
     uid: uid, nid: nid, client: client, hashParts: hashParts, resolveItem: resolveItem, T: T,
     openSheet: openSheet, fitViewport: fitViewport, rowButton: rowButton, openShareSheet: openShareSheet, openJamSheet: openJamSheet,
-    config: function () { return config; }, whenConfig: whenConfig,
+    config: function () { return config; }, whenConfig: whenConfig, setLang: function (l) { LANG = l === 'de' ? 'de' : 'en'; },
     route: function () { return routeInfo; },
     isMusic: function () { return musicOn; },
     jamAddIds: jamAddIds, mySession: mySession, pickSession: pickSession,

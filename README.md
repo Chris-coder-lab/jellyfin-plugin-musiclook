@@ -5,11 +5,11 @@
 [![Build](https://img.shields.io/github/actions/workflow/status/Chris-coder-lab/jellyfin-plugin-musiclook/build.yml?label=Build)](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/actions)
 ![Jellyfin](https://img.shields.io/badge/Jellyfin-10.11_%7C_12.x-00a4dc)
 
-**Music Look** ist ein Jellyfin-Plugin (Jellyfin 10.11.x und 12.x), das die Musik-Bibliothek deines Servers wie **Spotify** aussehen und sich so bedienen lässt – in der Web-Oberfläche, in der offiziellen Android-App und am Computer mit Seitenleiste, Kopfleiste mit Suche und Player-Leiste. Dazu: **Spotify-Playlists nach Jellyfin importieren**, Mixe, smarte Playlists, Genres, Statistik, Songtexte, Equalizer, Offline-Downloads, Teilen, Jam und **„Weiter hören“ auf jedem Gerät**.
+**Music Look** ist ein Jellyfin-Plugin (Jellyfin 10.11.x und 12.x), das die Musik-Bibliothek deines Servers wie **Spotify** aussehen und sich so bedienen lässt – in der Web-Oberfläche, in der offiziellen Android-App und am Computer mit Seitenleiste, Kopfleiste mit Suche und Player-Leiste. Dazu: **Spotify-Playlists nach Jellyfin importieren**, Mixe, smarte Playlists, Genres, Statistik, Songtexte, Equalizer, Offline-Downloads, Teilen, Jam, **über 40 eigene Einstellungen**, ein **Musik-Import mit automatischen Tags** (Hörbücher auch in kurze Teile geteilt) und **„Weiter hören“ auf jedem Gerät**.
 
-*English:* Music Look is a Jellyfin 10.11 and 12 plugin that turns your Jellyfin music library into a Spotify-style app (web, Android app, desktop layout). It imports Spotify playlists, builds mixes and smart playlists, shows lyrics, has an equalizer, offline downloads, playlist sharing, "Jam" sessions and a server-side "continue listening" that works across devices. Alles Weitere unten auf Deutsch.
+*English:* Music Look is a Jellyfin 10.11 and 12 plugin that turns your Jellyfin music library into a Spotify-style app (web, Android app, desktop layout). It imports Spotify playlists, builds mixes and smart playlists, shows lyrics, has an equalizer, offline downloads, playlist sharing, "Jam" sessions a server-side "continue listening" that works across devices, per-user settings and an importer that tags and files your own audio files (and can split long audiobooks). Alles Weitere unten auf Deutsch.
 
-[Installieren](#installieren) · [Funktionen](#funktionen) · [Spotify-Playlist importieren](#spotify-playlist-importieren) · [Fragen und Antworten](#fragen-und-antworten) · [Änderungen](CHANGELOG.md) · [Fehler melden](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/issues/new/choose)
+[Installieren](#installieren) · [Funktionen](#funktionen) · [Spotify-Playlist importieren](#spotify-playlist-importieren) · [Einstellungen](#einstellungen) · [Musik importieren](#musik-importieren) · [Fragen und Antworten](#fragen-und-antworten) · [Änderungen](CHANGELOG.md) · [Fehler melden](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/issues/new/choose)
 
 ## So sieht es aus
 *Beispieldaten aus der Testumgebung des Projekts (erfundene Titel, Platzhalter-Cover) – auf deinem Server siehst du deine eigene Musik und deine echten Cover.*
@@ -35,8 +35,25 @@
 - **Playlists teilen**, Cover und Beschreibung für alle Benutzer, **Jam** (gemeinsame Warteschlange).
 - **Downloads und Offline-Modus** direkt in der Jellyfin-Oberfläche (keine zusätzliche App).
 - **Podcasts und Hörbücher** getrennt von der Musik, mit eigenen Abschnitten und Fortschritt.
+- **Einstellungen je Benutzer** (Aussehen, Startseite, Player, Wiedergabe und mehr); Administratoren geben Vorgaben vor oder sperren sie.
+- **Musik importieren** (Administratoren): eigene Dateien hochladen oder aus dem Eingangsordner nehmen, mit Tags und Cover versehen, als Künstler / Album / Titel ablegen; lange Hörbücher in Teile von höchstens 5 Minuten schneiden.
 
 Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugin ist nicht von Spotify, es greift nur auf deine eigenen Musikdateien zu und kopiert keine Musik von Spotify (der Import gleicht die Titelliste mit deiner Bibliothek ab und übernimmt Name, Beschreibung und auf Wunsch das Cover).
+
+## Neu in 3.2
+- **Zufall sichtbar:** Wer neben „Play“ auf Zufall tippt (Playlist, Album, Künstler), sieht den Knopf dort und im Player grün mit Punkt.
+- **Lieblingssongs:** Zuletzt geherzt steht oben, und ein neues Herz bleibt auch nach Verlassen und erneutem Öffnen erhalten, selbst wenn der Titel gerade läuft.
+- **Titelzeilen am Handy:** Der Künstler unter dem Titel ist kein Link mehr; ein Tipp auf die Zeile spielt den Titel. Zum Künstler geht es über das Drei-Punkte-Menü.
+- **„Reinhören“ ist jetzt abschaltbar** und in der Vorgabe **aus** (Dashboard → Music Look, oder je Benutzer unter Einstellungen → Listen). Eingeschaltet ist der Knopf schmal, der grüne Play-Knopf behält am Handy seine Größe.
+- **Browser folgt dem Handy:** Wird am Handy weitergehört, während Music Look im Browser offen ist, zeigt der Browser die laufende Wiedergabe mit nutzbaren Tasten.
+- **[Einstellungsseite](#einstellungen)** mit Suche, Sperren durch den Administrator, Sichern und Einlesen.
+- **[Musik importieren](#musik-importieren)** mit automatischen Tags und Teilen langer Hörbücher.
+
+## Neu in 3.0 und 3.1
+- **Jellyfin 10.11** wird neben 12 unterstützt.
+- **Stabiler:** hängende Anfragen werden abgebrochen, gespeicherte Daten sicherer geschrieben, Notausgang zur klassischen Ansicht, verständlichere Fehlermeldungen.
+- **Leistung messen:** Menüpunkt „Leistung“ unter „Protokoll (Fehlersuche)“.
+- Alle Einzelheiten stehen im [Änderungsverlauf](CHANGELOG.md).
 
 ## Neu in 2.9
 - **Jellyfins eigene Player-Leiste** (Startseite u. a.): Antippen öffnet jetzt Music Look statt der alten Wiedergabeseite.
@@ -159,7 +176,7 @@ Jellyfin-App auf dem Stick öffnen, am Handy in Music Look „Geräte wählen“
 ## Bauen und veröffentlichen
 1. Ordner als GitHub-Repository `jellyfin-plugin-musiclook` hochladen.
 2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v3.0.0.1 && git push origin v3.0.0.1`.
-3. Der Workflow baut zwei ZIPs (10.11 und 12), legt das Release an und trägt beide Versionen selbst in `manifest.json` ein (Bot-Commit auf `main`). Vor dem nächsten Tag deshalb `git pull` ausführen.
+3. Der Workflow baut zwei ZIPs (10.11 und 12), legt das Release an und trägt beide Versionen selbst in `manifest.json` ein (Bot-Commit auf `main`). Ein Push auf `main` allein baut nichts; vor einem eigenen Push auf `main` zuerst `git pull` ausführen.
 
 **Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v3.1.0.0 && git push origin test-v3.1.0.0`, auch von einem Branch) baut dieselben ZIPs als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v3.1.0.0` auf denselben Stand setzen. Die vierte Zahl im Tag ist immer `0`; die `.1` für Jellyfin 12 entsteht beim Bauen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
 
@@ -187,13 +204,17 @@ Dann im Katalog Music Look installieren, Jellyfin neu starten und die Web-Oberfl
 - Cover oben: dein eigenes Bild, sonst ein Platzhalter aus vier Alben-Covern der enthaltenen Titel. Darunter Name, Beschreibung, Besitzer mit Profilbild und „+“ (Personen hinzufügen), Laufzeit (z. B. „7 Std. 32 Min.“), Titelanzahl, Privat/Öffentlich.
 - Aktionen: Herunterladen, Teilen, Drei-Punkte-Menü, Zufall, Abspielen.
 - Drei-Punkte-Menü: Teilen, Zu dieser Playlist hinzufügen, Playlist bearbeiten (Titel nach oben/unten schieben, entfernen), Name und Details (Name, Beschreibung, Cover), Cover ändern, Playlist löschen (löscht **nie** die Titel selbst), Herunterladen, Zur Warteschlange hinzufügen, Zu einer anderen Playlist hinzufügen, Mitwirkende einladen, Jam starten, Auf privat/öffentlich umstellen. Bei Playlists anderer Personen statt Löschen: „Aus meiner Bibliothek entfernen“.
-- Jeder Titel (auch in Alben): kleines Cover links statt Nummer, Titel groß, Künstler darunter, rechts Menü: Teilen, Zu Playlist hinzufügen, Aus Lieblingssongs, Aus dieser Playlist entfernen, Zur Warteschlange, Album anzeigen, Künstler*in aufrufen, Geschwindigkeit ändern, Jam starten, Zum Song-Radio, Songinfos.
+- Jeder Titel (auch in Alben): kleines Cover links statt Nummer, Titel groß, Künstler darunter (am Computer anklickbar, am Handy nicht), rechts Menü: Teilen, Zu Playlist hinzufügen, Aus Lieblingssongs, Aus dieser Playlist entfernen, Zur Warteschlange, Album anzeigen, Künstler*in aufrufen, Geschwindigkeit ändern, Jam starten, Zum Song-Radio, Songinfos.
+
+**Lieblingssongs:** Zuletzt geherzt steht oben. Herzen aus der Zeit davor folgen nach dem Datum, an dem die Datei zur Bibliothek kam.
+
+**Zufall:** Der Knopf neben „Play“ mischt die Liste und bleibt grün mit Punkt, solange der Zufall läuft. Jellyfin 12 zeigt die neue Reihenfolge in der Warteschlange unter Umständen erst ab dem nächsten Titelwechsel.
 
 **Player (wie Spotify):** Mini-Player (Farbe passt sich dem Cover an, zeigt bei Fremdgeräten „Auf <Gerät>“) und Titelseite mit großem Cover, Titel, Künstler, Herz, **„+“ (zu Playlist hinzufügen)**, Fortschrittsleiste, Zufall, Zurück/Pause/Weiter, Wiederholen, Geräte, Geschwindigkeit, Teilen, Warteschlange. Alle Farben der Seite folgen dynamisch dem Cover. Scrollst du nach unten, siehst du Karten für **Songtext**, **Als Nächstes aus der Warteschlange**, **Über den Künstler** (Beschreibung aus Jellyfin) und **Credits** (Interpret, Komponist, Texter, Album, Jahr, Genre, Songinfos); oben bleibt dann eine **kompakte Leiste mit Titel, Künstler und Pause/Weiter**.
 
 **Equalizer (Menü und Knopf in der Titelseite):** 10 Bänder (31 Hz bis 16 kHz, ±12 dB), Voreinstellungen **Flach, Musik, Predigt, Hörbuch, Bass, Höhen**, dazu **De-Esser** und **automatische Rauschunterdrückung** als Schalter. Alles wird im Browser per Web Audio berechnet, nicht auf dem Server. Änderungen sind nach dem Loslassen sofort hörbar; mit **Übernehmen** werden sie gespeichert, mit **Abbrechen** (oder Esc) verworfen, **Zurücksetzen** stellt Flach und alles aus ein. Er wirkt nur auf Musik, die in diesem Browser abgespielt wird. Auf iPhone und iPad ist er im Browser abgeschaltet, weil Jellyfin dort Web Audio selbst meidet (es stört Tempo und Tonhöhe). Ohne Equalizer-Einstellung wird das Audio-Element nicht angefasst.
 
-**Songtext ohne Whisper:** Der Songtext kommt aus Jellyfins eigener Songtext-Funktion. Jellyfin liest Dateien mit **exakt demselben Namen wie die Musikdatei** und der Endung `.lrc` (synchron, Zeile wird mitgeführt) oder `.txt` (unsynchron), die im selben Ordner liegen, zum Beispiel `Luna Vale - Neonlicht.mp3` und `Luna Vale - Neonlicht.lrc`. Der Eingangsordner-Sortierer verschiebt diese Dateien jetzt mit der MP3 und benennt sie passend um. Ohne passende Datei zeigt die Karte einen Hinweis; es wird nie geraten oder automatisch aus dem Internet geladen.
+**Songtext ohne Whisper:** Der Songtext kommt aus Jellyfins eigener Songtext-Funktion. Jellyfin liest Dateien mit **exakt demselben Namen wie die Musikdatei** und der Endung `.lrc` (synchron, Zeile wird mitgeführt) oder `.txt` (unsynchron), die im selben Ordner liegen, zum Beispiel `Luna Vale - Neonlicht.mp3` und `Luna Vale - Neonlicht.lrc`. Der Eingangsordner-Sortierer und der [Musik-Import](#musik-importieren) verschieben diese Dateien mit der Musikdatei und benennen sie passend um. Ohne passende Datei zeigt die Karte einen Hinweis; es wird nie geraten oder automatisch aus dem Internet geladen.
 
 **Gerätewechsel:** Das Geräte-Symbol (Mini-Player und Titelseite) listet alle Jellyfin-Sitzungen **deines** Kontos, die sich fernsteuern lassen (z. B. Laptop im Browser, anderes Handy). Antippen überträgt Warteschlange und Position dorthin und stoppt das aktuelle Gerät. Darin auch die Lautstärke. Den internen Lautsprecher oder Bluetooth-Geräte des Handys stellt das Betriebssystem ein; das kann eine Web-Seite nicht übernehmen.
 
@@ -207,7 +228,7 @@ Dann im Katalog Music Look installieren, Jellyfin neu starten und die Web-Oberfl
 
 **Look in der klassischen Ansicht:** Abgerundete Karten, Reiter als Chips, Wischen zwischen Reitern, Plus-Button bei Titeln/Alben/Künstlern, Schrift Figtree (vom Plugin selbst ausgeliefert), Akzentfarbe einstellbar.
 
-**Künstlerseite:** Antippen eines Künstlers öffnet eine eigene Seite (schwarzer Hintergrund) mit Beliebten Titeln, Alben, Abspielen und Zufall.
+**Künstlerseite:** Antippen eines Künstlers öffnet eine eigene Seite (schwarzer Hintergrund) mit Beliebten Titeln, Alben, Abspielen und Zufall. Auf Wunsch zusätzlich „Reinhören“ (in der Vorgabe aus).
 
 **Hintergrund:** Im Musik-Bereich wird das Hintergrundbild des Jellyfin-Themes („purple haze“) vollständig entfernt, damit nichts mehr durchscheint.
 
@@ -220,6 +241,44 @@ Dann im Katalog Music Look installieren, Jellyfin neu starten und die Web-Oberfl
 **Mixe, Sender, Mixtapes und Autoplay:** Sie bleiben bei einer Stilrichtung. Das Plugin liest einmal (und dann alle 30 Minuten) die Titel der Musikbibliothek samt Genres, deine Playlists, Lieblingssongs und die zuletzt gehörten Titel und bewertet jeden Titel nach Ähnlichkeit zum Ausgangstitel bzw. Künstler: seltene Genres zählen mehr als sehr häufige, dazu gleiche Künstler und Alben, Künstler und Titel, die in deinen Playlists oder in einer Hörsitzung zusammenstehen, und das Erscheinungsjahr. Zu unähnliche Titel kommen nicht in den Mix, je Künstler gibt es eine Obergrenze. Die Berechnung läuft im Browser; bei einer sehr kleinen Bibliothek (unter 25 Titel) oder einem Fehler gilt Jellyfins Sofortmix. Wie gut die Mixe sind, hängt von den Genre-Angaben und Playlists deiner Bibliothek ab: ohne Genres und ohne Playlists bleibt nur die Ähnlichkeit über Künstler, Alben und Jahr.
 
 **Schnell beim Öffnen:** Playlists, Bibliotheken und Playlist-Cover werden im Browser gemerkt und sofort angezeigt, der Server aktualisiert sie im Hintergrund (wichtig bei laufendem Bibliotheksscan). Bekannte Musik-Seiten werden schon beim Laden abgedeckt, damit das alte Jellyfin-Layout nicht kurz aufblitzt.
+
+## Einstellungen
+Menü (Handy: Profilbild, Computer: Zahnrad) → **Music Look Einstellungen**.
+- Gruppen: Aussehen, Startseite, Navigation, Listen, Player, Wiedergabe, Songtexte, Hörbücher und Podcasts, Downloads, Jam, Datenschutz, Erweitert. Mit Suche.
+- Die Werte liegen je Konto auf dem Server und gelten damit auf allen Geräten. Einige Einstellungen (zum Beispiel Schriftgröße oder Animationen) gelten nur für das jeweilige Gerät und sind so gekennzeichnet.
+- Zurücksetzen einzeln, je Gruppe oder komplett; **Sichern** und **Einlesen** als Datei.
+- **Für Administratoren:** Dashboard → Plugins → Music Look → **Vorgaben für alle Benutzer**. „Vorgeben“ legt den Startwert fest, „Sperren“ verhindert, dass Benutzer ihn ändern (sie sehen ein Schloss).
+
+## Musik importieren
+Nur für Administratoren. Menü → **Musik importieren**.
+
+**Einmal einrichten** (Dashboard → Plugins → Music Look):
+1. **Eingangsordner:** ein Ordner auf dem Server, der in keiner Bibliothek liegt. Hier landen Uploads, Originale und doppelte Dateien.
+2. **Zielordner** für Musik, Hörbücher und Podcasts aus den vorhandenen Jellyfin-Bibliotheken.
+3. **Angaben online abgleichen:** in der Vorgabe aus. **Ordner prüfen** zeigt, ob die gespeicherten Ordner vorhanden und schreibbar sind und wie viel Platz frei ist.
+
+**Importieren:**
+1. **Musik**, **Hörbuch** oder **Podcast** wählen. Bei Hörbüchern Autor und Titel eintragen.
+2. Bei Musik mit Online-Abgleich zuerst den **Spotify-Link** (Titel, Album oder Playlist) einfügen, dann die Dateien wählen oder hineinziehen. MP3, FLAC und M4A bekommen Tags; andere Formate werden nur einsortiert.
+3. Sichere Treffer werden auf Wunsch automatisch übernommen. Alles andere wartet: anhören, „alt“ und „neu“ vergleichen, anderen Treffer wählen, selbst suchen oder von Hand ausfüllen, dann **Übernehmen**.
+4. Liegen die Dateien schon im Eingangsordner: **Importordner einlesen**.
+
+**Was mit den Dateien passiert:**
+- Dateien, die schon in einer Bibliothek liegen, werden nie geändert und nie überschrieben.
+- Geschrieben wird eine neue Datei ohne Neukodierung; erst wenn der Ton nachweislich gleich ist, kommt sie in den Zielordner: `Albuminterpret/Album/01 - Titel.mp3` samt `cover.jpg`, Sampler unter „Various Artists“.
+- Das Original liegt danach in `_Original` im Eingangsordner, bis du es im Import-Fenster löschst. Schon importierte Dateien werden erkannt (aus dem Eingangsordner nach `_Duplikate`).
+- Reicht der Speicherplatz nicht, fängt der Import nicht an und nennt den Ordner.
+- Ist der Online-Abgleich an, sortiert auch der automatische Eingangsordner nicht mehr blind: unsichere Dateien warten im Import-Fenster.
+
+**Lange Hörbücher aufteilen** (Schalter „In kurze Teile aufteilen“, in der Vorgabe an, nur für Hörbücher):
+- Dateien über 5 Minuten werden ohne Neukodierung in Teile von höchstens 5 Minuten geschnitten, möglichst in Sprechpausen und an Kapitelgrenzen. Gibt es keine Pause, wird an der leisesten Stelle geschnitten und das gemeldet.
+- **Aufteilung ansehen** zeigt Anzahl und Länge der Teile und spielt die Schnittstellen an.
+- Nach dem Einlesen der Bibliothek entsteht eine private Playlist mit allen Teilen in der richtigen Reihenfolge.
+
+**Datenquellen und Datenschutz**
+- Ohne Online-Abgleich wird nichts an Dritte gesendet; die Vorschläge stammen aus den Dateien selbst.
+- Mit Online-Abgleich ruft **der Server** die öffentlichen Einbettungsseiten von Spotify (`open.spotify.com`) mit deinen Links auf und fragt `api.deezer.com` mit Titel und Interpret. Cover werden von den Bildservern der beiden geladen. Es wird keine Musik heruntergeladen, Audiodateien verlassen den Server nicht, und eine E-Mail-Adresse wird nicht gesendet.
+- Beides sind keine zugesicherten Schnittstellen für diesen Zweck und können sich ändern. Fehlen die erwarteten Daten, meldet das Plugin das und lässt die Dateien liegen.
 
 ## Spotify-Playlist importieren
 Menü (Profilbild) → **Von Spotify importieren** oder im Dialog „Neue Playlist“.
@@ -272,7 +331,8 @@ Es wird **keine zusätzliche App** installiert. Downloads, Verwaltung und Abspie
 ## Sicherheit
 - Jam-Endpunkte nur für angemeldete Benutzer, Mitgliedschaft wird pro Anfrage geprüft.
 - Jam speichert nur Titel-IDs (keine Titel). Beim Hinzufügen wird geprüft, dass der Benutzer den Titel sehen darf. Codes aus 6 zufälligen Zeichen, Begrenzung bei Fehlversuchen.
-- Das Script sendet nichts nach außen; die Schrift kommt vom eigenen Server.
+- Das Script im Browser sendet nichts nach außen; die Schrift kommt vom eigenen Server.
+- Der Musik-Import ist nur für Administratoren. Dateinamen vergibt der Server selbst, und jede Datei wird vor dem Einsortieren als Audio geprüft.
 - Playlist-Endpunkte prüfen pro Anfrage, ob der Benutzer die Playlist sehen bzw. bearbeiten darf; Cover-Upload nur als JPEG bis 2,5 MB, Beschreibung bis 500 Zeichen.
 - Der ZIP-Download enthält nur Titel, die der Benutzer sehen und herunterladen darf. Für den Download aus dem Browser wird das Anmelde-Token in der Adresse mitgegeben (wie bei Jellyfins eigenem Download-Link).
 
@@ -292,7 +352,7 @@ Es wird **keine zusätzliche App** installiert. Downloads, Verwaltung und Abspie
 
 **Was passiert mit „Weiter hören“, wenn ich das Gerät wechsle?** Der Stand liegt in den Anzeige-Einstellungen deines Jellyfin-Kontos auf dem Server. Das Speichern geschieht alle 20 Sekunden und bei jedem Titel-/Pausenwechsel; beim Schließen der Seite wird zusätzlich ein letzter Stand gesendet (Best Effort – ob das auf deinem Gerät klappt, hängt vom Browser bzw. der App ab).
 
-**Werden Daten an Spotify oder andere Dienste gesendet?** Das Script sendet nichts an Dritte. Der Spotify-Import liest die öffentlichen Einbettungsseiten von Spotify über deinen Jellyfin-Server, um die Titelliste abzugleichen sowie Name, Beschreibung und auf Wunsch das Cover zu übernehmen. Das ist keine offizielle Schnittstelle und kann sich jederzeit ändern.
+**Werden Daten an Spotify oder andere Dienste gesendet?** Das Script im Browser sendet nichts an Dritte. Nur mit eingeschaltetem Online-Abgleich fragt der Server für den [Musik-Import](#musik-importieren) bei Spotify und Deezer an. Der Spotify-Import liest die öffentlichen Einbettungsseiten von Spotify über deinen Jellyfin-Server, um die Titelliste abzugleichen sowie Name, Beschreibung und auf Wunsch das Cover zu übernehmen. Das ist keine offizielle Schnittstelle und kann sich jederzeit ändern.
 
 **Was ist getestet?** Das Plugin ist gegen den Quellcode von Jellyfin 12.0/12.2, in einem Browser mit einer nachgebauten Seite (viele automatische Prüfungen, siehe unten bei „Grenzen“) und zusätzlich live auf einem laufenden Jellyfin-12-Server geprüft. Neue Versionen erscheinen zuerst im Test-Kanal und werden dort auf dem Server ausprobiert, bevor sie stabil werden. Das deckt nicht jede Jellyfin-Version, jeden Browser und jedes Gerät ab – bitte melde Abweichungen als [Issue](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/issues/new/choose) mit Jellyfin-Version, Browser/App und einer kurzen Beschreibung.
 

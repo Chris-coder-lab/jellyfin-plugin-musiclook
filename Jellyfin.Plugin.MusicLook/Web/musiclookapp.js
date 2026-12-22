@@ -135,7 +135,214 @@
       throw err;
     });
   }
-  var LANG = String(navigator.language || 'en').toLowerCase().indexOf('de') === 0 ? 'de' : 'en';
+  var NAV_LANG = String(navigator.language || 'en').toLowerCase().indexOf('de') === 0 ? 'de' : 'en';
+  var LANG = NAV_LANG;
+
+  /* ---------- Einstellungen (Version 3.2) ----------
+     ALLE Einstellungen stehen in dieser Tabelle; die Seite "Einstellungen" und die Vorgaben im Dashboard entstehen daraus.
+     Es gewinnt: Sperre des Administrators, dann dieses Geraet, dann das Benutzerkonto (auf dem Server), dann die Vorgabe
+     des Administrators, dann die Vorgabe hier. Die Vorgabe ist immer das bisherige Verhalten. Ungueltiges faellt zurueck. */
+  var Cfg = (function () {
+    var GROUPS = [['look', 'Aussehen', 'Appearance'], ['home', 'Startseite', 'Home'], ['nav', 'Navigation', 'Navigation'], ['lists', 'Listen', 'Lists'],
+      ['player', 'Player', 'Player'], ['play', 'Wiedergabe', 'Playback'], ['lyrics', 'Songtexte', 'Lyrics'], ['books', 'Hörbücher und Podcasts', 'Audiobooks and podcasts'],
+      ['offline', 'Downloads', 'Downloads'], ['jam', 'Jam', 'Jam'], ['privacy', 'Datenschutz', 'Privacy'], ['extra', 'Erweitert', 'Advanced']];
+    var SIZE = [['small', 'Klein', 'Small'], ['normal', 'Normal', 'Normal'], ['large', 'Groß', 'Large']];
+    var SPEED = [['0.5', '0,5×', '0.5×'], ['0.75', '0,75×', '0.75×'], ['1', '1×', '1×'], ['1.25', '1,25×', '1.25×'], ['1.5', '1,5×', '1.5×'], ['2', '2×', '2×']];
+    var SEEK = [['5', '5 s', '5 s'], ['10', '10 s', '10 s'], ['15', '15 s', '15 s'], ['30', '30 s', '30 s'], ['60', '60 s', '60 s']];
+    var ROWS = [['quick', 'Schnellzugriff', 'Quick access'], ['played', 'Zuletzt gespielt', 'Recently played'], ['today', 'Empfehlungen', 'Recommendations'],
+      ['user', 'Deine Mixe', 'Your mixes'], ['stations', 'Sender', 'Stations'], ['top', 'Top-Mixtapes', 'Top mixes'], ['likedAlbums', 'Alben mit Lieblingssongs', 'Albums with liked songs'],
+      ['mine', 'Deine Playlists', 'Your playlists'], ['shared', 'Mit dir geteilt', 'Shared with you'], ['discover', 'Entdecken', 'Discover'], ['added', 'Zuletzt hinzugefügt', 'Recently added'], ['media', 'Podcasts und Hörbücher', 'Podcasts and audiobooks']];
+    var MENU = [['smarts', 'Intelligente Playlists', 'Smart playlists'], ['genres', 'Genres', 'Genres'], ['stats', 'Statistik', 'Statistics'], ['aliases', 'Such-Aliasse', 'Search aliases'],
+      ['spotify', 'Spotify-Import', 'Spotify import'], ['jam', 'Jam', 'Jam'], ['offline', 'Downloads und Offline', 'Downloads and offline'], ['sleep', 'Einschlaf-Timer', 'Sleep timer'], ['eq', 'Equalizer', 'Equalizer']];
+    var BUTTONS = [['shuffle', 'Zufall', 'Shuffle'], ['repeat', 'Wiederholen', 'Repeat'], ['fav', 'Herz', 'Like'], ['devices', 'Geräte', 'Devices'], ['share', 'Teilen', 'Share'], ['queue', 'Warteschlange', 'Queue'], ['lyrics', 'Songtext', 'Lyrics'], ['speed', 'Geschwindigkeit', 'Speed']];
+    function on(v) { return v !== '0'; }
+    // [Schluessel, Gruppe, Art, Vorgabe, Deutsch, Englisch, Zusaetze]
+    var TABLE = [
+      ['accent', 'look', 'color', '', 'Akzentfarbe', 'Accent colour', { hd: 'Leer: Farbe aus dem Dashboard', he: 'Empty: colour from the dashboard' }],
+      ['coverColors', 'look', 'bool', true, 'Farbe aus dem Cover', 'Colour from the cover'],
+      ['fontSize', 'look', 'choice', 'normal', 'Schriftgröße', 'Font size', { o: SIZE, dev: 1 }],
+      ['density', 'look', 'choice', 'normal', 'Abstände', 'Spacing', { o: [['compact', 'Kompakt', 'Compact'], ['normal', 'Normal', 'Normal'], ['large', 'Groß', 'Large']], dev: 1 }],
+      ['radius', 'look', 'choice', 'normal', 'Ecken', 'Corners', { o: [['square', 'Eckig', 'Square'], ['normal', 'Normal', 'Normal'], ['round', 'Rund', 'Round']] }],
+      ['tileSize', 'look', 'choice', 'normal', 'Kachelgröße', 'Tile size', { o: SIZE, dev: 1 }],
+      ['animations', 'look', 'bool', true, 'Animationen', 'Animations', { dev: 1 }],
+      ['background', 'look', 'choice', 'color', 'Hintergrund', 'Background', { o: [['color', 'Mit Farbverlauf', 'Gradient'], ['black', 'Schwarz', 'Black']] }],
+      ['language', 'look', 'choice', 'auto', 'Sprache', 'Language', { o: [['auto', 'Wie der Browser', 'Like the browser'], ['de', 'Deutsch', 'Deutsch'], ['en', 'English', 'English']], dev: 1, hd: 'Manche Beschriftungen erst nach dem Neuladen', he: 'Some labels only after a reload' }],
+      ['homeRows', 'home', 'order', ROWS.map(function (r) { return r[0]; }).join(','), 'Reihen und Reihenfolge', 'Rows and order', { o: ROWS }],
+      ['homeCount', 'home', 'choice', '0', 'Einträge je Reihe', 'Entries per row', { o: [['0', 'Standard', 'Default'], ['6', '6', '6'], ['10', '10', '10'], ['15', '15', '15'], ['20', '20', '20']] }],
+      ['startView', 'nav', 'choice', 'home', 'Startansicht', 'Start view', { o: [['home', 'Start', 'Home'], ['search', 'Suche', 'Search'], ['library', 'Bibliothek', 'Library']] }],
+      ['hideMenu', 'nav', 'set', '', 'Sichtbare Menüpunkte', 'Visible menu entries', { o: MENU }],
+      ['barTap', 'nav', 'choice', 'open', 'Antippen der unteren Leiste', 'Tapping the bottom player bar', { o: [['open', 'Nur öffnen', 'Open only'], ['play', 'Öffnen und abspielen', 'Open and play']] }],
+      ['previewButton', 'lists', 'bool', false, '„Reinhören“ auf Künstlerseiten', '"Preview" on artist pages'],
+      ['rowCovers', 'lists', 'bool', true, 'Albumcover in Titelzeilen', 'Album covers in track rows'],
+      ['colAlbum', 'lists', 'bool', true, 'Spalte Album (Computer)', 'Album column (desktop)'],
+      ['colDuration', 'lists', 'bool', true, 'Spalte Dauer (Computer)', 'Duration column (desktop)'],
+      ['libView', 'lists', 'choice', 'list', 'Ansicht der Bibliothek', 'Library view', { o: [['compact', 'Kompakt', 'Compact'], ['list', 'Liste', 'List'], ['grid-s', 'Kleines Raster', 'Small grid'], ['grid-l', 'Großes Raster', 'Large grid']], dev: 1, old: 'ml.libview' }],
+      ['albumSort', 'lists', 'choice', 'auto', 'Sortierung der Alben eines Künstlers', 'Sorting of an artist’s albums', { o: [['auto', 'Automatisch', 'Automatic'], ['num', 'Nummer', 'Number'], ['new', 'Neueste zuerst', 'Newest first'], ['old', 'Älteste zuerst', 'Oldest first'], ['az', 'A–Z', 'A–Z']], dev: 1, old: 'ml.albsort' }],
+      ['hideButtons', 'player', 'set', '', 'Sichtbare Knöpfe', 'Visible buttons', { o: BUTTONS }],
+      ['rightPanel', 'player', 'bool', true, 'Rechte Spalte (Computer)', 'Right column (desktop)', { dev: 1, old: 'ml.np', conv: on }],
+      ['swipe', 'player', 'bool', true, 'Wischen zum Weiterschalten', 'Swipe to skip', { dev: 1 }],
+      ['seekStep', 'player', 'choice', '10', 'Sprungweite beim Spulen', 'Seek step', { o: SEEK, hd: 'Sperrbildschirm und Medientasten', he: 'Lock screen and media keys' }],
+      ['speed', 'player', 'choice', '1', 'Geschwindigkeit', 'Speed', { o: SPEED, dev: 1, old: 'ml.speed', conv: String }],
+      ['autoplay', 'play', 'bool', true, 'Autoplay nach dem letzten Titel', 'Autoplay after the last track', { dev: 1, old: 'ml.autoplay', conv: on }],
+      ['gapSkip', 'play', 'bool', true, 'Stille zwischen Titeln überspringen', 'Skip silence between tracks', { dev: 1, old: 'ml.gapskip', conv: on, hd: 'Lücken am Anfang und Ende eines Titels', he: 'Gaps at the start and end of a track' }],
+      ['gapMin', 'play', 'choice', '0.5', 'Stille überspringen ab', 'Skip silence from', { o: [['0.5', '0,5 s', '0.5 s'], ['1', '1 s', '1 s'], ['2', '2 s', '2 s'], ['3', '3 s', '3 s'], ['5', '5 s', '5 s']] }],
+      ['resume', 'play', 'bool', true, 'Stand für „Weiterhören“ speichern', 'Save the position for "Continue listening"'],
+      ['sleepDefault', 'play', 'choice', '0', 'Einschlaf-Timer: Vorgabe', 'Sleep timer: default', { o: [['0', 'Keine', 'None'], ['15', '15 min', '15 min'], ['30', '30 min', '30 min'], ['45', '45 min', '45 min'], ['60', '60 min', '60 min']] }],
+      ['lyricsSize', 'lyrics', 'choice', 'normal', 'Schriftgröße', 'Font size', { o: SIZE, dev: 1 }],
+      ['lyricsAlign', 'lyrics', 'choice', 'left', 'Ausrichtung', 'Alignment', { o: [['left', 'Links', 'Left'], ['center', 'Mitte', 'Centre']] }],
+      ['lyricsScroll', 'lyrics', 'bool', true, 'Automatisch mitscrollen', 'Scroll automatically'],
+      ['lyricsHighlight', 'lyrics', 'bool', true, 'Aktuelle Zeile hervorheben', 'Highlight the current line'],
+      ['bookSpeed', 'books', 'choice', '0', 'Geschwindigkeit', 'Speed', { o: [['0', 'Wie bei Musik', 'Same as music']].concat(SPEED) }],
+      ['bookSeek', 'books', 'choice', '0', 'Sprungweite beim Spulen', 'Seek step', { o: [['0', 'Wie bei Musik', 'Same as music']].concat(SEEK) }],
+      ['bookNoGap', 'books', 'bool', true, 'Sprechpausen nie überspringen', 'Never skip pauses in speech'],
+      ['dlQuality', 'offline', 'choice', 'orig', 'Qualität', 'Quality', { o: [['orig', 'Original', 'Original'], ['mp3', 'MP3 (kleiner)', 'MP3 (smaller)']], dev: 1, old: 'ml.offq' }],
+      ['dlLimit', 'offline', 'choice', '0', 'Speichergrenze', 'Storage limit', { o: [['0', 'Keine', 'None'], ['1', '1 GB', '1 GB'], ['2', '2 GB', '2 GB'], ['5', '5 GB', '5 GB'], ['10', '10 GB', '10 GB'], ['20', '20 GB', '20 GB']], dev: 1 }],
+      ['dlCleanup', 'offline', 'bool', false, 'Bei voller Grenze die ältesten Einzeltitel entfernen', 'At the limit, remove the oldest single tracks', { dev: 1 }],
+      ['jamAutoClose', 'jam', 'choice', '', 'Jam automatisch beenden', 'End Jam automatically', { o: [['', 'Wie vom Server vorgegeben', 'As set by the server'], ['1', 'Ja', 'Yes'], ['0', 'Nein', 'No']] }],
+      ['jamMax', 'jam', 'choice', '0', 'Teilnehmer in deiner Jam', 'People in your Jam', { o: [['0', 'Wie vom Server vorgegeben', 'As set by the server'], ['2', '2', '2'], ['4', '4', '4'], ['6', '6', '6'], ['8', '8', '8'], ['12', '12', '12'], ['20', '20', '20']], hd: 'Nie mehr als der Administrator erlaubt', he: 'Never more than the administrator allows' }],
+      ['jamAvatars', 'jam', 'bool', true, 'Profilbilder in der Jam', 'Profile pictures in the Jam'],
+      ['autoStats', 'privacy', 'bool', true, 'Hörstatistik für automatische Playlists nutzen', 'Use listening statistics for automatic playlists', { dev: 1, old: 'ml.autostats', conv: on }]
+    ];
+    var list = TABLE.map(function (r) {
+      var x = r[6] || {};
+      return { k: r[0], g: r[1], type: r[2], def: r[3], de: r[4], en: r[5], o: x.o, dev: !!x.dev, old: x.old, conv: x.conv, hd: x.hd, he: x.he, local: !!x.local };
+    });
+    var byKey = {};
+    list.forEach(function (e) { byKey[e.k] = e; });
+    function has(e, v) { return e.o.some(function (o) { return o[0] === v; }); }
+    // Prueft und vereinheitlicht einen Wert; undefined = ungueltig.
+    function valid(e, v) {
+      if (!e || v === undefined || v === null) return undefined;
+      if (e.type === 'bool') return typeof v === 'boolean' ? v : undefined;
+      if (typeof v !== 'string' || v.length > 500) return undefined;
+      if (e.type === 'choice') return has(e, v) ? v : undefined;
+      if (e.type === 'color') return v === '' || /^#[0-9a-fA-F]{6}$/.test(v) ? v : undefined;
+      // set / order: bekannte Werte, jeder hoechstens einmal
+      var seen = {};
+      return v.split(',').filter(function (p) { if (!has(e, p) || seen[p]) return false; seen[p] = 1; return true; }).join(',');
+    }
+    function parse(text) { try { var o = JSON.parse(text); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+    function read(name) { try { return window.localStorage.getItem(name); } catch (e) { return null; } }
+    function write(name, text) { try { window.localStorage.setItem(name, text); } catch (e) { /* nur fuer diese Sitzung */ } }
+    var owner = null, user = {}, device = {}, listeners = [];
+    // Laedt die beiden Ebenen des angemeldeten Kontos; beim ersten Mal werden bisherige Einstellungen dieses Geraets uebernommen.
+    function sync() {
+      var id = uid() || '';
+      if (owner === id) return;
+      owner = id;
+      user = parse(read('ml.cfg.user.' + id));
+      device = parse(read('ml.cfg.dev.' + id));
+      if (!read('ml.cfg.moved.' + id)) {
+        list.forEach(function (e) {
+          var old = e.old ? read(e.old) : null;
+          if (old === null || device[e.k] !== undefined) return;
+          var v = valid(e, e.conv ? e.conv(old) : old);
+          if (v !== undefined) device[e.k] = v;
+        });
+        write('ml.cfg.dev.' + id, JSON.stringify(device));
+        write('ml.cfg.moved.' + id, '1');
+      }
+    }
+    function adminDefault(k) { var c = ML.config().userDefaults; return c ? valid(byKey[k], c[k]) : undefined; }
+    function locked(k) { var l = ML.config().lockedSettings; return !!l && l.indexOf(k) >= 0; }
+    function fallback(k) { var a = adminDefault(k); return a === undefined ? byKey[k].def : a; }
+    function get(k) {
+      var e = byKey[k];
+      if (!e) return undefined;
+      sync();
+      if (locked(k)) return fallback(k);
+      var v = valid(e, device[k]);
+      if (v === undefined && !e.local) v = valid(e, user[k]);
+      return v === undefined ? fallback(k) : v;
+    }
+    var sendQueue = {}, sendTimer = 0;
+    function send() {
+      var values = sendQueue;
+      sendQueue = {};
+      call('POST', 'MusicLook/Settings', null, { values: values }).then(adopt, function () {
+        // nicht angekommen: beim naechsten Aendern oder Laden noch einmal
+        Object.keys(values).forEach(function (k) { if (!(k in sendQueue)) sendQueue[k] = values[k]; });
+        write('ml.cfg.unsent.' + owner, JSON.stringify(sendQueue));
+      });
+    }
+    function push(k, v) {
+      sendQueue[k] = v;
+      clearTimeout(sendTimer);
+      sendTimer = setTimeout(send, 400);
+    }
+    // Stand vom Server uebernehmen (Konto-Ebene); noch nicht Gesendetes bleibt obenauf.
+    function adopt(r) {
+      if (!r || !r.values || (uid() || '') !== owner) return;
+      var next = {};
+      Object.keys(r.values).forEach(function (k) { next[k] = r.values[k]; });
+      Object.keys(sendQueue).forEach(function (k) { if (sendQueue[k] === null) delete next[k]; else next[k] = sendQueue[k]; });
+      var changed = JSON.stringify(next) !== JSON.stringify(user);
+      user = next;
+      write('ml.cfg.user.' + owner, JSON.stringify(user));
+      write('ml.cfg.unsent.' + owner, '{}');
+      if (changed) emit();
+    }
+    var loadedFor = '';
+    function load() {
+      sync();
+      if (!owner || loadedFor === owner) return Promise.resolve();
+      loadedFor = owner;
+      var unsent = parse(read('ml.cfg.unsent.' + owner));
+      Object.keys(unsent).forEach(function (k) { push(k, unsent[k]); });
+      return call('GET', 'MusicLook/Settings').then(adopt, function () { loadedFor = ''; });
+    }
+    function emit(k) { listeners.forEach(function (f) { try { f(k); } catch (e) { ML.dlog('Einstellung ' + k + ': ' + (e && e.message)); } }); }
+    function saveDevice() { write('ml.cfg.dev.' + owner, JSON.stringify(device)); }
+    function set(k, v) {
+      var e = byKey[k];
+      if (!e) return false;
+      sync();
+      v = valid(e, v);
+      if (v === undefined || locked(k)) return false;
+      if (e.local || device[k] !== undefined) { device[k] = v; saveDevice(); }
+      else { user[k] = v; write('ml.cfg.user.' + owner, JSON.stringify(user)); push(k, v); }
+      emit(k);
+      return true;
+    }
+    // "Nur auf diesem Geraet": der Wert bekommt hier eine eigene Ebene.
+    function setOnDevice(k, onDevice) {
+      var e = byKey[k];
+      if (!e || !e.dev || locked(k)) return;
+      sync();
+      if (onDevice) device[k] = get(k); else delete device[k];
+      saveDevice();
+      emit(k);
+    }
+    function reset(k) {
+      var e = byKey[k];
+      if (!e || locked(k)) return;
+      sync();
+      if (device[k] !== undefined) { delete device[k]; saveDevice(); }
+      if (user[k] !== undefined) { delete user[k]; write('ml.cfg.user.' + owner, JSON.stringify(user)); push(k, null); }
+      emit(k);
+    }
+    function changed(k) { sync(); return !locked(k) && (device[k] !== undefined || user[k] !== undefined) && get(k) !== fallback(k); }
+    function exportAll() {
+      var values = {};
+      list.forEach(function (e) { if (changed(e.k)) values[e.k] = get(e.k); });
+      return JSON.stringify({ musiclook: 1, values: values }, null, 2);
+    }
+    // Liest eine gesicherte Datei: jeder Wert wird einzeln geprueft. Liefert die Zahl der uebernommenen Werte oder -1.
+    function importAll(text) {
+      var doc = parse(text);
+      if (doc.musiclook !== 1 || !doc.values || typeof doc.values !== 'object') return -1;
+      sync();
+      list.forEach(function (e) { if (!e.local) reset(e.k); });
+      var n = 0;
+      Object.keys(doc.values).forEach(function (k) { if (byKey[k] && set(k, doc.values[k])) n++; });
+      return n;
+    }
+    return {
+      groups: GROUPS, table: list, byKey: function (k) { return byKey[k]; }, get: get, set: set, reset: reset, changed: changed, locked: locked, valid: function (k, v) { return valid(byKey[k], v); },
+      onDevice: function (k) { sync(); return device[k] !== undefined; }, setOnDevice: setOnDevice, load: load, on: function (f) { listeners.push(f); }, exportAll: exportAll, importAll: importAll
+    };
+  })();
+  ML.settings = Cfg;
 
   /* ---------- Texte ---------- */
   var STR = {
@@ -701,7 +908,7 @@
     } catch (e) { return null; }
   }
   function setPalette(host, pal) {
-    if (!pal) { ['--ml-hero', '--ml-hero-deep', '--ml-hero-card'].forEach(function (k) { host.style.removeProperty(k); }); return; }
+    if (!pal || !Cfg.get('coverColors')) { ['--ml-hero', '--ml-hero-deep', '--ml-hero-card'].forEach(function (k) { host.style.removeProperty(k); }); return; }
     host.style.setProperty('--ml-hero', pal.base);
     host.style.setProperty('--ml-hero-deep', pal.deep);
     host.style.setProperty('--ml-hero-card', pal.card);
@@ -797,7 +1004,7 @@
   (function () {
     var extra = {
       de: {
-        logTitle: 'Protokoll', logMenu: 'Protokoll (Fehlersuche)', perfMenu: 'Leistung', perfLoadFail: 'Die Leistungsansicht konnte nicht geladen werden. Lade die Seite neu.',
+        logTitle: 'Protokoll', logMenu: 'Protokoll (Fehlersuche)', perfMenu: 'Leistung', impMenu: 'Musik importieren', impLoadFail: 'Der Import konnte nicht geladen werden. Lade die Seite neu.', perfLoadFail: 'Die Leistungsansicht konnte nicht geladen werden. Lade die Seite neu.',
         logIntro: 'Hier werden technische Ereignisse aufgezeichnet (Abspielen, Weiter hören, Verbindung, Fehler), damit sich Probleme nachvollziehen lassen. Gespeichert wird nur für dein Konto in deinen Anzeige-Einstellungen auf dem Jellyfin-Server, höchstens 400 Zeilen und 14 Tage. Passwörter, Zugangsschlüssel und Server-Adressen werden nie gespeichert. Andere Benutzer sehen dein Protokoll nicht; wer den Server verwaltet, hat technisch wie bei allen Einstellungen Zugriff auf die Daten.',
         logOn: 'Aufzeichnen: an', logOff: 'Aufzeichnen: aus', logRefresh: 'Aktualisieren', logCopy: 'Kopieren', logClear: 'Löschen',
         logCopied: 'Protokoll kopiert', logCleared: 'Protokoll gelöscht', logEmpty: 'Noch keine Einträge.', logBusy: 'Lade …', logLoadFailed: 'Das gespeicherte Protokoll konnte nicht gelesen werden. Angezeigt werden nur die Einträge dieser Sitzung.',
@@ -806,7 +1013,7 @@
         logRecoverHint: 'Hängt ein Titel? „Wiedergabe zurücksetzen“ stoppt die Sitzung dieses Geräts; „Weiter-hören-Stand löschen“ entfernt den gemerkten Titel.'
       },
       en: {
-        logTitle: 'Log', logMenu: 'Log (troubleshooting)', perfMenu: 'Performance', perfLoadFail: 'Could not load the performance view. Reload the page.',
+        logTitle: 'Log', logMenu: 'Log (troubleshooting)', perfMenu: 'Performance', impMenu: 'Import music', impLoadFail: 'The import could not be loaded. Reload the page.', perfLoadFail: 'Could not load the performance view. Reload the page.',
         logIntro: 'Technical events (playback, resume, connection, errors) are recorded here so problems can be traced. They are stored only for your account, in your display preferences on the Jellyfin server, at most 400 lines and 14 days. Passwords, access keys and server addresses are never stored. Other users cannot see your log; whoever administers the server can technically access the data, as with all settings.',
         logOn: 'Recording: on', logOff: 'Recording: off', logRefresh: 'Refresh', logCopy: 'Copy', logClear: 'Delete',
         logCopied: 'Log copied', logCleared: 'Log deleted', logEmpty: 'No entries yet.', logBusy: 'Loading …', logLoadFailed: 'The saved log could not be read. Only this session’s entries are shown.',
@@ -2465,8 +2672,20 @@
     return itemsOf({ ParentId: id, IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'ParentIndexNumber,IndexNumber,SortName', Limit: 1000 });
   }
   // libIds: nur Titel dieser Bibliotheken (z. B. nur Musik); ohne Angabe alle Lieblinge, auch Hoerbuecher und Podcasts
+  // Zuletzt geherzt steht oben. Der Server merkt sich den Zeitpunkt; aeltere Herzen folgen nach Hinzufuege-Datum der Datei.
+  function likedOrder(tracks, times) {
+    function at(x) { return times[nid(x.Id)] || 0; }
+    function added(x) { return Date.parse(x.DateCreated || '') || 0; }
+    return tracks.map(function (x, i) { return { x: x, i: i }; })
+      .sort(function (a, b) { return at(b.x) - at(a.x) || added(b.x) - added(a.x) || a.i - b.i; })
+      .map(function (w) { return w.x; });
+  }
   function loadLikedTracks(libIds) {
-    var base = { IsFavorite: true, IncludeItemTypes: 'Audio,AudioBook', Recursive: true, SortBy: 'DateCreated,SortName', SortOrder: 'Descending,Ascending', Limit: 2000, Fields: 'ParentId' };
+    var times = call('GET', 'MusicLook/Liked').then(function (r) { return r || {}; }, function () { return {}; });
+    return Promise.all([loadLikedItems(libIds), times]).then(function (res) { return likedOrder(res[0], res[1]); });
+  }
+  function loadLikedItems(libIds) {
+    var base = { IsFavorite: true, IncludeItemTypes: 'Audio,AudioBook', Recursive: true, SortBy: 'DateCreated,SortName', SortOrder: 'Descending,Ascending', Limit: 2000, Fields: 'ParentId,DateCreated' };
     if (!libIds || !libIds.length) return itemsOf(base);
     return Promise.all(libIds.map(function (id) {
       var p = {};
@@ -2484,7 +2703,7 @@
   var sessCache = { at: 0, s: null }, noRemoteAt = 0;   // noRemoteAt: wann zuletzt festgestellt wurde, dass die Sitzung nicht fernsteuerbar ist
   function getSession(force) {
     // Steuert der Player gerade ein anderes Geraet (Geraete-Wechsel), gehen alle Befehle dorthin.
-    var remote = typeof Player !== 'undefined' && Player && Player.targetId ? Player.targetId() : null;
+    var remote = typeof Player !== 'undefined' && Player && Player.commandId ? Player.commandId() : null;
     if (remote) return Promise.resolve({ Id: remote, remote: true });
     if (!force && sessCache.s && Date.now() - sessCache.at < 20000) return Promise.resolve(sessCache.s);
     return mySession().then(function (s) {
@@ -2569,7 +2788,15 @@
     opts = opts || {};
     if (!ids.length) return Promise.resolve();
     start = clamp(start || 0, 0, ids.length - 1);
+    // Zufallswiedergabe: die Liste ab einem zufaelligen Titel senden und danach den Zufallsmodus einschalten. So leuchtet der
+    // Knopf auf allen Geraeten, und "Zufall aus" spielt wieder in Listenreihenfolge weiter.
+    var wasShuffle = !opts.quiet && typeof Player !== 'undefined' && !!(Player && Player.shuffleOn && Player.shuffleOn());
+    var shuffle = !!opts.shuffle || wasShuffle;
+    if (opts.shuffle) { var from = Math.floor(Math.random() * ids.length); ids = ids.slice(from).concat(ids.slice(0, from)); start = 0; }
     var myGen = ++playGen, t0 = Date.now();
+    function shuffleMode(s, on) {
+      return call('POST', 'Sessions/' + s.Id + '/Command', null, { Name: 'SetShuffleQueue', Arguments: { ShuffleMode: on ? 'Shuffle' : 'Sorted' } }).then(null, function () { /* Wiedergabe laeuft trotzdem */ });
+    }
     ML.dlog('Abspielen: ' + ids.length + ' Titel ab Nr. ' + (start + 1) + ' (' + ids[start] + ')' + (opts.quiet ? ' [still]' : '') + (opts.positionTicks > 0 ? ' ab ' + Math.round(opts.positionTicks / 1e7) + ' s' : '') + (Net.offline() ? ' [offline]' : ''));
     // Ohne Verbindung spielen die geladenen Titel vom Gerät; mit Verbindung ersetzt die Serverwiedergabe die lokale.
     if (typeof OFFPLAY !== 'undefined') {
@@ -2577,13 +2804,14 @@
         sent = null;
         var loc = OFFPLAY.offlineIds(ids, start);
         if (!loc.ids.length) { ML.dlog('Offline: Titel nicht geladen'); toast(t('offNotAvail')); return Promise.resolve(false); }
-        return OFFPLAY.startIds(loc.ids, loc.start, { name: opts.name || '', ctx: opts.ctx || '' }).then(function (ok) { clearPending(); return ok; });
+        return OFFPLAY.startIds(loc.ids, loc.start, { name: opts.name || '', ctx: opts.ctx || '', shuffle: opts.shuffle ? true : undefined }).then(function (ok) { clearPending(); return ok; });
       }
       OFFPLAY.stop();
     }
     // Merkt, aus welcher Playlist (oder Lieblingssongs) hier gestartet wird; so ist die gruene Markierung auf diesem Geraet eindeutig.
     if (!opts.quiet) lastUserPlayAt = Date.now();
-    playIntent = opts.ctx ? { key: String(opts.ctx), ids: (ids.length <= PLAY_CHUNK ? ids : ids.slice(start)).slice(), at: Date.now() } : null;
+    var mark = opts.ctx || opts.mark;   // mark: nur fuer die Knopf-Anzeige, ohne Eintrag unter "Zuletzt gespielt"
+    playIntent = mark ? { key: String(mark), ids: (ids.length <= PLAY_CHUNK ? ids : ids.slice(start)).slice(), at: Date.now() } : null;
     if (opts.ctx && typeof Recent !== 'undefined') Recent.note(opts.ctx);
     if (typeof Player !== 'undefined' && Player && Player.releaseAuto) Player.releaseAuto(true);   // das beobachtete Geraet wird erst gestoppt, wenn der Titel hier laeuft
     if (opts.track && !remoteNow() && typeof Player !== 'undefined' && Player && Player.preview) Player.preview(opts.track);   // sofort anzeigen, nicht erst auf die Sitzung warten
@@ -2601,9 +2829,11 @@
       var first = { playCommand: 'PlayNow', itemIds: head.join(','), startIndex: startIndex };
       if (opts.positionTicks > 0) first.startPositionTicks = Math.round(opts.positionTicks);
       if (myGen === playGen) sentRemember(myGen, [].concat.apply(head, rest), startIndex, s);
-      return sessionCall(s, 'Playing', first);
+      used = s;
+      // Ein neuer Start bei eingeschaltetem Zufall: erst sortieren, sonst merkt sich Jellyfin die alte Liste fuer "Zufall aus".
+      return (wasShuffle ? shuffleMode(s, false) : Promise.resolve()).then(function () { return sessionCall(s, 'Playing', first); });
     }
-    var streamed = false;
+    var streamed = false, used = null;
     function canStream() { return typeof OFFPLAY !== 'undefined' && OFFPLAY.startStream && !Net.offline() && !remoteNow(); }
     function streamIt(why) {
       ML.dlog('Notweg: ' + why + ' - spiele direkt auf diesem Geraet');
@@ -2632,6 +2862,18 @@
       throw e;
     }).then(function () {
       Player.kick();
+      if (shuffle && !opts.quiet) {
+        if (streamed) OFFPLAY.setShuffle(true);
+        else if (used && myGen === playGen) {
+          var s = used;
+          if (Player.expectShuffle) Player.expectShuffle(true);
+          // Erst wenn der Titel laeuft, kennt der Web-Client die neue Liste; vorher wuerde er die alte mischen.
+          waitForPlaying(head[startIndex], 40).then(function (ok) {
+            if (!ok) return null;
+            return new Promise(function (r) { setTimeout(r, rest.length ? 1500 : 600); }).then(function () { if (myGen === playGen) return shuffleMode(s, true); });
+          });
+        }
+      }
       if (streamed || opts.quiet || remoteNow() || !Player.verifyStarted) { try { Player.finishRelease(true); } catch (e0) { /* nichts freizugeben */ } }
       if (!streamed && !opts.quiet && !remoteNow() && Player.verifyStarted) {
         var firstId = head[startIndex];
@@ -2828,8 +3070,8 @@
   })();
   // Ordnet Autoplay-Kandidaten (in der Reihenfolge der Aehnlichkeit) nach dem, was du hoerst: Lieblinge und oft Gehoertes nach vorn,
   // oft Uebersprungenes und gerade erst Gespieltes nach hinten bzw. ganz heraus; derselbe Kuenstler nicht direkt hintereinander.
-  function autoStatsOn() { try { return window.localStorage.getItem('ml.autostats') !== '0'; } catch (e) { return true; } }
-  function setAutoStats(on) { try { window.localStorage.setItem('ml.autostats', on ? '1' : '0'); } catch (e) { /* nur fuer diese Sitzung */ } }
+  function autoStatsOn() { return Cfg.get('autoStats'); }
+  function setAutoStats(on) { Cfg.set('autoStats', on); }
   rankByHistory = timed('rankByHistory', 'musiclookapp.js', rankByHistory);
   function rankByHistory(items, hist, now) {
     items = items || [];
@@ -2876,8 +3118,9 @@
   /* ---------- Luecken ueberspringen: Stille am Anfang/Ende der Titel (gemessen von der geplanten Aufgabe des Servers) ---------- */
   var Gapskip = (function () {
     var cache = {}, cacheAt = 0, inflight = {}, off = false, blockedUntil = 0, analyzed = null, TTL = 10 * 60000;
-    function on() { try { return window.localStorage.getItem('ml.gapskip') !== '0'; } catch (e) { return true; } }
-    function set(v) { try { window.localStorage.setItem('ml.gapskip', v ? '1' : '0'); } catch (e) { /* nur fuer diese Sitzung */ } }
+    var asked = {};
+    function on() { return Cfg.get('gapSkip'); }
+    function set(v) { Cfg.set('gapSkip', !!v); }
     // undefined = noch nicht gefragt, null = nicht gemessen, [Anfang, Ende] in Sekunden
     function get(id) { return cache[nid(id)]; }
     function load(ids) {
@@ -2903,8 +3146,8 @@
     return { on: on, set: set, get: get, load: load, status: status };
   })();
   // Autoplay: nach dem letzten Titel geht es mit passenden Titeln weiter (Standard: an).
-  function autoplayOn() { try { return window.localStorage.getItem('ml.autoplay') !== '0'; } catch (e) { return true; } }
-  function setAutoplay(on) { try { window.localStorage.setItem('ml.autoplay', on ? '1' : '0'); } catch (e) { /* nur fuer diese Sitzung */ } }
+  function autoplayOn() { return Cfg.get('autoplay'); }
+  function setAutoplay(on) { Cfg.set('autoplay', on); }
   // Titel fuer die Fortsetzung nach dem letzten Titel: zuerst passende (Sofortmix), und wenn es keine neuen gibt, zufaellige Musik
   // aus der Bibliothek. Besser irgendein Titel als Stille. Gibt Titel-IDs zurueck, die noch nicht in der Warteschlange (have) sind.
   function autoNext(seeds, have) {
@@ -3326,9 +3569,16 @@
   /* ---------- Geschwindigkeit ---------- */
   var SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
   var speed = 1;
-  try { speed = parseFloat(window.localStorage.getItem('ml.speed')) || 1; } catch (e) { speed = 1; }
-  if (SPEEDS.indexOf(speed) < 0) speed = 1;
+  function playingBook() {
+    var id = typeof Player !== 'undefined' && Player && Player.currentId ? Player.currentId() : '';
+    if (!id) return false;
+    var cat = catMemo[nid(id)];
+    if (cat === undefined) { itemCat(id).then(function (c) { if (c) applySpeed(); }, function () { /* zaehlt wie Musik */ }); return false; }
+    return !isMusicCat(cat);
+  }
   function applySpeed() {
+    var own = Cfg.get('bookSpeed');
+    speed = +(own !== '0' && playingBook() ? own : Cfg.get('speed')) || 1;
     var list = [document.querySelector('audio.mediaPlayerAudio'), typeof OFFPLAY !== 'undefined' ? OFFPLAY.audio() : null];
     list.forEach(function (a) {
       if (!a) return;
@@ -3343,7 +3593,7 @@
       b.appendChild(icon(v === speed ? 'check' : 'speed'));
       b.appendChild(el('span', 'ml-menu-label', v === 1 ? t('speedNormal') : v + '×'));
       b.addEventListener('click', function () {
-        speed = v; ML.safeStore('ml.speed', String(v)); applySpeed(); ui.close();
+        Cfg.set(Cfg.get('bookSpeed') !== '0' && playingBook() ? 'bookSpeed' : 'speed', String(v)); applySpeed(); ui.close();
       });
       ui.sheet.appendChild(b);
     });
@@ -3720,6 +3970,11 @@
       var album = x.album && x.album.name ? clean(x.album.name) : '';
       return { title: title, artist: artist, album: album, dur: dur > 1000 ? dur / 1000 : dur, uri: x.uri || '' };
     }
+    function dateOf(o) {
+      var d = o && o.releaseDate;
+      var m = /^\d{4}(-\d{2}-\d{2})?/.exec(String((d && d.isoString) || (typeof d === 'string' ? d : '')));
+      return m ? m[0] : '';
+    }
     // resp: Antwort des Plugins { scripts: [...], meta: { 'og:title': ..., 'og:image': ... } }
     function parseSpotify(resp) {
       var meta = (resp && resp.meta) || {};
@@ -3737,7 +3992,8 @@
       if (!name) name = clean(String(meta['og:title'] || '').replace(/\s*[|–-]\s*Spotify\s*$/i, ''));
       var desc = typeof owner.description === 'string' ? clean(owner.description.replace(/<[^>]*>/g, ' ')) : '';
       var cover = bestImage(owner) || meta['og:image'] || '';
-      return { name: name, description: desc, cover: cover, tracks: tracks };
+      var artist = typeof owner.subtitle === 'string' ? clean(owner.subtitle) : '';
+      return { name: name, description: desc, cover: cover, tracks: tracks, artist: artist, date: dateOf(owner) };
     }
     function playlistId(text) {
       var m = /playlist[\/:]([A-Za-z0-9]{22})/.exec(String(text || ''));
@@ -3889,7 +4145,7 @@
         if (!doc) return;
         (function walk(n, depth) {
           if (hit || !n || typeof n !== 'object' || depth > 14) return;
-          if (!Array.isArray(n) && isTrackObj(n) && (Array.isArray(n.artists) || typeof n.subtitle === 'string')) { hit = trackFrom(n); return; }
+          if (!Array.isArray(n) && isTrackObj(n) && (Array.isArray(n.artists) || typeof n.subtitle === 'string')) { hit = trackFrom(n); hit.date = dateOf(n); hit.cover = bestImage(n); return; }
           Object.keys(n).forEach(function (k) { walk(n[k], depth + 1); });
         })(doc, 0);
       });
@@ -4062,8 +4318,26 @@
       }, function (e) { loadP = null; ML.dlog('Offline-Speicher nicht lesbar: ' + (e && e.message)); });
       return loadP;
     }
-    function quality() { try { return window.localStorage.getItem('ml.offq') === 'mp3' ? 'mp3' : 'orig'; } catch (e) { return 'orig'; } }
-    function setQuality(q) { try { window.localStorage.setItem('ml.offq', q === 'mp3' ? 'mp3' : 'orig'); } catch (e) { /* nur für diese Sitzung */ } emit(); }
+    function quality() { return Cfg.get('dlQuality'); }
+    function setQuality(q) { Cfg.set('dlQuality', q === 'mp3' ? 'mp3' : 'orig'); emit(); }
+    // Speichergrenze: false, wenn kein weiterer Titel geladen werden darf. Auf Wunsch weichen vorher die aeltesten Einzeltitel.
+    function room() {
+      var limit = +Cfg.get('dlLimit') * 1e9;
+      if (!limit) return Promise.resolve(true);
+      function used() { return Object.keys(have).reduce(function (n, id) { return n + (have[id] || 0); }, 0); }
+      if (used() < limit) return Promise.resolve(true);
+      if (!Cfg.get('dlCleanup')) return Promise.resolve(false);
+      return D.allTracks().then(function (all) {
+        var old = all.filter(function (x) { return x.explicit && !(x.colls && x.colls.length); }).sort(function (a, b) { return (a.added || 0) - (b.added || 0); });
+        return old.reduce(function (p, x) {
+          return p.then(function () {
+            var id = nid(x.id);
+            if (used() < limit) return null;
+            return D.removeTrack(id, true).then(function () { delete have[id]; delete single[id]; });
+          });
+        }, Promise.resolve()).then(function () { return used() < limit; });
+      });
+    }
 
     function audioUrl(id, q) {
       var c = ML.client();
@@ -4171,10 +4445,13 @@
         var id = nid(tr.Id);
         if (have[id] != null) { existing.push(id); job.done++; emit(); return Promise.resolve(); }
         var cur = job.active[id] = { got: 0, total: 0 };
-        return fetchAudio(tr.Id, q, ctrl.signal, function (got, total) {
-          job.part = total ? got / total : 0;
-          if (got >= cur.got) noteBytes(got - cur.got);   // fiel das Laden auf MP3 zurueck, beginnt der Zaehler neu
-          cur.got = got; cur.total = total;
+        return room().then(function (free) {
+          if (!free) { if (!job.cancelled) toast(t('offLimit')); job.cancelled = true; var full = new Error('limit'); full.name = 'AbortError'; throw full; }
+          return fetchAudio(tr.Id, q, ctrl.signal, function (got, total) {
+            job.part = total ? got / total : 0;
+            if (got >= cur.got) noteBytes(got - cur.got);   // fiel das Laden auf MP3 zurueck, beginnt der Zaehler neu
+            cur.got = got; cur.total = total;
+          });
         }).then(function (a) {
           var pr = pairOf(tr), cp = Promise.resolve(null);
           if (pr) { var ck = nid(pr[0]); cp = coverMemo[ck] || (coverMemo[ck] = fetchCover(tr, ctrl.signal)); }
@@ -4565,7 +4842,8 @@
     var sub = firstArtist(track);
     var subEl = el('div', 'ml-track-sub');
     var bd = offBadge(); bd.hidden = !OFF.has(track.Id); subEl.appendChild(bd);
-    if (sub) subEl.appendChild(ctx.edit ? document.createTextNode(sub) : artistLink(track, sub));
+    // Am Handy ist der Name nur Text: ein Tipp darauf spielt den Titel (zum Kuenstler geht es ueber das Menue "...").
+    if (sub) subEl.appendChild(document.createTextNode(sub));
     main.appendChild(subEl);
 
     if (ctx.edit) {
@@ -5159,7 +5437,7 @@
      "auto" nimmt die Nummer, sobald mindestens die Haelfte der Alben (und mindestens drei) eine hat; Alben ohne Nummer folgen danach, neueste zuerst. */
   var ALB_SORTS = ['auto', 'num', 'new', 'old', 'az'];
   function albumNo(name) { var m = /(?:^|\D)(\d{1,3})(?:\D|$)/.exec(String(name || '')); return m ? +m[1] : null; }
-  function albumSortMode() { try { var v = window.localStorage.getItem('ml.albsort'); return ALB_SORTS.indexOf(v) >= 0 ? v : 'auto'; } catch (e) { return 'auto'; } }
+  function albumSortMode() { return Cfg.get('albumSort'); }
   function sortAlbums(albums, mode) {
     var out = albums.slice();
     function nm(a) { return String(a.Name || ''); }
@@ -5195,7 +5473,7 @@
       var cur = albumSortMode();
       openMenu({ title: t('albSortBy'), subtitle: t('artistAlbums') }, ALB_SORTS.map(function (k) {
         return { icon: k === cur ? 'check' : 'tune', label: t('albSort_' + k), run: function () {
-          try { window.localStorage.setItem('ml.albsort', k); } catch (e) { /* ohne Speicher gilt die Wahl nur bis zum Neuladen */ }
+          Cfg.set('albumSort', k);
           order(); row.textContent = ''; tiles.forEach(function (x) { row.appendChild(x); });
           row.scrollLeft = 0;
         } };
@@ -5205,6 +5483,7 @@
   }
 
   function shelf(host, title, tiles, extraClass) {
+    if (host.__cap) tiles = tiles.slice(0, host.__cap);
     if (!tiles.length) return null;
     var box = el('section', 'ml-shelf' + (extraClass ? ' ' + extraClass : ''));
     box.appendChild(el('h2', 'ml-shelf-title', title));
@@ -5525,23 +5804,37 @@
     document.body.appendChild(sc);
   }
 
+  // Musik-Import (nur Administratoren): liegt wie die Leistungsansicht in einer eigenen Datei
+  function openImport() {
+    if (ML.importView) { ML.importView.open(); return; }
+    var c = ML.client(), sc = document.createElement('script');
+    sc.src = c.getUrl('MusicLook/import.js', { v: ML.scriptVersion() });
+    sc.onload = function () { if (ML.importView) ML.importView.open(); else toast(t('impLoadFail')); };
+    sc.onerror = function () { sc.remove(); toast(t('impLoadFail')); };
+    document.body.appendChild(sc);
+  }
+
   function openAppMenu() {
     loadMe().then(function (me) {
       var av = avatar(me.id, me.name);
       av.classList.add('ml-big');
+      var off = Cfg.get('hideMenu').split(',');
+      function shown(k) { return off.indexOf(k) < 0; }
       openMenu({ title: me.name || t('yourLibraryTitle'), subtitle: '', coverEl: av }, [
+        { icon: 'tune', label: t('setTitle'), run: function () { openAux('settings'); } },
         { icon: 'add', label: t('mNewPlaylist'), run: openCreatePlaylist },
-        { icon: 'playlist_add', label: t('spMenu'), run: openSpotifyImport },
-        { hidden: !ML.config().jamEnabled, icon: 'group', label: t('jam'), run: function () { ML.openJamSheet(); } },
-        { hidden: !OFF.available(), icon: 'download_circle', label: t('offMenu'), run: openDownloads },
-        { icon: 'wifi_off', label: Net.forced() ? t('offModeOff') : t('offModeOn'), run: function () { OFFV.toggleForced(); } },
-        { icon: 'tune', label: t('smartTitle'), run: function () { openAux('smarts'); } },
-        { icon: 'library', label: t('genresTitle'), run: function () { openAux('genres'); } },
-        { icon: 'chart', label: t('statsTitle'), run: function () { openAux('stats'); } },
-        { icon: 'search', label: t('aliasMenu'), run: openAliases },
+        { hidden: !shown('spotify'), icon: 'playlist_add', label: t('spMenu'), run: openSpotifyImport },
+        { hidden: !me.admin, icon: 'download_circle', label: t('impMenu'), run: openImport },
+        { hidden: !ML.config().jamEnabled || !shown('jam'), icon: 'group', label: t('jam'), run: function () { ML.openJamSheet(); } },
+        { hidden: !OFF.available() || !shown('offline'), icon: 'download_circle', label: t('offMenu'), run: openDownloads },
+        { hidden: !shown('offline') && !Net.forced(), icon: 'wifi_off', label: Net.forced() ? t('offModeOff') : t('offModeOn'), run: function () { OFFV.toggleForced(); } },
+        { hidden: !shown('smarts'), icon: 'tune', label: t('smartTitle'), run: function () { openAux('smarts'); } },
+        { hidden: !shown('genres'), icon: 'library', label: t('genresTitle'), run: function () { openAux('genres'); } },
+        { hidden: !shown('stats'), icon: 'chart', label: t('statsTitle'), run: function () { openAux('stats'); } },
+        { hidden: !shown('aliases'), icon: 'search', label: t('aliasMenu'), run: openAliases },
         { hidden: !me.admin, icon: 'library', label: t('dupTitle'), run: openDupScan },
-        { icon: 'moon', label: t('sleepMenu'), run: function () { Sleep.open(); } },
-        { icon: 'equalizer', label: t('eqTitle'), run: openEqualizer },
+        { hidden: !shown('sleep'), icon: 'moon', label: t('sleepMenu'), run: function () { Sleep.open(); } },
+        { hidden: !shown('eq'), icon: 'equalizer', label: t('eqTitle'), run: openEqualizer },
         { icon: 'radio', label: t(autoplayOn() ? 'autoplayIsOn' : 'autoplayIsOff'), run: function () { setAutoplay(!autoplayOn()); toast(t(autoplayOn() ? 'autoplayIsOn' : 'autoplayIsOff')); } },
         { icon: 'album', label: t('mClassic'), run: function () { setClassic(true); } },
         { icon: 'home', label: t('jellyfinHome'), run: function () { goJellyfin('#/home'); } },
@@ -5928,11 +6221,13 @@
     mine.concat(shared).slice(0, 7).forEach(function (p) {
       grid.appendChild(quickTile(p.item.Name, playlistCover(p, 'ml-quick-cover', 120), function () { go(hrefFor(p.item)); }, p.id));
     });
-    body.appendChild(grid);
+    // Jede Reihe hat ihren eigenen Platz; Auswahl und Reihenfolge stehen in den Einstellungen.
+    var rows = {}, cap = +Cfg.get('homeCount');
+    function slot(name) { var n = rows[name] = el('div'); if (cap) n.__cap = cap; return n; }
+    slot('quick').appendChild(grid);
 
     // Reihenfolge wie bei Spotify: Wieder reinhoeren, Empfehlungen, Mixe, Sender, Mixtapes, Alben, dann die eigenen Playlists.
-    var slotPlayed = el('div'), slotToday = el('div'), slotUser = el('div'), slotStations = el('div'), slotTop = el('div'), slotLikedAlbums = el('div');
-    [slotPlayed, slotToday, slotUser, slotStations, slotTop, slotLikedAlbums].forEach(function (n) { body.appendChild(n); });
+    var slotPlayed = slot('played'), slotToday = slot('today'), slotUser = slot('user'), slotStations = slot('stations'), slotTop = slot('top'), slotLikedAlbums = slot('likedAlbums');
 
     // Deine Playlists (mit Kachel zum Anlegen)
     var newTile = tile({
@@ -5940,17 +6235,15 @@
         var c = el('div', 'ml-cover ml-tile-cover ml-new-cover'); c.appendChild(icon('add')); return c;
       })(), onClick: openCreatePlaylist
     });
-    var mineBox = shelf(body, t('yourPlaylists'), [newTile].concat(mine.map(playlistTile)));
+    var mineBox = shelf(slot('mine'), t('yourPlaylists'), [newTile].concat(mine.map(playlistTile)));
     if (!mine.length && mineBox) mineBox.appendChild(el('p', 'ml-muted ml-pad', t('noPlaylistsYet')));
-    shelf(body, t('sharedPlaylists'), shared.map(playlistTile));
-    var slotDiscover = el('div');
-    body.appendChild(slotDiscover);
+    shelf(slot('shared'), t('sharedPlaylists'), shared.map(playlistTile));
+    var slotDiscover = slot('discover');
     fillDiscover(slotDiscover, seq);
 
-    var slotAdded = el('div');
-    body.appendChild(slotAdded);
-    var slotMedia = el('div');
-    body.appendChild(slotMedia);
+    var slotAdded = slot('added');
+    var slotMedia = slot('media');
+    Cfg.get('homeRows').split(',').forEach(function (name) { if (rows[name]) body.appendChild(rows[name]); });
 
     var playedP = perLibrary(musicIds, { IncludeItemTypes: 'Audio', Recursive: true, Filters: 'IsPlayed', SortBy: 'DatePlayed', SortOrder: 'Descending', Limit: 40 },
       function (a, b) {
@@ -6159,7 +6452,7 @@
       var acts = el('div', 'ml-allbar-actions');
       var shuf = iconBtn('shuffle', t('shuffleAllSongs'), 'ml-shuffle-btn', function () {
         getItems(libParams({ Fields: '', EnableImages: false, EnableUserData: false, Limit: 1500 })).then(function (r) {
-          if (r.items.length) playIds(shuffled(idsOf(r.items)), 0);
+          if (r.items.length) playIds(idsOf(r.items), 0, { shuffle: true });
         }, function () { toast(t('playFailed')); });
       });
       var all = iconBtn('play', t('playAllSongs'), 'ml-play-btn', function () { if (ctx.tracks.length) playIds(idsOf(ctx.tracks), 0); });
@@ -6532,8 +6825,12 @@
       }));
       left.appendChild(iconBtn('more_v', t('more'), '', function () { playlistMenu(ctx); }));
       var right = el('div', 'ml-actions-right');
-      var sh = iconBtn('shuffle', t('shuffle'), 'ml-shuffle-btn', function () { playCtx(ctx, true); });
       var ctxKey = ctxKeyOf(ctx);
+      // Laeuft diese Liste schon, schaltet der Knopf nur den Zufall um (wie bei Spotify); sonst startet er sie gemischt.
+      var sh = iconBtn('shuffle', t('shuffle'), 'ml-shuffle-btn', function () {
+        if (ctxKey && Player.hasUi() && Player.contextId() === nid(ctxKey)) Player.setShuffle(!Player.shuffleOn()); else playCtx(ctx, true);
+      });
+      if (ctxKey) sh.dataset.ctx = nid(ctxKey);
       var pl = iconBtn('play', t('play'), 'ml-play-btn', function () {
         pressCtx(ctxKey, function () { return playCtx(ctx, false); });
       });
@@ -6576,13 +6873,13 @@
     if (key) markPending(key);
     if (ctx.playAll && ctx.subs && ctx.subs.length) {
       return ctx.playAll().then(function (ids) {
-        if (ids.length) return playIds(shuf ? shuffled(ids) : ids, 0, { ctx: key }).then(function (ok) { if (ok === false) clearPending(key); return ok; });
+        if (ids.length) return playIds(ids, 0, { ctx: key, shuffle: shuf }).then(function (ok) { if (ok === false) clearPending(key); return ok; });
         clearPending(key); return false;
       }, function () { clearPending(key); toast(t('playFailed')); return false; });
     }
     if (!ctx.tracks.length) { clearPending(key); return Promise.resolve(false); }
     var ids = idsOf(ctx.tracks);
-    return playIds(shuf ? shuffled(ids) : ids, 0, { ctx: key }).then(function (ok) { if (ok === false) clearPending(key); return ok; });
+    return playIds(ids, 0, { ctx: key, shuffle: shuf }).then(function (ok) { if (ok === false) clearPending(key); return ok; });
   }
 
   // Abspielknopf (Detailseite, Kachel): laeuft diese Liste schon, pausiert/setzt er fort; sonst startet er sie.
@@ -6686,6 +6983,12 @@
     var cur = Player.contextId(), playing = Player.isPlayingNow();
     var pend = pendingCtx && Date.now() < pendingCtx.until ? pendingCtx.key : '';
     if (pend && cur === pend && playing) { pendingCtx = null; pend = ''; }
+    var mixed = Player.shuffleOn();
+    ML.qsa('.ml-shuffle-btn[data-ctx]', root || document).forEach(function (b) {
+      var on = mixed && (pend ? b.dataset.ctx === nid(pend) : !!cur && b.dataset.ctx === cur);
+      b.classList.toggle('ml-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     ML.qsa('.ml-play-btn[data-ctx], .ml-tile[data-ctx] .ml-tile-play', root || document).forEach(function (b) {
       var key = b.dataset.ctx || (b.closest && b.closest('[data-ctx]') ? b.closest('[data-ctx]').dataset.ctx : '');
       var on = pend ? key === nid(pend) : (!!cur && key === cur && playing);
@@ -6993,7 +7296,7 @@
     });
     paintFollow();
     left.appendChild(follow);
-    if (ctx.tracks.length) {
+    if (ctx.tracks.length && Cfg.get('previewButton')) {
       var pv = btn('ml-pill ml-flat ml-preview');
       pv.title = t('previewTip');
       function paintPv(i, n) {
@@ -7012,7 +7315,13 @@
     left.appendChild(iconBtn('share', t('share'), '', function () { openShare({ url: linkFor(a.Id), title: a.Name, subtitle: t('artist'), cover: itemImg(a, 120), note: '' }); }));
     left.appendChild(iconBtn('more_v', t('more'), '', function () { artistMenu(ctx); }));
     var right = el('div', 'ml-actions-right');
-    right.appendChild(iconBtn('shuffle', t('shuffle'), 'ml-shuffle-btn', function () { if (ctx.tracks.length) playIds(shuffled(idsOf(ctx.tracks)), 0); }));
+    var ash = iconBtn('shuffle', t('shuffle'), 'ml-shuffle-btn', function () {
+      if (!ctx.tracks.length) return;
+      if (Player.hasUi() && Player.contextId() === nid(a.Id)) Player.setShuffle(!Player.shuffleOn());
+      else playIds(idsOf(ctx.tracks), 0, { shuffle: true, mark: nid(a.Id) });
+    });
+    ash.dataset.ctx = nid(a.Id);
+    right.appendChild(ash);
     right.appendChild(iconBtn('play', t('play'), 'ml-play-btn', function () { if (ctx.tracks.length) playIds(idsOf(ctx.tracks), 0); }));
     actions.appendChild(left); actions.appendChild(right);
     hero.appendChild(actions);
@@ -7272,7 +7581,7 @@
       var old = ls('ml.libsort');
       return /^(added|alpha|creator)$/.test(old || '') ? old : 'custom';
     })();
-    state.libView = (function () { var v = ls('ml.libview'); return VIEWS.some(function (x) { return x[0] === v; }) ? v : 'list'; })();
+    state.libView = Cfg.get('libView');
 
     function sortFor(seg) { var ok = SORTS[seg] || SORTS.playlists; return ok.indexOf(state.libSort) >= 0 ? state.libSort : (seg === 'playlists' ? 'custom' : 'recent'); }
     function labelOf(seg, key) {
@@ -7347,7 +7656,7 @@
           b.setAttribute('aria-pressed', state.libView === v[0] ? 'true' : 'false');
           b.dataset.view = v[0];
           b.appendChild(icon(v[1]));
-          b.addEventListener('click', function () { state.libView = v[0]; ls('ml.libview', v[0]); build(); changed(true); });
+          b.addEventListener('click', function () { state.libView = v[0]; Cfg.set('libView', v[0]); build(); changed(true); });
           views.appendChild(b);
         });
         box.appendChild(views);
@@ -8739,7 +9048,13 @@
       de: {
         homeSmart: 'Intelligente Playlists', homeSmartSub: 'Regeln statt fester Titel – die Liste füllt sich von selbst',
         homeGenres: 'Genres', homeGenresAll: 'Alle anzeigen', seeAll: 'Alle anzeigen', dupTitle: 'Doppelte Dateien', dupIntro: 'Sucht in der Musikbibliothek nach Dateien, die in den gewählten Merkmalen übereinstimmen. Ein Tipp auf eine Datei öffnet ihr Album; der rote Papierkorb löscht die Datei nach einer Warnung von der Festplatte.', dupCTitle: 'Titel', dupCArtist: 'Künstler', dupCAlbum: 'Album', dupCDur: 'Dauer (auf die Sekunde)', dupStart: 'Suche starten', dupAgain: 'Erneut suchen', dupReading: '{0} Titel gelesen …', dupFound: '{0} doppelte Titel in {1} Dateien (von {2} Titeln).', dupNone: 'Keine doppelten Dateien gefunden ({0} Titel geprüft).', albSortBy: 'Sortieren', albSort_auto: 'Automatisch (Folgennummer, sonst neueste)', albSort_num: 'Folgennummer', albSort_new: 'Neueste zuerst', albSort_old: 'Älteste zuerst', albSort_az: 'A–Z',
-        previewBtn: 'Reinhören', previewTip: 'Hör in die Songs dieses Künstlers rein', previewStop: 'Vorschau stoppen ({0}/{1})',
+        setTitle: 'Music Look Einstellungen', setSearch: 'Einstellungen durchsuchen', setByAdmin: 'vom Administrator festgelegt', setLocked: 'Diese Einstellung ist gesperrt.',
+      setDevice: 'Nur auf diesem Gerät', setReset: 'Zurücksetzen', setResetGroup: 'Gruppe zurücksetzen', setResetText: 'Alle Einstellungen in „{0}“ auf die Vorgabe zurücksetzen?',
+      setResetAll: 'Alles zurücksetzen', setResetAllText: 'Alle Einstellungen auf die Vorgabe zurücksetzen?', setExport: 'Sichern', setImport: 'Einlesen', setImported: '{0} Einstellungen eingelesen',
+      setBadFile: 'Das ist keine gültige Einstellungs-Datei.', setMore: 'Mehr Einstellungen', setLess: 'Weniger', setNothing: 'Nichts gefunden', setPreview: 'Vorschau: so sehen Titel und Knöpfe aus',
+      setStatsRec: 'Hörstatistik aufzeichnen an/aus', setRecOn: 'Aufzeichnung ist an', setRecOff: 'Aufzeichnung ist aus', setStatsDel: 'Hörstatistik löschen',
+      setStatsDelText: 'Deine gespeicherte Hörstatistik wird vom Server gelöscht.', setDeleted: 'Gelöscht', sleepUsual: 'Vorgabe: {0} Minuten', offLimit: 'Speichergrenze erreicht. Entferne Downloads oder erhöhe die Grenze in den Einstellungen.',
+      previewBtn: 'Reinhören', previewTip: 'Hör in die Songs dieses Künstlers rein', previewStop: 'Vorschau stoppen ({0}/{1})',
         aliasMenu: 'Such-Aliasse', aliasTitle: 'Such-Aliasse', aliasIntro: 'Begriffe, die bei der Suche dasselbe bedeuten. Pro Zeile eine Gruppe, die Begriffe durch Komma getrennt, z. B. „drei ???, drei Fragezeichen“. Die Suche findet dann beide Schreibweisen, in beide Richtungen.', aliasPh: 'drei ???, drei Fragezeichen', aliasAdd: 'Alias hinzufügen', aliasSaved: 'Such-Aliasse gespeichert',
         dupDelTitle: 'Datei wirklich löschen?', dupDelWarn: 'Achtung: Damit löschst du die Musikdatei endgültig von der Festplatte des Servers. Das lässt sich nicht rückgängig machen.', dupThis: 'Wird gelöscht', dupKeep: 'Bleibt', dupSwitchDel: 'Stattdessen löschen', dupSwitchKeep: 'Doch behalten', dupDeleteN: '{0} Dateien löschen', durH: '{0} Std.', durM: '{0} Min.', durS: '{0} Sek.', delFileFolder: 'Datei gelöscht, dazu Cover und der leere Albumordner', delFilesDone: '{0} Dateien gelöscht', dupSize: 'Größe', dupLen: 'Länge', dupBit: 'Qualität', dupFmt: 'Format', dupDiff: 'Unterschiede (Bleibt ↔ Wird gelöscht):', dupNoDiff: 'Keine Unterschiede bei Größe, Länge und Qualität.',
         dupCapped: 'Es werden nur die ersten {0} Gruppen angezeigt. Wähle mehr Merkmale, um die Liste einzugrenzen.', follow: 'Folgen', following: 'Folge ich', followOn: 'Du folgst jetzt {0}.', followOff: 'Du folgst {0} nicht mehr.', followFail: 'Folgen ist fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.', shelfGone: 'Diese Ansicht gibt es nach dem Neuladen der Seite nicht mehr. Öffne die Reihe bitte noch einmal.',
@@ -8780,7 +9095,13 @@
       en: {
         homeSmart: 'Smart playlists', homeSmartSub: 'Rules instead of fixed tracks – the list fills itself',
         homeGenres: 'Genres', homeGenresAll: 'Show all', seeAll: 'Show all', dupTitle: 'Duplicate files', dupIntro: 'Searches the music library for files that match in the chosen properties. Tapping a file opens its album; the red trash can deletes the file from the hard disk after a warning.', dupCTitle: 'Title', dupCArtist: 'Artist', dupCAlbum: 'Album', dupCDur: 'Length (to the second)', dupStart: 'Start search', dupAgain: 'Search again', dupReading: '{0} tracks read …', dupFound: '{0} duplicate tracks in {1} files (of {2} tracks).', dupNone: 'No duplicate files found ({0} tracks checked).', albSortBy: 'Sort', albSort_auto: 'Automatic (episode number, else newest)', albSort_num: 'Episode number', albSort_new: 'Newest first', albSort_old: 'Oldest first', albSort_az: 'A–Z',
-        previewBtn: 'Preview', previewTip: 'Listen to a short preview of this artist\'s songs', previewStop: 'Stop preview ({0}/{1})',
+        setTitle: 'Music Look settings', setSearch: 'Search settings', setByAdmin: 'set by the administrator', setLocked: 'This setting is locked.',
+      setDevice: 'This device only', setReset: 'Reset', setResetGroup: 'Reset group', setResetText: 'Reset all settings in "{0}" to their defaults?',
+      setResetAll: 'Reset all', setResetAllText: 'Reset all settings to their defaults?', setExport: 'Export', setImport: 'Import', setImported: '{0} settings imported',
+      setBadFile: 'This is not a valid settings file.', setMore: 'More settings', setLess: 'Fewer', setNothing: 'Nothing found', setPreview: 'Preview: this is how tracks and buttons look',
+      setStatsRec: 'Listening statistics on/off', setRecOn: 'Recording is on', setRecOff: 'Recording is off', setStatsDel: 'Delete listening statistics',
+      setStatsDelText: 'Your stored listening statistics will be deleted from the server.', setDeleted: 'Deleted', sleepUsual: 'Default: {0} minutes', offLimit: 'Storage limit reached. Remove downloads or raise the limit in the settings.',
+      previewBtn: 'Preview', previewTip: 'Listen to a short preview of this artist\'s songs', previewStop: 'Stop preview ({0}/{1})',
         aliasMenu: 'Search aliases', aliasTitle: 'Search aliases', aliasIntro: 'Terms that mean the same thing when searching. One group per line, terms separated by commas, e.g. "drei ???, drei Fragezeichen". Searching for one finds both spellings, in both directions.', aliasPh: 'drei ???, drei Fragezeichen', aliasAdd: 'Add alias', aliasSaved: 'Search aliases saved',
         dupDelTitle: 'Really delete this file?', dupDelWarn: 'Warning: this permanently deletes the music file from the server\'s hard disk. This cannot be undone.', dupThis: 'Will be deleted', dupKeep: 'Stays', dupSwitchDel: 'Delete this one instead', dupSwitchKeep: 'Keep after all', dupDeleteN: 'Delete {0} files', durH: '{0} h', durM: '{0} min', durS: '{0} s', delFileFolder: 'File deleted, along with the cover and the empty album folder', delFilesDone: '{0} files deleted', dupSize: 'Size', dupLen: 'Length', dupBit: 'Quality', dupFmt: 'Format', dupDiff: 'Differences (Stays ↔ Will be deleted):', dupNoDiff: 'No differences in size, length or quality.',
         dupCapped: 'Only the first {0} groups are shown. Choose more properties to narrow the list.', follow: 'Follow', following: 'Following', followOn: 'You now follow {0}.', followOff: 'You no longer follow {0}.', followFail: 'Could not follow. Check the connection and try again.', shelfGone: 'This view is gone after reloading the page. Please open the row again.',
@@ -9429,7 +9750,238 @@
   })();
 
   // Ruft die zusaetzlichen Seiten auf (Aufruf aus der Routenverwaltung)
+  /* ---------- Einstellungen: Seite und Wirkung ---------- */
+  var seekBound = false;
+  // Setzt alles, was ueber Klassen und Stile wirkt. Laeuft beim Zeigen und Verbergen der Ansicht und nach jeder Aenderung.
+  function applyPrefs() {
+    var lang = Cfg.get('language');
+    LANG = lang === 'auto' ? NAV_LANG : lang;
+    if (ML.setLang) ML.setLang(LANG);
+    document.documentElement.style.setProperty('--ml-accent', Cfg.get('accent') || ML.config().accentColor);
+    var cls = document.body.classList;
+    [['density', ['compact', 'large']], ['radius', ['square', 'round']], ['tileSize', ['small', 'large']], ['lyricsSize', ['small', 'large']]].forEach(function (p) {
+      p[1].forEach(function (v) { cls.toggle('ml-p-' + p[0] + '-' + v, Cfg.get(p[0]) === v); });
+    });
+    [['noanim', !Cfg.get('animations')], ['black', Cfg.get('background') === 'black'], ['nocovers', !Cfg.get('rowCovers')], ['noalbum', !Cfg.get('colAlbum')],
+      ['nodur', !Cfg.get('colDuration')], ['ly-center', Cfg.get('lyricsAlign') === 'center'], ['ly-plain', !Cfg.get('lyricsHighlight')], ['nojamav', !Cfg.get('jamAvatars')]
+    ].forEach(function (p) { cls.toggle('ml-p-' + p[0], p[1]); });
+    var hidden = Cfg.get('hideButtons').split(',');
+    Cfg.byKey('hideButtons').o.forEach(function (o) { cls.toggle('ml-p-hide-' + o[0], hidden.indexOf(o[0]) >= 0); });
+    var size = cls.contains('ml-app-on') ? { small: '87.5%', large: '112.5%' }[Cfg.get('fontSize')] : '';
+    document.documentElement.style.fontSize = size || '';
+  }
+  // Sprungweite in Sekunden fuer den laufenden Titel (0 = aus, wie bisher)
+  function seekStep() { var own = Cfg.get('bookSeek'); return +(own !== '0' && playingBook() ? own : Cfg.get('seekStep')) || 0; }
+  Cfg.on(function (k) {
+    applyPrefs();
+    applySpeed();
+    if (typeof Player !== 'undefined' && Player && Player.prefsChanged) Player.prefsChanged();
+    if (k === undefined && state.key === 'aux|settings' && content) showSettings(content);
+  });
+
+  var setUi = { q: '', group: 'look', more: {} };
+  function showSettings(host) {
+    var top = scroller ? scroller.scrollTop : 0;
+    host.textContent = '';
+    var page = el('div', 'ml-set');
+    var head = el('div', 'ml-set-head');
+    head.appendChild(iconBtn('back', t('back'), '', leaveDetail));
+    head.appendChild(el('h1', 'ml-set-title', t('setTitle')));
+    page.appendChild(head);
+    var search = el('input', 'ml-set-search');
+    search.type = 'search'; search.placeholder = t('setSearch'); search.value = setUi.q;
+    search.setAttribute('aria-label', t('setSearch'));
+    page.appendChild(search);
+    var cols = el('div', 'ml-set-cols'), nav = el('div', 'ml-set-nav'), body = el('div', 'ml-set-body');
+    add(cols, nav, body);
+    page.appendChild(cols);
+    host.appendChild(page);
+    function redraw() { showSettings(host); }
+    var words = function (e) { return (e.de + ' ' + e.en + ' ' + (e.hd || '') + ' ' + (e.he || '')).toLowerCase(); };
+    function txt(e) { return LANG === 'de' ? e.de : e.en; }
+    function optTxt(o) { return LANG === 'de' ? o[1] : o[2]; }
+    function change(k, v) { if (!Cfg.set(k, v)) toast(t('setLocked')); redraw(); }
+
+    function control(e) {
+      var v = Cfg.get(e.k), locked = Cfg.locked(e.k), box = el('div', 'ml-set-ctl');
+      if (e.type === 'bool') {
+        var sw = btn('ml-eq-switch ml-set-switch' + (v ? ' ml-on' : ''));
+        sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', v ? 'true' : 'false'); sw.setAttribute('aria-label', txt(e));
+        var kn = el('span', 'ml-eq-toggle'); kn.appendChild(el('span', 'ml-eq-toggle-dot')); sw.appendChild(kn);
+        sw.disabled = locked;
+        sw.addEventListener('click', function () { change(e.k, !Cfg.get(e.k)); });
+        box.appendChild(sw);
+      } else if (e.type === 'choice') {
+        var sel = el('select', 'ml-set-select');
+        sel.setAttribute('aria-label', txt(e));
+        e.o.forEach(function (o) { var op = el('option', null, optTxt(o)); op.value = o[0]; sel.appendChild(op); });
+        sel.value = v; sel.disabled = locked;
+        sel.addEventListener('change', function () { change(e.k, sel.value); });
+        box.appendChild(sel);
+      } else if (e.type === 'color') {
+        var col = el('input', 'ml-set-color');
+        col.type = 'color'; col.value = v || ML.config().accentColor; col.disabled = locked;
+        col.setAttribute('aria-label', txt(e));
+        col.addEventListener('input', function () { if (Cfg.set(e.k, col.value)) applyPrefs(); });
+        col.addEventListener('change', redraw);
+        box.appendChild(col);
+      } else {
+        // 'set' speichert die ausgeblendeten Eintraege, 'order' die sichtbaren in ihrer Reihenfolge; angehakt ist immer "sichtbar"
+        var order = e.type === 'order', have = v ? v.split(',') : [];
+        var items = e.o.slice();
+        if (order) items.sort(function (a, b) { var x = have.indexOf(a[0]), y = have.indexOf(b[0]); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y); });
+        var list = el('div', 'ml-set-list');
+        var save = function () {
+          var keys = ML.qsa('.ml-set-item', list).filter(function (r) { return r.querySelector('input').checked === order; }).map(function (r) { return r.dataset.key; });
+          change(e.k, keys.join(','));
+        };
+        var move = function (row, to) {
+          var all = ML.qsa('.ml-set-item', list);
+          if (to < 0 || to >= all.length) return;
+          list.insertBefore(row, to > all.indexOf(row) ? all[to].nextSibling : all[to]);
+          save();
+        };
+        items.forEach(function (o) {
+          var row = el('div', 'ml-set-item');
+          row.dataset.key = o[0];
+          var lab = el('label', 'ml-set-check'), cb = el('input');
+          cb.type = 'checkbox'; cb.checked = order ? have.indexOf(o[0]) >= 0 : have.indexOf(o[0]) < 0; cb.disabled = locked;
+          cb.addEventListener('change', save);
+          add(lab, cb, el('span', null, optTxt(o)));
+          if (order && !locked) {
+            var grip = iconBtn('drag', t('dragHandle'), 'ml-drag-handle'); grip.tabIndex = -1;
+            add(row, grip, lab,
+              iconBtn('up_arrow', t('moveUp'), '', function () { move(row, ML.qsa('.ml-set-item', list).indexOf(row) - 1); }),
+              iconBtn('down_arrow', t('moveDown'), '', function () { move(row, ML.qsa('.ml-set-item', list).indexOf(row) + 1); }));
+          } else row.appendChild(lab);
+          list.appendChild(row);
+        });
+        if (order && !locked) dragSort(list, { rowSel: '.ml-set-item', handleSel: '.ml-drag-handle', enabled: function () { return true; }, done: function (rows, moved) { move(moved, rows.indexOf(moved)); } });
+        box.appendChild(list);
+      }
+      return box;
+    }
+
+    function row(e) {
+      var changed = Cfg.changed(e.k), r = el('div', 'ml-set-row' + (changed ? ' ml-changed' : '') + (e.type === 'set' || e.type === 'order' ? ' ml-set-wide' : ''));
+      r.dataset.key = e.k;
+      var tx = el('div', 'ml-set-text');
+      var name = el('div', 'ml-set-name', txt(e));
+      if (Cfg.locked(e.k)) name.appendChild(el('span', 'ml-set-lock', ' 🔒 ' + t('setByAdmin')));
+      tx.appendChild(name);
+      var hint = LANG === 'de' ? e.hd : e.he;
+      if (hint) tx.appendChild(el('div', 'ml-set-hint', hint));
+      if (e.dev && !Cfg.locked(e.k)) {
+        var dl = el('label', 'ml-set-device'), dc = el('input');
+        dc.type = 'checkbox'; dc.checked = Cfg.onDevice(e.k);
+        dc.addEventListener('change', function () { Cfg.setOnDevice(e.k, dc.checked); redraw(); });
+        add(dl, dc, el('span', null, t('setDevice')));
+        tx.appendChild(dl);
+      }
+      if (changed) {
+        var rs = btn('ml-set-reset', t('setReset'));
+        rs.addEventListener('click', function () { Cfg.reset(e.k); redraw(); });
+        tx.appendChild(rs);
+      }
+      add(r, tx, control(e));
+      return r;
+    }
+
+    function action(label, run, danger) {
+      var b = btn('ml-pill ml-flat ml-set-action' + (danger ? ' ml-danger-pill' : ''), label);
+      b.addEventListener('click', run);
+      return b;
+    }
+    // Aktionen, die kein Wert aus der Tabelle sind
+    function actions(g) {
+      if (g === 'play') return [action(t('eqTitle'), openEqualizer)];
+      if (g === 'nav') return [action(t('aliasMenu'), openAliases)];
+      if (g === 'extra') return [action(t('logMenu'), openLog), action(t('perfMenu'), openPerf), action(t('mClassic'), function () { setClassic(true); })];
+      if (g !== 'privacy') return [];
+      return [
+        action(t('setStatsRec'), function () {
+          Listen.load(true).then(function (L) {
+            var on = L.recording === false;
+            return Listen.record(on).then(function () { toast(t(on ? 'setRecOn' : 'setRecOff')); });
+          }).then(null, function () { toast(t('editFailed')); });
+        }),
+        action(t('setStatsDel'), function () {
+          confirmSheet(t('setStatsDel'), t('setStatsDelText'), t('setStatsDel'), true).then(function (ok) {
+            if (ok) Listen.erase().then(function () { toast(t('setDeleted')); }, function () { toast(t('editFailed')); });
+          });
+        })
+      ];
+    }
+
+    function draw() {
+      var q = setUi.q.trim().toLowerCase();
+      nav.textContent = ''; body.textContent = '';
+      page.classList.toggle('ml-set-searching', !!q);
+      Cfg.groups.forEach(function (g) {
+        var key = g[0], name = LANG === 'de' ? g[1] : g[2];
+        var entries = Cfg.table.filter(function (e) { return e.g === key && (!q || words(e).indexOf(q) >= 0); });
+        var acts = q ? [] : actions(key);
+        if (!entries.length && !acts.length) return;
+        var nb = btn('ml-set-navbtn' + (setUi.group === key ? ' ml-on' : ''), name);
+        nb.addEventListener('click', function () { setUi.group = key; draw(); });
+        nav.appendChild(nb);
+        var sec = el('section', 'ml-set-group' + (setUi.group === key ? ' ml-on' : ''));
+        sec.dataset.group = key;
+        sec.appendChild(el('h2', 'ml-set-gtitle', name));
+        if (key === 'look' && !q) {
+          var pv = el('div', 'ml-set-preview');
+          add(pv, el('div', 'ml-set-preview-cover'), el('div', 'ml-set-preview-text', t('setPreview')), el('span', 'ml-pill ml-primary', t('play')));
+          sec.appendChild(pv);
+        }
+        var rare = entries.filter(function (e) { return ADVANCED[e.k]; });
+        entries.forEach(function (e) { if (q || !ADVANCED[e.k]) sec.appendChild(row(e)); });
+        if (!q && rare.length) {
+          var more = btn('ml-set-more', t(setUi.more[key] ? 'setLess' : 'setMore'));
+          more.addEventListener('click', function () { setUi.more[key] = !setUi.more[key]; draw(); });
+          sec.appendChild(more);
+          if (setUi.more[key]) rare.forEach(function (e) { sec.appendChild(row(e)); });
+        }
+        if (acts.length) { var ab = el('div', 'ml-set-actions'); acts.forEach(function (a) { ab.appendChild(a); }); sec.appendChild(ab); }
+        if (!q && entries.length) {
+          sec.appendChild(action(t('setResetGroup'), function () {
+            confirmSheet(t('setResetGroup'), t('setResetText', name), t('setReset'), true).then(function (ok) { if (ok) { entries.forEach(function (e) { Cfg.reset(e.k); }); redraw(); } });
+          }));
+        }
+        body.appendChild(sec);
+      });
+      if (!body.firstChild) body.appendChild(el('p', 'ml-muted ml-pad', t('setNothing')));
+    }
+    search.addEventListener('input', function () { setUi.q = search.value; draw(); });
+    draw();
+
+    var foot = el('div', 'ml-set-foot');
+    var file = el('input');
+    file.type = 'file'; file.accept = '.json,application/json'; file.hidden = true;
+    file.addEventListener('change', function () {
+      var f = file.files[0];
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { var n = Cfg.importAll(String(rd.result)); toast(n < 0 ? t('setBadFile') : t('setImported', n)); redraw(); };
+      rd.onerror = function () { toast(t('setBadFile')); };
+      if (f.size > 100000) toast(t('setBadFile')); else rd.readAsText(f);
+    });
+    add(foot, action(t('setExport'), function () {
+      var a = el('a');
+      a.href = URL.createObjectURL(new Blob([Cfg.exportAll()], { type: 'application/json' }));
+      a.download = 'musiclook-settings.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+    }), action(t('setImport'), function () { file.click(); }), action(t('setResetAll'), function () {
+      confirmSheet(t('setResetAll'), t('setResetAllText'), t('setReset'), true).then(function (ok) { if (ok) { Cfg.table.forEach(function (e) { Cfg.reset(e.k); }); redraw(); } });
+    }, true), file);
+    page.appendChild(foot);
+    if (scroller) scroller.scrollTop = top;
+  }
+  // Selten gebraucht: erst nach "Mehr Einstellungen" zu sehen
+  var ADVANCED = { radius: 1, background: 1, colAlbum: 1, colDuration: 1, barTap: 1, swipe: 1, seekStep: 1, gapMin: 1, resume: 1, lyricsHighlight: 1, bookNoGap: 1, dlCleanup: 1, jamAvatars: 1 };
+
   function showAuxView(host, seq, kind, k) {
+    if (kind === 'settings') { showSettings(host); return; }
     if (Net.offline()) { OFFV.unavailable(host); return; }
     if (kind === 'shelf') showShelfView(host, seq, String(k || ''));
     else if (kind === 'genres') showGenresView(host, seq);
@@ -9523,6 +10075,8 @@
         b.addEventListener('click', function () { ui.close(); run(); });
         ui.sheet.appendChild(b);
       }
+      var usual = +Cfg.get('sleepDefault');
+      if (usual) item('moon', t('sleepUsual', usual), function () { start(usual); });
       [5, 10, 15, 30, 45, 60].forEach(function (m) { item('moon', t('sleepMin', m), function () { start(m); }); });
       item('moon', t('sleepEnd'), startTrack, st && st.mode === 'track');
       if (st) item('close', t('sleepOff'), function () { cancel(false); });
@@ -10669,6 +11223,23 @@
       if (kind === 'stop') reported = null;
       call('POST', path, null, body).then(null, function () { /* Melden ist nur eine Zugabe */ });
     }
+    var lastRemote = '', lastRemoteAt = 0;
+    function remote(d) {
+      if (!streaming || !aud || !d) return;
+      var key = JSON.stringify(d), c = d.Command;
+      if (key === lastRemote && Date.now() - lastRemoteAt < 500) return;   // dieselbe Meldung kommt ueber zwei Wege an
+      lastRemote = key; lastRemoteAt = Date.now();
+      var start = function () { var p = aud.play(); if (p && p.catch) p.catch(function () { Player.repaint(); }); };
+      if (c === 'Pause') aud.pause();
+      else if (c === 'Unpause') start();
+      else if (c === 'PlayPause') { if (aud.paused) start(); else aud.pause(); }
+      else if (c === 'NextTrack') advance(1);
+      else if (c === 'PreviousTrack') { if (aud.currentTime > 3) aud.currentTime = 0; else advance(-1); }
+      else if (c === 'Seek' && d.SeekPositionTicks != null) aud.currentTime = d.SeekPositionTicks / 1e7;
+      else if (c === 'Stop') { stop(); return; }
+      else return;
+      report('progress');
+    }
     // Titel an die Warteschlange haengen (atNext: direkt hinter den laufenden)
     function addIds(ids, atNext) {
       if (!streaming) return Promise.resolve(false);
@@ -10683,7 +11254,7 @@
       });
     }
     return {
-      startStream: startStream, addIds: addIds, streaming: function () { return streaming; },
+      startStream: startStream, addIds: addIds, streaming: function () { return streaming; }, remote: remote,
       startIds: startIds, stop: stop, audio: function () { return aud; }, active: function () { return active; },
       recentlyStarted: function () { return Date.now() - P.startedAt < 4000; },
       offlineIds: offlineIds, session: session, itemFor: itemFor, itemOf: itemOf, preload: preload, coverUrl: coverUrl,
@@ -10705,7 +11276,7 @@
     var panels = [], queuePanel = null, lyPanel = null, lyPanelIdx = -2, lyricIdx = -2, extrasFor = '', compact = false, scrollQueued = false;
     var queueNames = {}, lyricCache = {}, artistCache = {};
     var bar = null, np = null, barCoverId = '', npCoverId = '', npFor = '', seekingBar = false, npHidden = false;
-    try { npHidden = window.localStorage.getItem('ml.np') === '0'; } catch (e) { npHidden = false; }
+    npHidden = !Cfg.get('rightPanel');
 
     // Gewaehltes Wiedergabegeraet (nur fuer diesen Tab gemerkt)
     try {
@@ -10756,7 +11327,7 @@
 
     // auto = true: Das Geraet wurde nicht gewaehlt, sondern automatisch uebernommen, weil dort Musik laeuft (wird nicht gemerkt).
     function setTarget(id, name, auto) {
-      P.targetId = id || null; P.targetName = id ? (name || '') : ''; P.misses = 0; P.auto = !!(id && auto); autoMiss = 0;
+      P.targetId = id || null; P.targetName = id ? (name || '') : ''; P.misses = 0; P.auto = !!(id && auto); autoMiss = 0; P.cmdId = null;
       try {
         if (id && !auto) window.sessionStorage.setItem('ml.target', JSON.stringify({ id: id, name: P.targetName }));
         else window.sessionStorage.removeItem('ml.target');
@@ -10770,7 +11341,7 @@
     var released = '';
     function releaseAuto(defer) {
       if (!P.auto || !P.targetId) return;
-      var old = P.targetId;
+      var old = commandId();
       setTarget(null, '');
       if (defer) { released = old; autoOff = true; setTimeout(function () { if (released === old) finishRelease(false); }, 30000); return; }
       call('POST', 'Sessions/' + old + '/Playing/Stop').catch(function () { /* ignorieren */ });
@@ -10781,6 +11352,36 @@
       if (ok) call('POST', 'Sessions/' + old + '/Playing/Stop').catch(function () { /* ignorieren */ });
       autoOff = false;
       ML.dlog('Anderes Geraet ' + (ok ? 'gestoppt' : 'bleibt unveraendert'));
+    }
+
+    // Befehle brauchen eine Sitzung mit Live-Verbindung; hat die spielende keine, nehmen sie die Schwester-Sitzung desselben Geraets.
+    function commandId() { return P.targetId ? P.cmdId || P.targetId : null; }
+    function controllable(x) { return x.SupportsRemoteControl !== false; }
+    function twin(x, list) {
+      return list.filter(function (y) {
+        return y.Id !== x.Id && controllable(y) && y.Client === x.Client && y.DeviceName === x.DeviceName && x.DeviceId && y.DeviceId &&
+          (y.DeviceId.indexOf(x.DeviceId) === 0 || x.DeviceId.indexOf(y.DeviceId) === 0);
+      })[0] || null;
+    }
+    function useCommands(x, list) { var t2 = controllable(x) ? null : twin(x, list); P.cmdId = t2 ? t2.Id : null; }
+    // Ein Geraet ohne Live-Verbindung zaehlt nur, solange es gerade erst gemeldet hat (Serverzeit gegen Serverzeit).
+    function alive(x, now) { return controllable(x) || now - Date.parse(x.LastPlaybackCheckIn || 0) < 45000; }
+    function serverNow(list) { return list.reduce(function (n, x) { var d = Date.parse(x.LastActivityDate || 0) || 0; return d > n ? d : n; }, 0) || Date.now(); }
+    // Die Live-Verbindung dieses Geraets wieder aufbauen (sie geht am Handy im Hintergrund oft verloren): ohne sie kann
+    // kein anderes Geraet die Wiedergabe hier steuern.
+    var wokeAt = 0;
+    function wake() {
+      if (Date.now() - wokeAt < 10000) return;
+      wokeAt = Date.now();
+      var c = ML.client();
+      try { if (c && c.ensureWebSocket) c.ensureWebSocket(); } catch (e) { ML.dlog('Live-Verbindung: ' + (e && e.message)); }
+    }
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && running) { wokeAt = 0; wake(); kick(); } });
+    function allSessions() {
+      return call('GET', 'Sessions').then(function (r) {
+        var me = nid(uid());
+        return (r || []).filter(function (x) { return nid(x.UserId) === me; });
+      });
     }
 
     function sessionsOfUser() {
@@ -10796,30 +11397,34 @@
       if (OFFPLAY.active()) { var ls = OFFPLAY.session(); if (ls) return Promise.resolve(ls); }
       if (Net.offline()) return Promise.reject(offlineError());
       if (P.targetId && !P.auto) {
-        return call('GET', 'Sessions', { ControllableByUserId: uid() }).then(function (r) {
-          var s = (r || []).filter(function (x) { return x.Id === P.targetId; })[0] || null;
-          if (s) { P.misses = 0; P.targetName = deviceLabel(s); return s; }
+        return allSessions().then(function (list) {
+          var s = list.filter(function (x) { return x.Id === P.targetId; })[0] || null;
+          if (s && (controllable(s) || s.NowPlayingItem || twin(s, list))) { P.misses = 0; P.targetName = deviceLabel(s); useCommands(s, list); return s; }
           if (++P.misses >= 3) { setTarget(null); return mySession(); }   // Zielgeraet nicht mehr erreichbar
           return P.session;
         });
       }
       var here = thisDeviceId();
       if (!here) return mySession();
-      return sessionsOfUser().then(function (list) {
-        var mine = ML.pickSession(list.filter(function (x) { return x.DeviceId === here; }));
+      return allSessions().then(function (list) {
+        // eigene Sitzung wie bisher (mit Live-Verbindung); ohne sie nur, wenn hier laut Server gerade etwas laeuft
+        var mine = ML.pickSession(list.filter(function (x) { return x.DeviceId === here && controllable(x); }));
+        var own = ML.pickSession(list.filter(function (x) { return x.DeviceId === here; }));
+        if (own && !controllable(own) && own.NowPlayingItem) { wake(); if (!mine || !mine.NowPlayingItem) mine = own; }
         function rest() {
         if (mine && mine.NowPlayingItem) { if (P.auto) setTarget(null); autoOff = false; return mine; }
         var cur = P.auto ? list.filter(function (x) { return x.Id === P.targetId; })[0] : null;
-        if (cur && cur.NowPlayingItem) { autoMiss = 0; P.targetName = deviceLabel(cur); return cur; }
+        if (cur && cur.NowPlayingItem) { autoMiss = 0; P.targetName = deviceLabel(cur); useCommands(cur, list); return cur; }
         if (P.auto) {
           if (++autoMiss < 2) return cur || P.session;   // kurze Luecke (Titelwechsel) ueberbruecken
           setTarget(null);
         }
         if (!autoOff && !transferBusy) {
+          var now = serverNow(list), reach = function (x) { return controllable(x) || twin(x, list) ? 1 : 0; };
           var other = list.filter(function (x) {
-            return x.DeviceId !== here && x.SupportsRemoteControl !== false && canPlayAudio(x) && x.NowPlayingItem && x.NowPlayingItem.MediaType === 'Audio';
-          }).sort(function (a, b) { return String(b.LastActivityDate || '') < String(a.LastActivityDate || '') ? -1 : 1; })[0];
-          if (other) { setTarget(other.Id, deviceLabel(other), true); return other; }
+            return x.DeviceId !== here && canPlayAudio(x) && x.NowPlayingItem && x.NowPlayingItem.MediaType === 'Audio' && alive(x, now);
+          }).sort(function (a, b) { return reach(b) - reach(a) || (String(b.LastActivityDate || '') < String(a.LastActivityDate || '') ? -1 : 1); })[0];
+          if (other) { setTarget(other.Id, deviceLabel(other), true); useCommands(other, list); return other; }
         }
         return mine || mySession().then(function (m) { return m && m.OwnId ? m : null; }, function () { return null; });   // Schwester-Sitzung: Server blendet die eigene Sitzung aus
         }
@@ -10893,7 +11498,7 @@
       return fetchState().then(function (cur) {
         var srcId = cur && cur.Id;
         if (srcId && srcId === target.Id) return true;
-        var oldId = P.targetId, oldName = P.targetName, oldAuto = P.auto;
+        var oldId = P.targetId, oldName = P.targetName, oldAuto = P.auto, oldCmd = P.cmdId;
         var np = cur && cur.NowPlayingItem;
         var ps = (cur && cur.PlayState) || {};
         var q = cur ? (cur.NowPlayingQueue || []).map(function (x) { return x.Id; }) : [];
@@ -10919,7 +11524,7 @@
             kick();
             return false;
           }
-          if (srcId) call('POST', 'Sessions/' + srcId + '/Playing/Stop').catch(function () { /* Quelle war schon still */ });
+          if (srcId) call('POST', 'Sessions/' + (srcId === oldId && oldCmd ? oldCmd : srcId) + '/Playing/Stop').catch(function () { /* Quelle war schon still */ });
           if (ps.IsPaused) setTimeout(function () { command('Playing/Pause').catch(function () { /* ignorieren */ }); }, 1500);
           if (ps.RepeatMode && ps.RepeatMode !== 'RepeatNone') {
             setTimeout(function () { command('Command', null, { Name: 'SetRepeatMode', Arguments: { RepeatMode: ps.RepeatMode } }).catch(function () { /* ignorieren */ }); }, 1800);
@@ -11009,7 +11614,10 @@
       add(txt, ui.miniTitle, ui.miniSub, ui.miniDev);
       ui.miniText = txt;
       add(open, ui.miniCover, txt);
-      open.addEventListener('click', openFull);
+      open.addEventListener('click', function () {
+        if (Cfg.get('barTap') === 'play' && P.item && isPaused()) playPress();
+        openFull();
+      });
       attachSwipe(open, function () { return [ui.miniCover, ui.miniText]; });
       ui.miniDevBtn = iconBtn('devices', t('devices'), 'ml-mini-devbtn', openDevices);
       ui.miniToggle = iconBtn('play', t('play'), 'ml-mini-play', playPress);
@@ -11045,7 +11653,7 @@
     }
     function setNpHidden(on) {
       npHidden = on;
-      try { window.localStorage.setItem('ml.np', on ? '0' : '1'); } catch (e) { /* ignorieren */ }
+      Cfg.set('rightPanel', !on);
       paint();
     }
 
@@ -11553,7 +12161,7 @@
         skip(dir > 0 ? 'NextTrack' : 'PreviousTrack');
       }
       host.addEventListener('pointerdown', function (e) {
-        if (e.pointerType === 'mouse' || e.isPrimary === false || !P.item || swipePend) { st = null; return; }
+        if (e.pointerType === 'mouse' || e.isPrimary === false || !P.item || swipePend || !Cfg.get('swipe')) { st = null; return; }
         st = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, on: false, dx: 0 };
       });
       host.addEventListener('pointermove', function (e) {
@@ -11642,9 +12250,32 @@
       if (OFFPLAY.active()) { OFFPLAY.setRepeat(next); return; }
       command('Command', null, { Name: 'SetRepeatMode', Arguments: { RepeatMode: next } }).then(function () { kick(); });
     }
+    function prefsChanged() {
+      var hide = !Cfg.get('rightPanel');
+      if (hide !== npHidden) npHidden = hide;
+      if (P.item) paint();
+    }
+    // Knoepfe kennzeichnen, damit "Ausgeblendete Knoepfe" wirkt; Sprungweite an Sperrbildschirm und Medientasten.
+    function prefsPaint() {
+      [['shuffle', ['shuffle', 'bShuffle']], ['repeat', ['repeat', 'bRepeat']], ['fav', ['fullFav', 'barFav']], ['devices', ['devBtn', 'bDevBtn', 'miniDevBtn']],
+        ['share', ['shareBtn']], ['queue', ['queueBtn', 'bQueue']], ['lyrics', ['bLyrics']], ['speed', ['speedBtn', 'bSpeed']]].forEach(function (p) {
+        p[1].forEach(function (n) { if (ui[n] && ui[n].classList) ui[n].classList.add('ml-k-' + p[0]); });
+      });
+      if (!('mediaSession' in navigator)) return;
+      var step = seekStep();
+      if (!step && !seekBound) return;
+      seekBound = !!step;
+      try {
+        navigator.mediaSession.setActionHandler('seekbackward', step ? function () { seekTo(Math.max(0, position() - seekStep())); } : null);
+        navigator.mediaSession.setActionHandler('seekforward', step ? function () { seekTo(position() + seekStep()); } : null);
+      } catch (e) { /* nicht unterstuetzt */ }
+    }
+    var pendingShuffle = null;   // gerade geschaltet: bis der Server es meldet, gilt der gewaehlte Stand
+    function expectShuffle(on) { pendingShuffle = { want: on, until: Date.now() + 9000 }; P.shuffle = on; paint(); syncPlayButtons(); }
     function setShuffle(on) {
-      P.shuffle = on; paint();
+      P.shuffle = on; paint(); syncPlayButtons();
       if (OFFPLAY.active()) { OFFPLAY.setShuffle(on); return; }
+      expectShuffle(on);
       command('Command', null, { Name: 'SetShuffleQueue', Arguments: { ShuffleMode: on ? 'Shuffle' : 'Sorted' } }).then(function () { kick(); });
     }
     function setVolume(v) {
@@ -11920,7 +12551,7 @@
         kids[i].classList.toggle('ml-past', cur >= 0 && i < cur);
       }
       var d = cur >= 0 ? kids[cur] : null;
-      if (d && d.scrollIntoView) { try { d.scrollIntoView({ block: 'center', behavior: jump ? 'auto' : 'smooth' }); } catch (e) { d.scrollIntoView(); } }
+      if (d && d.scrollIntoView && (jump || Cfg.get('lyricsScroll'))) { try { d.scrollIntoView({ block: 'center', behavior: jump ? 'auto' : 'smooth' }); } catch (e) { d.scrollIntoView(); } }
     }
 
     /* ---------- Songtext gross (wie bei Spotify): ganze Seite in der Farbe des Covers, grosse Zeilen, aktuelle Zeile hell ---------- */
@@ -12023,7 +12654,7 @@
         kids[i].classList.toggle('ml-past', cur >= 0 && i < cur);
       }
       var node = cur >= 0 ? kids[cur] : null;
-      if (node && (jump || Date.now() > lyUserScroll)) {
+      if (node && (jump || (Date.now() > lyUserScroll && Cfg.get('lyricsScroll')))) {
         // aktuelle Zeile in das obere Drittel holen (wie bei Spotify), nicht ganz in die Mitte
         var br = lyFull.body.getBoundingClientRect(), nr = node.getBoundingClientRect();
         var target = lyFull.body.scrollTop + (nr.top - br.top) - br.height * 0.3;
@@ -12536,6 +13167,7 @@
           heroCoverId = id;
           if (queuePanel) renderQueue(true);
         }
+        prefsPaint();
         swapIcon(ui.play, paused ? 'play' : 'pause', paused ? t('play') : t('pause'));
         swapIcon(ui.cmpPlay, paused ? 'play' : 'pause', paused ? t('play') : t('pause'));
         swapIcon(ui.fullFav, P.fav ? 'heart' : 'heart_o', P.fav ? t('mUnlike') : t('mLike'));
@@ -12753,13 +13385,21 @@
       if (g === undefined) { Gapskip.load([id]); return; }
       if (!g) return;
       var cat = catMemo[id];
-      if (cat !== undefined && !isMusicCat(cat)) return;
-      var p = position(), d = duration();
+      if (Cfg.get('bookNoGap')) {
+        // Sprechpausen: erst handeln, wenn nachgeschaut ist, ob es ein Hoerbuch oder Podcast ist (einmal je Titel)
+        if (cat === undefined && asked[id] !== 2) {
+          if (!asked[id]) { asked[id] = 1; var seen = function () { asked[id] = 2; }; itemCat(id).then(seen, seen); }
+          return;
+        }
+        if (cat !== undefined && !isMusicCat(cat)) return;
+      }
+      var p = position(), d = duration(), min = +Cfg.get('gapMin');
+      var minLead = min > 0.5 ? min : 0.4, minTrail = min > 0.5 ? min : 0.5;
       if (!gapState.lead) {
-        if (g[0] >= 0.4 && p < g[0] - 0.2 && p < 15) { gapState.lead = true; ML.dlog('Luecke: ' + g[0].toFixed(1) + ' s Stille am Anfang uebersprungen (' + id + ')'); seekTo(Math.max(0, g[0] - 0.05)); return; }
+        if (g[0] >= minLead && p < g[0] - 0.2 && p < 15) { gapState.lead = true; ML.dlog('Luecke: ' + g[0].toFixed(1) + ' s Stille am Anfang uebersprungen (' + id + ')'); seekTo(Math.max(0, g[0] - 0.05)); return; }
         if (p > 1) gapState.lead = true;
       }
-      if (!gapState.trail && g[1] >= 0.5 && d > g[0] + g[1] + 5 && p >= d - g[1] + 0.3 && p < d - 0.05) {
+      if (!gapState.trail && g[1] >= minTrail && d > g[0] + g[1] + 5 && p >= d - g[1] + 0.3 && p < d - 0.05) {
         var q2 = P.queue || [], at2 = queueIndex();
         var hasNext = at2 >= 0 && (at2 < q2.length - 1 || P.repeat === 'RepeatAll');
         if (P.repeat === 'RepeatOne' || !hasNext) return;
@@ -12821,6 +13461,8 @@
       P.dur = (np.RunTimeTicks || 0) / 1e7;
       P.repeat = ps.RepeatMode || 'RepeatNone';
       P.shuffle = ps.PlaybackOrder === 'Shuffle';
+      if (pendingShuffle && Date.now() < pendingShuffle.until && P.shuffle !== pendingShuffle.want) P.shuffle = pendingShuffle.want;
+      else pendingShuffle = null;
       if (ps.VolumeLevel != null) P.volume = ps.VolumeLevel;
       var own = sentQueue(s, np);
       P.queue = own ? own.map(function (id) { return { Id: id }; }) : (s.NowPlayingQueue || []).map(function (x) { return { Id: x.Id, PlaylistItemId: x.PlaylistItemId }; });
@@ -12848,7 +13490,7 @@
       resolveContext();
       markContext();
       openWanted();
-      if (!isLocal || s.Stream) { if (!isLocal) maybeAutoplay(s); try { Resume.note(resumeSnap()); } catch (e) { /* Weiterhoeren ist nur eine Zugabe */ } }
+      if (!isLocal || s.Stream) { if (!isLocal) maybeAutoplay(s); try { if (Cfg.get('resume')) Resume.note(resumeSnap()); } catch (e) { /* Weiterhoeren ist nur eine Zugabe */ } }
     }
     // Stand fuer "Weiter hoeren": Warteschlange, Titel, Position, Herkunft (siehe resume.js)
     function resumeSnap() {
@@ -13085,7 +13727,7 @@
       contextId: function (forMark) {
         if (forMark && !P.item && !P.ctxId) { var g = ghostRec(); if (g && g.ctx) return nid(g.ctx); }
         return P.ctxId;
-      }, isPlayingNow: function () { return !!P.item && !isPaused(); }, isRunning: function () { return running; }, hasUi: function () { return !!P.item; }, currentId: currentId, refreshFavorite: refreshFavorite,
+      }, isPlayingNow: function () { return !!P.item && !isPaused(); }, isRunning: function () { return running; }, hasUi: function () { return !!P.item; }, currentId: currentId, shuffleOn: function () { return !!P.shuffle; }, prefsChanged: prefsChanged, commandId: commandId, setShuffle: setShuffle, expectShuffle: expectShuffle, refreshFavorite: refreshFavorite,
       open: openFull, close: closeFull, isOpen: function () { return fullOpen; },
       targetId: function () { return P.targetId; }, sessionNow: fetchState, openDevices: openDevices,
       remaining: remaining, fade: fade, pauseNow: pauseNow, gapCancel: gapCancel,
@@ -13341,10 +13983,13 @@
     if (isWide()) { ensureSide(); if (side.parentNode !== root) root.insertBefore(side, scroller); mountDtop(); Player.mount(); if (sideDirty) fillSide(); Player.repaint(); }
     Player.start();
     toggleClassicFab(false);
+    applyPrefs();
+    Cfg.load();
   }
   function hideApp() {
     ML.uncloak();
     if (!root) return;
+    document.documentElement.style.fontSize = '';
     rememberScroll();
     root.hidden = true;
     state.key = '';
@@ -13467,6 +14112,7 @@
     return '';
   }
 
+  var startApplied = false;
   function applyRoute(cfg, route) {
     {
       var spotify = cfg.spotifyHome !== false;
@@ -13479,8 +14125,9 @@
       var folderId = isLib && route.params && route.params.mlview === 'folder' && ID_RE.test(route.params.mlid || '') ? route.params.mlid : null;
       var dlView = isLib && route.params && route.params.mlview === 'downloads';
       var mixKind = isLib && route.params && route.params.mlview === 'mix' && /^(mix|radio|mixtape|smart|genre)$/.test(route.params.mlkind || '') && ID_RE.test(route.params.mlid || '') ? route.params.mlkind : null;
-      var auxView = isLib && route.params && /^(genres|smarts|stats|shelf)$/.test(route.params.mlview || '') ? route.params.mlview : null;
+      var auxView = isLib && route.params && /^(genres|smarts|stats|shelf|settings)$/.test(route.params.mlview || '') ? route.params.mlview : null;
       if (isLib && route.id && !isMediaLib(route.id)) state.libraryId = route.id;
+      if (!startApplied) { startApplied = true; var sv = Cfg.get('startView'); if (!(isWide() && sv === 'library')) state.tab = sv; }
       var key;
       if (isLib) key = folderId ? 'folder|' + folderId : dlView ? 'downloads' : auxView ? 'aux|' + auxView + (auxView === 'shelf' ? '|' + (route.params.mlk || '') : '') : mixKind ? 'mix|' + mixKind + '|' + nid(route.params.mlid) : route.params && route.params.mlview === 'liked' ? 'liked' : 'tab|' + state.tab;
       else key = 'detail|' + route.id;
@@ -13583,8 +14230,10 @@
 
   ML.app = {
     route: onRoute, perfTargets: perfTargets, perfOpen: perfOpen, sheet: makeSheet, menu: openPerf,
+    importTools: { sheet: makeSheet, confirm: confirmSheet, icon: icon, sp: SPCore, headers: authHeaders, lang: function () { return LANG; } },
     diagExtra: function () { var L = []; try { L = Player.diag(); } catch (e) { L = ['Player: Fehler ' + e]; } try { var g = Resume.get(); L.push('Protokoll: Aufzeichnen=' + Plog.isOn() + ' ausstehend=' + Plog.pending() + ' | Weiter hoeren: ' + (g ? 'Nr. ' + (g.i + 1) + ' Fehler ' + (g.fails || 0) : 'leer')); } catch (e2) { /* Zugabe */ } return L; },
-    ensure: ensureHealthy, healthy: healthy, classic: setClassic,
+    ensure: ensureHealthy, healthy: healthy, classic: setClassic, prefs: function () { if (root && !root.hidden) applyPrefs(); },
+    playstate: function (d) { OFFPLAY.remote(d); },
     jamLink: function (code) { return shareBase() + '#/home?mljam=' + code; },
     qrSvg: function (url) { return QR.svg(url, { level: 'L' }); },
     layout: layout,

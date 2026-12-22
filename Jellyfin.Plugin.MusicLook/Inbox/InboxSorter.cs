@@ -81,10 +81,12 @@ public static class InboxSorter
     }
 
     /// <summary>Plans the target (artist folder, album folder, file name) for one file.</summary>
-    public static (string ArtistDir, string AlbumDir, string FileName) Plan(string path)
+    public static (string ArtistDir, string AlbumDir, string FileName) Plan(string path) =>
+        Plan(Id3Reader.Read(path), Path.GetFileNameWithoutExtension(path), ".mp3");
+
+    /// <summary>The same plan from tags that are already known.</summary>
+    public static (string ArtistDir, string AlbumDir, string FileName) Plan(Id3Tags tags, string stem, string extension)
     {
-        var tags = Id3Reader.Read(path);
-        var stem = Path.GetFileNameWithoutExtension(path);
         var (fArtist, fTitle, fTrack) = ParseFilename(stem);
 
         var title = tags.Title ?? (fTitle.Length > 0 ? fTitle : stem);
@@ -109,10 +111,10 @@ public static class InboxSorter
                          + track.Value.ToString("00", CultureInfo.InvariantCulture) + " - ";
             }
 
-            return (artistDir, Sanitize(album, "Unbekanntes Album"), prefix + safeTitle + ".mp3");
+            return (artistDir, Sanitize(album, "Unbekanntes Album"), prefix + safeTitle + extension);
         }
 
-        return (artistDir, Sanitize(title + " - Single", "Single"), safeTitle + ".mp3");
+        return (artistDir, Sanitize(title + " - Single", "Single"), safeTitle + extension);
     }
 
     /// <summary>Runs one sort pass.</summary>
@@ -188,7 +190,7 @@ public static class InboxSorter
     /// Moves lyric files with exactly the same base name as the MP3 (e.g. "Song.lrc", "Song.txt") along with it and renames
     /// them to the new base name, so Jellyfin finds the lyrics next to the sorted file. Never overwrites.
     /// </summary>
-    private static void MoveSidecars(string src, string dest, ILogger? log)
+    internal static void MoveSidecars(string src, string dest, ILogger? log)
     {
         try
         {
@@ -222,6 +224,9 @@ public static class InboxSorter
             log?.LogWarning(ex, "Music Look: Songtext-Datei konnte nicht verschoben werden: {Src}", src);
         }
     }
+
+    // folders the sorter leaves alone: its duplicates and the two folders of the music import
+    private static bool Skipped(string name) => name is DuplicatesDir or "_Import" or "_Original";
 
     private static int? ParseNumber(string? text)
     {
@@ -263,7 +268,7 @@ public static class InboxSorter
 
             foreach (var d in subs)
             {
-                if (!string.Equals(Path.GetFileName(d), DuplicatesDir, StringComparison.Ordinal) && !IsLink(d))
+                if (!Skipped(Path.GetFileName(d)) && !IsLink(d))
                 {
                     stack.Push(d);
                 }
@@ -271,7 +276,7 @@ public static class InboxSorter
         }
     }
 
-    private static string FindDir(string parent, string name)
+    internal static string FindDir(string parent, string name)
     {
         try
         {
@@ -291,7 +296,7 @@ public static class InboxSorter
         return Path.Combine(parent, name);
     }
 
-    private static bool IsLink(string path)
+    internal static bool IsLink(string path)
     {
         try
         {
@@ -305,7 +310,7 @@ public static class InboxSorter
         }
     }
 
-    private static bool Inside(string child, string parent)
+    internal static bool Inside(string child, string parent)
     {
         var c = Path.GetFullPath(child).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var p = Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -319,7 +324,7 @@ public static class InboxSorter
         return SHA1.HashData(fa).AsSpan().SequenceEqual(SHA1.HashData(fb));
     }
 
-    private static string UniquePath(string path)
+    internal static string UniquePath(string path)
     {
         if (!File.Exists(path))
         {
@@ -354,7 +359,7 @@ public static class InboxSorter
 
         foreach (var d in dirs)
         {
-            if (Inside(d, dups) || IsLink(d))
+            if (Inside(d, dups) || Skipped(Path.GetRelativePath(inbox, d).Split(Path.DirectorySeparatorChar)[0]) || IsLink(d))
             {
                 continue;
             }

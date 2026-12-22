@@ -17,9 +17,19 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<JamService>();
         serviceCollection.AddTransient<IStartupFilter, IndexInjectionStartupFilter>();
+        serviceCollection.AddSingleton(Import.ImportService.CreateEngine);
+        serviceCollection.AddHostedService<Import.ImportService>();
         serviceCollection.AddHostedService<Inbox.InboxService>();
         serviceCollection.AddHostedService<Listen.ListenFlushService>();
         serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, Listen.ListenUserDeleted>();
         serviceCollection.AddSingleton<IScheduledTask, Gaps.GapScanTask>();
+        serviceCollection.AddSingleton(new Liked.LikedStore(() => DataFile("liked.json")));
+        serviceCollection.AddHostedService<Liked.LikedService>();
+        serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, Liked.LikedUserDeleted>();
+        serviceCollection.AddSingleton(new Settings.SettingsStore(() => DataFile("settings.json")));
+        serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, Settings.SettingsUserDeleted>();
     }
+
+    private static string? DataFile(string name) =>
+        Plugin.Instance?.DataFolderPath is { Length: > 0 } folder ? Path.Combine(folder, name) : null;
 }

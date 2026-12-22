@@ -40,6 +40,8 @@ public class MusicLookController : ControllerBase
     private readonly IPlaylistManager _playlists;
     private readonly IProviderManager _providers;
     private readonly ILogger<MusicLookController> _logger;
+    private readonly Liked.LikedStore _liked;
+    private readonly Settings.SettingsStore _settings;
 
     /// <summary>Initializes a new instance of the <see cref="MusicLookController"/> class.</summary>
     public MusicLookController(
@@ -48,7 +50,9 @@ public class MusicLookController : ControllerBase
         ILibraryManager library,
         IPlaylistManager playlists,
         IProviderManager providers,
-        ILogger<MusicLookController> logger)
+        ILogger<MusicLookController> logger,
+        Liked.LikedStore liked,
+        Settings.SettingsStore settings)
     {
         _jam = jam;
         _users = users;
@@ -56,6 +60,8 @@ public class MusicLookController : ControllerBase
         _playlists = playlists;
         _providers = providers;
         _logger = logger;
+        _liked = liked;
+        _settings = settings;
     }
 
     /// <summary>Gets the client script.</summary>
@@ -89,6 +95,12 @@ public class MusicLookController : ControllerBase
     [ResponseCache(Duration = 300)]
     public IActionResult AppJs() => Embedded("Web.musiclookapp.js", "application/javascript");
 
+    /// <summary>Gets the script of the import window (loaded only when an administrator opens it).</summary>
+    [HttpGet("import.js")]
+    [AllowAnonymous]
+    [ResponseCache(Duration = 300)]
+    public IActionResult ImportJs() => Embedded("Web.musiclookimport.js", "application/javascript");
+
     /// <summary>Gets the audio worklet of the equalizer (noise reduction and de-esser run in the listener's browser).</summary>
     [HttpGet("eqdsp.js")]
     [AllowAnonymous]
@@ -120,7 +132,9 @@ public class MusicLookController : ControllerBase
             spotifyHome = c?.SpotifyHome ?? true,
             podcastKeywords = Keywords(c?.PodcastKeywords),
             audiobookKeywords = Keywords(c?.AudiobookKeywords),
-            shareBaseUrl = (c?.ShareBaseUrl ?? string.Empty).Trim()
+            shareBaseUrl = (c?.ShareBaseUrl ?? string.Empty).Trim(),
+            userDefaults = Settings.SettingsStore.Defaults(c?.UserDefaults),
+            lockedSettings = Settings.SettingsStore.Locked(c?.LockedSettings)
         });
     }
 
@@ -352,6 +366,11 @@ public class MusicLookController : ControllerBase
     [HttpGet("Spotify/Playlist")]
     [Authorize]
     public Task<IActionResult> SpotifyPlaylist([FromQuery] string id) => SpotifyEmbed("playlist", id);
+
+    /// <summary>Reads the public embed page of a Spotify album (used by the music import for track numbers and cover).</summary>
+    [HttpGet("Spotify/Album")]
+    [Authorize]
+    public Task<IActionResult> SpotifyAlbum([FromQuery] string id) => SpotifyEmbed("album", id);
 
     private static readonly SemaphoreSlim SpotifyTrackGate = new(3, 3);
 
@@ -790,8 +809,12 @@ public class MusicLookController : ControllerBase
             return NotFound();
         }
 
-        var max = Plugin.Instance?.Configuration.JamMaxMembers ?? 8;
-        var autoClose = Plugin.Instance?.Configuration.JamAutoClose ?? true;
+        var c = Plugin.Instance?.Configuration;
+        var (max, autoClose) = Settings.SettingsStore.Jam(
+            c?.JamMaxMembers ?? 8,
+            c?.JamAutoClose ?? true,
+            _settings.Effective(me, "jamMax", c?.UserDefaults, c?.LockedSettings),
+            _settings.Effective(me, "jamAutoClose", c?.UserDefaults, c?.LockedSettings));
         return ToResponse(_jam.Create(me, max, autoClose));
     }
 
@@ -1011,6 +1034,45 @@ public class MusicLookController : ControllerBase
 
         ListenStore.SetRecording(me.Value, on);
         return NoContent();
+    }
+
+    /// <summary>Gets the settings of the current account.</summary>
+    [HttpGet("Settings")]
+    [Authorize]
+    public IActionResult SettingsGet()
+    {
+        var me = CurrentUserId();
+        return me is null ? Unauthorized() : JsonResult(new { values = _settings.Get(me.Value) });
+    }
+
+    /// <summary>Changes settings of the current account. Locked settings are ignored.</summary>
+    [HttpPost("Settings")]
+    [Authorize]
+    [RequestSizeLimit(131072)]
+    public IActionResult SettingsPost([FromBody] SettingsRequest body)
+    {
+        var me = CurrentUserId();
+        if (me is null)
+        {
+            return Unauthorized();
+        }
+
+        if (body?.Values is null || body.Values.Count > Settings.SettingsStore.MaxKeys)
+        {
+            return BadRequest();
+        }
+
+        var locked = Settings.SettingsStore.Locked(Plugin.Instance?.Configuration.LockedSettings);
+        return JsonResult(new { values = _settings.Update(me.Value, body.Values, locked) });
+    }
+
+    /// <summary>Gets when the current account marked its titles as favorite (title id to Unix milliseconds).</summary>
+    [HttpGet("Liked")]
+    [Authorize]
+    public IActionResult LikedTimes()
+    {
+        var me = CurrentUserId();
+        return me is null ? Unauthorized() : JsonResult(_liked.Times(me.Value));
     }
 
     /// <summary>Gets the silence (seconds at the start and at the end) of the given tracks, as far as the scheduled task has measured it.</summary>
@@ -1234,6 +1296,9 @@ public class MusicLookController : ControllerBase
 /// <summary>Request body for the playlist description.</summary>
 /// <param name="Description">The new description (empty removes it).</param>
 public sealed record PlaylistDetailsRequest(string? Description);
+
+/// <summary>Body of a settings change: key to new value, null removes the key.</summary>
+public sealed record SettingsRequest(Dictionary<string, JsonElement>? Values);
 
 /// <summary>Owner and permissions of a playlist as seen by the current user.</summary>
 /// <param name="Id">Playlist id.</param>

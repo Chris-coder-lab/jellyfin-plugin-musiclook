@@ -29,6 +29,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets or sets the maximum number of members per Jam.</summary>
     public int JamMaxMembers { get; set; } = 8;
 
+    /// <summary>Gets or sets the administrator's defaults for the user settings (JSON object, key to value).</summary>
+    public string UserDefaults { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the comma separated setting keys that users cannot change.</summary>
+    public string LockedSettings { get; set; } = string.Empty;
+
     /// <summary>Gets or sets a value indicating whether the inbox sorter is active.</summary>
     public bool InboxEnabled { get; set; }
 
@@ -37,6 +43,18 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Gets or sets the music library folder (absolute path) that Jellyfin scans.</summary>
     public string LibraryPath { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the library folder for imported audiobooks.</summary>
+    public string BookPath { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the library folder for imported podcasts.</summary>
+    public string PodcastPath { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether the import asks Spotify and Deezer for title data.</summary>
+    public bool ImportOnline { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether sure matches are applied without asking.</summary>
+    public bool ImportAuto { get; set; } = true;
 
     /// <summary>Gets or sets the seconds between two sort runs (15-3600).</summary>
     public int InboxIntervalSeconds { get; set; } = 60;

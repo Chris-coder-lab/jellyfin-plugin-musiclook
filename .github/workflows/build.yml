@@ -4,11 +4,10 @@ name: Build Music Look
 # und traegt Pruefsummen und Download-URLs selbst in manifest.json ein.
 # 3.1.0.0 ist fuer Jellyfin 10.11 (net9.0), 3.1.0.1 fuer Jellyfin 12 (net10.0). Der Tag endet immer auf .0.
 # Test-Kanal: Ein Tag test-v3.1.0.0 baut dasselbe als Pre-Release und traegt es nur in manifest-test.json ein.
-# Push auf main und Pull Requests pruefen und bauen nur (ohne Release, nur Leserechte).
+# Pull Requests und der Start von Hand pruefen und bauen nur (ohne Release, nur Leserechte). Ein Push auf main startet nichts.
 # Vorhandene Releases, ZIPs und Manifest-Eintraege werden nie ersetzt.
 on:
   push:
-    branches: [main]
     tags: ["v*", "test-v*"]
   pull_request:
   workflow_dispatch:

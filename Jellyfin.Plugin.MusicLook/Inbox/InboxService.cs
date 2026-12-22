@@ -11,11 +11,13 @@ public sealed class InboxService : BackgroundService
 
     private readonly ILogger<InboxService> _logger;
     private readonly ILibraryManager _library;
+    private readonly Import.ImportEngine _import;
     private DateTime? _pendingScanSince;
 
     /// <summary>Initializes a new instance of the <see cref="InboxService"/> class.</summary>
-    public InboxService(ILogger<InboxService> logger, ILibraryManager library)
+    public InboxService(ILogger<InboxService> logger, ILibraryManager library, Import.ImportEngine import)
     {
+        _import = import;
         _logger = logger;
         _library = library;
     }
@@ -68,6 +70,13 @@ public sealed class InboxService : BackgroundService
         try
         {
             var minAge = TimeSpan.FromSeconds(Math.Clamp(cfg.InboxMinAgeSeconds, 5, 3600));
+            if (cfg.ImportOnline)
+            {
+                // with the online check on, the import takes the files: unsure ones wait for the administrator
+                _import.ScanInbox(minAge, true, string.Empty);
+                return interval;
+            }
+
             var r = InboxSorter.Run(inbox, library, minAge, false, _logger);
             if (r.Moved + r.Duplicates > 0)
             {

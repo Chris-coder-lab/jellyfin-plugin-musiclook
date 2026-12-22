@@ -37,6 +37,10 @@
                     <div class="fieldDescription">Beim Teilen entsteht daraus der Link (Adresse + /web/index.html#/details?id=…). Leer lassen, um die Adresse zu nutzen, mit der du gerade verbunden bist. Messenger wie WhatsApp machen nur Links mit einem echten Domainnamen anklickbar (nicht mit IP-Adresse oder Rechnername im Heimnetz).</div>
                 </div>
                 <label class="checkboxContainer">
+                    <input id="PreviewButton" name="PreviewButton" type="checkbox" is="emby-checkbox" />
+                    <span>„Reinhören“-Knopf auf Künstlerseiten anzeigen (Vorgabe: aus; jeder Benutzer kann es für sich ändern)</span>
+                </label>
+                <label class="checkboxContainer">
                     <input id="JamEnabled" name="JamEnabled" type="checkbox" is="emby-checkbox" />
                     <span>Jam-Sitzungen aktivieren</span>
                 </label>
@@ -55,9 +59,9 @@
                     <label class="inputLabel inputLabelUnfocused" for="InboxPath">Eingangsordner (absoluter Pfad)</label>
                     <input id="InboxPath" name="InboxPath" type="text" is="emby-input" maxlength="500" />
                 </div>
-                <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="LibraryPath">Musikordner der Jellyfin-Bibliothek (absoluter Pfad, darf nicht im Eingang liegen)</label>
-                    <input id="LibraryPath" name="LibraryPath" type="text" is="emby-input" maxlength="500" />
+                <div class="selectContainer">
+                    <label class="selectLabel" for="LibraryPath">Musikordner (aus den Jellyfin-Bibliotheken, darf nicht im Eingang liegen)</label>
+                    <select id="LibraryPath" name="LibraryPath" class="emby-select-withcolor emby-select"></select>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="InboxIntervalSeconds">Prüfintervall in Sekunden (15-3600)</label>
@@ -67,6 +71,32 @@
                     <label class="inputLabel inputLabelUnfocused" for="InboxMinAgeSeconds">Mindestalter einer Datei in Sekunden (5-3600)</label>
                     <input id="InboxMinAgeSeconds" name="InboxMinAgeSeconds" type="number" min="5" max="3600" is="emby-input" />
                 </div>
+                <br />
+                <h3 id="MlImpTitle">Musik-Import</h3>
+                <div class="fieldDescription" id="MlImpHelp">Für das Fenster „Musik importieren“ (Menü in Music Look, nur Administratoren). Es benutzt den Eingangsordner und den Musikordner von oben. Dateien, die schon in einer Bibliothek liegen, werden nie geändert.</div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="BookPath">Ordner für Hörbücher</label>
+                    <select id="BookPath" name="BookPath" class="emby-select-withcolor emby-select"></select>
+                </div>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="PodcastPath">Ordner für Podcasts</label>
+                    <select id="PodcastPath" name="PodcastPath" class="emby-select-withcolor emby-select"></select>
+                </div>
+                <label class="checkboxContainer">
+                    <input id="ImportOnline" name="ImportOnline" type="checkbox" is="emby-checkbox" />
+                    <span id="MlImpOnline">Angaben online abgleichen (Vorgabe: aus)</span>
+                </label>
+                <div class="fieldDescription" id="MlImpData">Eingeschaltet gehen Spotify-Links an open.spotify.com sowie Titel und Interpret an api.deezer.com; Coverbilder werden von dort geladen. Audiodateien verlassen den Server nie. Der Eingangsordner wird dann nicht mehr blind einsortiert: unsichere Dateien warten im Import-Fenster auf dich.</div>
+                <label class="checkboxContainer">
+                    <input id="ImportAuto" name="ImportAuto" type="checkbox" is="emby-checkbox" />
+                    <span id="MlImpAuto">Sichere Treffer automatisch übernehmen</span>
+                </label>
+                <button is="emby-button" type="button" class="raised" id="MlImpCheck"><span>Ordner prüfen (gespeicherte Werte)</span></button>
+                <div class="fieldDescription" id="MlImpResult" style="white-space:pre-line"></div>
+                <br />
+                <h3 id="MlDefTitle">Vorgaben für alle Benutzer</h3>
+                <div class="fieldDescription" id="MlDefHelp">„Vorgeben“ legt den Startwert für alle fest. „Sperren“ verhindert, dass Benutzer ihn ändern; bei ihnen steht dann ein Schloss. Ohne Haken bleibt alles wie bisher.</div>
+                <div id="MlDefaults"></div>
                 <br />
                 <button is="emby-button" type="submit" class="raised button-submit block emby-button">
                     <span>Speichern</span>
@@ -84,6 +114,136 @@
             }
             var loadFailed = failed('Die Einstellungen konnten nicht geladen werden. Lade die Seite neu.', 'The settings could not be loaded. Reload the page.');
             var saveFailed = failed('Die Einstellungen konnten nicht gespeichert werden. Prüfe die Verbindung und versuche es noch einmal.', 'The settings could not be saved. Check the connection and try again.');
+            // Vorgaben: die Zeilen entstehen aus derselben Tabelle wie die Einstellungsseite (window.MusicLook.settings).
+            var rows = [], defaults = {}, locked = [], ready = false;
+            var OWN = { previewButton: 1 };   // hat oben einen eigenen Haken
+            function parseObject(text) { try { var o = JSON.parse(text || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
+            function node(tag, style, text) { var n = document.createElement(tag); if (style) n.style.cssText = style; if (text != null) n.textContent = text; return n; }
+            function box(label) {
+                var l = node('label', 'display:inline-flex;align-items:center;gap:6px;margin-right:14px'), c = node('input');
+                c.type = 'checkbox'; l.appendChild(c); l.appendChild(node('span', '', label));
+                return { wrap: l, input: c };
+            }
+            // Eingabefeld passend zur Art der Einstellung; liefert { get, set }
+            function field(e, host) {
+                var name = function (o) { return german ? o[1] : o[2]; };
+                if (e.type === 'bool') {
+                    var b = box(german ? 'an' : 'on'); host.appendChild(b.wrap);
+                    return { get: function () { return b.input.checked; }, set: function (v) { b.input.checked = v === true; } };
+                }
+                if (e.type === 'choice' || e.type === 'color') {
+                    var s = node(e.type === 'choice' ? 'select' : 'input', 'max-width:100%');
+                    if (e.type === 'color') s.type = 'color';
+                    else e.o.forEach(function (o) { var op = node('option', '', name(o)); op.value = o[0]; s.appendChild(op); });
+                    host.appendChild(s);
+                    return { get: function () { return s.value; }, set: function (v) { s.value = v || (e.type === 'color' ? '#1ed760' : e.def); } };
+                }
+                // 'set' speichert die ausgeblendeten, 'order' die sichtbaren Eintraege; angehakt ist immer "sichtbar"
+                var order = e.type === 'order', saved = '', list = e.o.map(function (o) {
+                    var b2 = box(name(o)); host.appendChild(b2.wrap); return { key: o[0], input: b2.input };
+                });
+                return {
+                    get: function () {
+                        var keys = list.filter(function (x) { return x.input.checked === order; }).map(function (x) { return x.key; });
+                        if (!order) return keys.join(',');
+                        // gespeicherte Reihenfolge behalten, neu angehakte hinten anfuegen
+                        var old = saved.split(',').filter(function (k) { return keys.indexOf(k) >= 0; });
+                        return old.concat(keys.filter(function (k) { return old.indexOf(k) < 0; })).join(',');
+                    },
+                    set: function (v) {
+                        saved = typeof v === 'string' ? v : e.def;
+                        var have = saved.split(',');
+                        list.forEach(function (x) { x.input.checked = order === (have.indexOf(x.key) >= 0); });
+                    }
+                };
+            }
+            function buildDefaults() {
+                var host = document.querySelector('#MlDefaults'), settings = window.MusicLook && window.MusicLook.settings;
+                host.textContent = '';
+                rows = [];
+                ready = !!settings;
+                if (!settings) {
+                    host.appendChild(node('div', 'color:#ffb74d', german ? 'Die Liste ist noch nicht geladen. Lade diese Seite neu (F5). Bisherige Vorgaben bleiben erhalten.' : 'The list is not loaded yet. Reload this page (F5). Existing defaults are kept.'));
+                    return;
+                }
+                settings.groups.forEach(function (g) {
+                    var list = settings.table.filter(function (e) { return e.g === g[0] && !OWN[e.k]; });
+                    if (!list.length) return;
+                    var details = node('details', 'margin:8px 0');
+                    details.appendChild(node('summary', 'cursor:pointer;font-weight:bold;padding:6px 0', german ? g[1] : g[2]));
+                    list.forEach(function (e) {
+                        var row = node('div', 'padding:8px 0 8px 12px;border-bottom:1px solid rgba(128,128,128,0.25)');
+                        row.appendChild(node('div', 'margin-bottom:4px', german ? e.de : e.en));
+                        var give = box(german ? 'Vorgeben' : 'Set default'), lock = box(german ? 'Sperren' : 'Lock'), value = node('div', 'margin-top:6px');
+                        row.appendChild(give.wrap); row.appendChild(lock.wrap); row.appendChild(value);
+                        var f = field(e, value);
+                        var has = settings.valid(e.k, defaults[e.k]) !== undefined;
+                        f.set(has ? defaults[e.k] : e.def);
+                        give.input.checked = has;
+                        lock.input.checked = locked.indexOf(e.k) >= 0;
+                        function show() { value.hidden = !give.input.checked && !lock.input.checked; }
+                        give.input.addEventListener('change', function () { if (!give.input.checked) lock.input.checked = false; show(); });
+                        lock.input.addEventListener('change', function () { if (lock.input.checked) give.input.checked = true; show(); });
+                        show();
+                        details.appendChild(row);
+                        rows.push({ k: e.k, give: give.input, lock: lock.input, get: f.get });
+                    });
+                    host.appendChild(details);
+                });
+            }
+            // Unbekannte Schluessel (aus anderen Versionen) bleiben erhalten
+            // Auswahl der Zielordner aus den vorhandenen Bibliotheken; ein gespeicherter Wert bleibt immer waehlbar
+            function fillFolders(c) {
+                var ids = ['LibraryPath', 'BookPath', 'PodcastPath'];
+                function fill(folders) {
+                    ids.forEach(function (id) {
+                        var sel = document.querySelector('#' + id), value = c[id] || '', list = folders.slice();
+                        if (value && !list.some(function (f) { return f.path === value; })) list.push({ path: value, label: value });
+                        sel.textContent = '';
+                        [{ path: '', label: german ? '(keiner)' : '(none)' }].concat(list).forEach(function (f) {
+                            var o = document.createElement('option'); o.value = f.path; o.textContent = f.label; sel.appendChild(o);
+                        });
+                        sel.value = value;
+                    });
+                }
+                fill([]);   // sofort: Speichern verliert auch dann nichts, wenn die Bibliotheken nicht geladen werden
+                Promise.resolve().then(function () { return ApiClient.getVirtualFolders(); }).then(function (all) {
+                    var folders = [];
+                    (all || []).forEach(function (v) { (v.Locations || []).forEach(function (p) { folders.push({ path: p, label: v.Name + ': ' + p }); }); });
+                    ids.forEach(function (id) { var now = document.querySelector('#' + id).value; c[id] = now || c[id]; });
+                    fill(folders);
+                }, function () { /* nur die gespeicherten Werte */ });
+            }
+            function englishImport() {
+                var texts = { MlImpTitle: 'Music import', MlImpHelp: 'For the window "Import music" (menu in Music Look, administrators only). It uses the inbox folder and the music folder above. Files that are already in a library are never changed.',
+                    MlImpOnline: 'Look up data online (default: off)', MlImpData: 'When on, Spotify links go to open.spotify.com and title and artist go to api.deezer.com; covers are loaded from there. Audio files never leave the server. The inbox folder is then no longer sorted blindly: unsure files wait for you in the import window.',
+                    MlImpAuto: 'Apply sure matches automatically' };
+                Object.keys(texts).forEach(function (id) { document.querySelector('#' + id).textContent = texts[id]; });
+                document.querySelector('#MlImpCheck span').textContent = 'Check folders (saved values)';
+                document.querySelector('label[for="BookPath"]').textContent = 'Folder for audiobooks';
+                document.querySelector('label[for="PodcastPath"]').textContent = 'Folder for podcasts';
+            }
+            document.querySelector('#MlImpCheck').addEventListener('click', function () {
+                var out = document.querySelector('#MlImpResult');
+                var names = german ? { inbox: 'Eingangsordner', music: 'Musik', book: 'Hörbücher', podcast: 'Podcasts', '': 'in Ordnung', unset: 'nicht eingestellt', missing: 'nicht vorhanden', unreadable: 'nicht lesbar', readonly: 'nicht schreibbar', overlap: 'überlappt mit dem Eingangsordner', free: 'GB frei', fail: 'Prüfen fehlgeschlagen.' }
+                    : { inbox: 'Inbox folder', music: 'Music', book: 'Audiobooks', podcast: 'Podcasts', '': 'fine', unset: 'not set', missing: 'does not exist', unreadable: 'cannot be read', readonly: 'not writable', overlap: 'overlaps the inbox folder', free: 'GB free', fail: 'The check failed.' };
+                ApiClient.getJSON(ApiClient.getUrl('MusicLook/Import/Check')).then(function (r) {
+                    out.textContent = r.map(function (x) { return names[x.folder] + ': ' + names[x.problem] + (x.free != null ? ' · ' + (x.free / 1073741824).toFixed(1) + ' ' + names.free : ''); }).join('\n');
+                }, function () { out.textContent = names.fail; });
+            });
+            function collect(c) {
+                var d = parseObject(c.UserDefaults), l = String(c.LockedSettings || '').split(',').filter(Boolean);
+                if (ready) {
+                    rows.forEach(function (r) {
+                        l = l.filter(function (k) { return k !== r.k; });
+                        if (r.give.checked) d[r.k] = r.get(); else delete d[r.k];
+                        if (r.lock.checked) l.push(r.k);
+                    });
+                }
+                if (document.querySelector('#PreviewButton').checked) d.previewButton = true; else delete d.previewButton;
+                c.UserDefaults = JSON.stringify(d);
+                c.LockedSettings = l.join(',');
+            }
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (c) {
@@ -97,9 +257,17 @@
                     document.querySelector('#ShareBaseUrl').value = c.ShareBaseUrl || '';
                     document.querySelector('#InboxEnabled').checked = c.InboxEnabled === true;
                     document.querySelector('#InboxPath').value = c.InboxPath || '';
-                    document.querySelector('#LibraryPath').value = c.LibraryPath || '';
+                    fillFolders(c);
+                    document.querySelector('#ImportOnline').checked = c.ImportOnline === true;
+                    document.querySelector('#ImportAuto').checked = c.ImportAuto !== false;
+                    if (!german) englishImport();
                     document.querySelector('#InboxIntervalSeconds').value = c.InboxIntervalSeconds || 60;
                     document.querySelector('#InboxMinAgeSeconds').value = c.InboxMinAgeSeconds || 30;
+                    defaults = parseObject(c.UserDefaults);
+                    locked = String(c.LockedSettings || '').split(',');
+                    document.querySelector('#PreviewButton').checked = defaults.previewButton === true;
+                    if (!german) { document.querySelector('#MlDefTitle').textContent = 'Defaults for all users'; document.querySelector('#MlDefHelp').textContent = '"Set default" sets the starting value for everyone. "Lock" stops users from changing it; they see a lock. Without a tick everything stays as before.'; }
+                    buildDefaults();
                     Dashboard.hideLoadingMsg();
                 }).catch(loadFailed);
             });
@@ -119,11 +287,16 @@
                     c.ShareBaseUrl = document.querySelector('#ShareBaseUrl').value.trim();
                     c.InboxEnabled = document.querySelector('#InboxEnabled').checked;
                     c.InboxPath = document.querySelector('#InboxPath').value.trim();
-                    c.LibraryPath = document.querySelector('#LibraryPath').value.trim();
+                    c.LibraryPath = document.querySelector('#LibraryPath').value;
+                    c.BookPath = document.querySelector('#BookPath').value;
+                    c.PodcastPath = document.querySelector('#PodcastPath').value;
+                    c.ImportOnline = document.querySelector('#ImportOnline').checked;
+                    c.ImportAuto = document.querySelector('#ImportAuto').checked;
                     var iv = parseInt(document.querySelector('#InboxIntervalSeconds').value, 10);
                     c.InboxIntervalSeconds = Math.min(3600, Math.max(15, isNaN(iv) ? 60 : iv));
                     var age = parseInt(document.querySelector('#InboxMinAgeSeconds').value, 10);
                     c.InboxMinAgeSeconds = Math.min(3600, Math.max(5, isNaN(age) ? 30 : age));
+                    collect(c);
                     return ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
                 }).catch(saveFailed);
                 return false;

@@ -1,5 +1,24 @@
 # Änderungen
 
+## 3.2.0.0
+Einstellungen, Musik-Import und fünf Korrekturen. Version 3.2.0.0 ist für Jellyfin 10.11, 3.2.0.1 für Jellyfin 12.
+
+**Neu**
+- **Einstellungsseite** „Music Look Einstellungen“ mit über 40 Einstellungen je Benutzer, Suche, Zurücksetzen, Sichern und Einlesen. Administratoren geben im Dashboard Vorgaben vor oder sperren sie.
+- **Musik importieren** (nur Administratoren): Upload in Teilen mit Fortsetzen oder Eingangsordner, Angaben aus Spotify-Link, importierten Playlists und Deezer (in der Vorgabe aus), Tags und Cover ohne Neukodierung, Ablage als Albuminterpret / Album / Titel, Originale bleiben erhalten.
+- **Lange Hörbücher aufteilen** beim Import: Teile von höchstens 5 Minuten, möglichst in Sprechpausen, mit Vorschau und privater Playlist.
+
+**Korrigiert**
+- Zufall neben „Play“ mischt wirklich beim Start und der Knopf leuchtet grün mit Punkt, in Playlist, Album, Künstlerseite und Player.
+- Lieblingssongs: Ein neues Herz geht nicht mehr verloren, wenn der Titel gerade läuft; zuletzt Geherztes steht oben.
+- Am Handy ist der Künstler in Titelzeilen kein Link mehr.
+- „Reinhören“ ist abschaltbar (Vorgabe: aus); der Play-Knopf behält am Handy seine Größe.
+- Wird am Handy weitergehört, während der Browser offen ist, folgt der Browser mit nutzbaren Tasten.
+
+**Technik**
+- Ein Push auf `main` startet keinen Build mehr.
+- Mit eingeschaltetem Online-Abgleich sortiert der Eingangsordner nicht mehr blind; unsichere Dateien warten im Import-Fenster.
+
 ## 3.1.0.0
 Stabilität und Jellyfin 10.11. Version 3.1.0.0 ist für Jellyfin 10.11, 3.1.0.1 für Jellyfin 12; beide haben denselben Inhalt.
 - **Jellyfin 10.11:** Wird jetzt neben 12 unterstützt. Ältere Versionen nicht.
