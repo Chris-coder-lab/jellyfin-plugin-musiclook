@@ -2,12 +2,28 @@
   {
     "guid": "b1f0f4a2-6c5e-4d7a-9a3e-2f6a1c8d9e41",
     "name": "Music Look",
-    "description": "Spotify-Look fuer Jellyfin 12: Musik-Bibliothek als Spotify-aehnliche App (Web, Android, Computer), Spotify-Playlist-Import, Mixe, smarte Playlists, Songtexte, Equalizer, Offline-Downloads, Weiterhoeren auf allen Geraeten.",
-    "overview": "Music Look macht aus der Musik-Bibliothek deines Jellyfin-Servers eine Spotify-aehnliche Oberflaeche: Startseite mit Playlists und Mixen, Spotify-Playlists importieren, Playlists teilen, Jam, Songtexte, Equalizer, Offline-Downloads, Statistik und Weiterhoeren auf jedem Geraet. Nur fuer Jellyfin 12.x.",
+    "description": "Spotify-Look fuer Jellyfin 10.11 und 12: Musik-Bibliothek als Spotify-aehnliche App (Web, Android, Computer), Spotify-Playlist-Import, Mixe, smarte Playlists, Songtexte, Equalizer, Offline-Downloads, Weiterhoeren auf allen Geraeten.",
+    "overview": "Music Look macht aus der Musik-Bibliothek deines Jellyfin-Servers eine Spotify-aehnliche Oberflaeche: Startseite mit Playlists und Mixen, Spotify-Playlists importieren, Playlists teilen, Jam, Songtexte, Equalizer, Offline-Downloads, Statistik und Weiterhoeren auf jedem Geraet. Fuer Jellyfin 10.11 und 12.",
     "owner": "Chris-coder-lab",
     "category": "General",
     "imageUrl": "",
     "versions": [
+      {
+        "version": "3.1.0.1",
+        "changelog": "Stabilität und Jellyfin 10.11. Version 3.1.0.0 ist für Jellyfin 10.11, 3.1.0.1 für Jellyfin 12; beide haben denselben Inhalt.\n- **Jellyfin 10.11:** Wird jetzt neben 12 unterstützt. Ältere Versionen nicht.\n- **Hängende Anfragen:** Kurze Abfragen brechen nach 20 Sekunden ab und werden höchstens zweimal wiederholt. Speichern und Löschen werden nie automatisch wiederholt.\n- **Notausgang:** Startet Music Look nicht innerhalb von 6 Sekunden oder stürzt es zweimal ab, erscheint die klassische Ansicht mit einem Hinweis.\n- **Doppelt tippen:** Legt keine zweite Playlist oder Jam an und fügt Titel nicht doppelt ein.\n- **Defekte Daten im Browser:** Blockieren die Ansicht nicht mehr.\n- **Weniger Last:** Zeitgeber ruhen, wenn die Seite verborgen ist und nichts läuft. Das Mitlesen der Verbindung ist nur noch bei eingeschaltetem Protokoll aktiv.\n- **Fehlermeldungen:** Sagen jetzt auch, was man tun kann. Auch auf der Einstellungsseite.\n- **Server:** Eine verschwundene Datei beendet „Measure gaps“ nicht mehr. Ein Fehler beim Einsortieren hält Jellyfin nicht an. Eine nicht lesbare Datei macht das Playlist-ZIP nicht mehr kaputt. Speicherfehler beim Spotify-Abgleich werden gemeldet. Bisher stille Fehler stehen im Protokoll.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.1.0.0/musiclook_3.1.0.1.zip",
+        "checksum": "3886E37A747AC6D7AF03AEE8895DA857",
+        "timestamp": "2026-12-22T20:16:16Z"
+      },
+      {
+        "version": "3.1.0.0",
+        "changelog": "Stabilität und Jellyfin 10.11. Version 3.1.0.0 ist für Jellyfin 10.11, 3.1.0.1 für Jellyfin 12; beide haben denselben Inhalt.\n- **Jellyfin 10.11:** Wird jetzt neben 12 unterstützt. Ältere Versionen nicht.\n- **Hängende Anfragen:** Kurze Abfragen brechen nach 20 Sekunden ab und werden höchstens zweimal wiederholt. Speichern und Löschen werden nie automatisch wiederholt.\n- **Notausgang:** Startet Music Look nicht innerhalb von 6 Sekunden oder stürzt es zweimal ab, erscheint die klassische Ansicht mit einem Hinweis.\n- **Doppelt tippen:** Legt keine zweite Playlist oder Jam an und fügt Titel nicht doppelt ein.\n- **Defekte Daten im Browser:** Blockieren die Ansicht nicht mehr.\n- **Weniger Last:** Zeitgeber ruhen, wenn die Seite verborgen ist und nichts läuft. Das Mitlesen der Verbindung ist nur noch bei eingeschaltetem Protokoll aktiv.\n- **Fehlermeldungen:** Sagen jetzt auch, was man tun kann. Auch auf der Einstellungsseite.\n- **Server:** Eine verschwundene Datei beendet „Measure gaps“ nicht mehr. Ein Fehler beim Einsortieren hält Jellyfin nicht an. Eine nicht lesbare Datei macht das Playlist-ZIP nicht mehr kaputt. Speicherfehler beim Spotify-Abgleich werden gemeldet. Bisher stille Fehler stehen im Protokoll.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.1.0.0/musiclook_3.1.0.0.zip",
+        "checksum": "B021113B1B9C573CE914A58064F561EF",
+        "timestamp": "2026-12-22T20:16:16Z"
+      },
       {
         "version": "3.0.2.0",
         "changelog": "Nur Messen, noch nichts beschleunigt.\n- **Leistung:** Neuer Menüpunkt „Leistung“ unter „Protokoll (Fehlersuche)“. Standard ist aus; die Messung lässt sich starten, anhalten und zurücksetzen. Die Werte bleiben in diesem Browser (höchstens 2000 Einträge).\n- **Gemessen wird:** Laden der Plugin-Dateien, Seitenaufbau (Warten auf den Server und Aufbau im Browser), Server-Anfragen je Endpunkt, teure Funktionen, Zeitgeber und Beobachter, Ruckler und Größe der Seite.\n- **Ansicht:** Ampel, die 5 größten Bremsen und sortierbare Tabellen.\n- **Testlauf:** Öffnet Start, Bibliothek (nur Handy), größte Playlist, ein Album, einen Künstler und die Suche je dreimal. Er startet keine Musik und speichert nichts auf dem Server. Ergebnisse lassen sich merken und vergleichen.\n- **Bericht für eine KI:** „Für KI kopieren“ oder „Als .md speichern“. Ohne Titel, Namen, IDs, Serveradresse und Anmelde-Schlüssel.\n- **Server:** Bei laufender Messung melden die Endpunkte des Plugins ihre Zeiten (`Server-Timing`). Administratoren sehen zusätzlich die Größe der Datendateien und die Dauer der letzten Aufgabe „Measure gaps“.",
