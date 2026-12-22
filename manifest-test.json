@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.0.0.2",
+        "changelog": "- **Titel öffnen ohne Start:** Läuft nichts, öffnet ein Tipp auf die Leiste (Handy) jetzt die Vollansicht mit dem zuletzt gehörten Titel. Musik startet erst mit dem Play-Knopf, an der gemerkten Stelle. Knöpfe, die einen laufenden Titel brauchen, sind bis dahin gesperrt.\n- **Computer:** Titel und Künstler in der Leiste lassen sich auch ohne laufende Wiedergabe anklicken und öffnen Album bzw. Künstler.\n- **Entfernt:** der TV-Modus für Fire TV samt Skript, Server-Route, App-Quellcode und Workflow. Auf dem Fire TV bleibt: Jellyfin-App auf dem Stick öffnen und am Handy als Gerät wählen.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.0.0.2/musiclook_3.0.0.2.zip",
+        "checksum": "A914DF323FC66976FCA53FD396A17D03",
+        "timestamp": "2026-12-22T16:27:03Z"
+      },
+      {
         "version": "3.0.0.1",
         "changelog": "- **TV-Modus (Fire TV, Silk-Browser):** Auf Fire-TV-Geräten (Erkennung am Modellnamen „AFT…“) oder mit dem Adresszusatz `?mltv=1` lässt sich Music Look mit der Fernbedienung bedienen: Steuerkreuz bewegt den Fokus (Zeilen, Kacheln, Knöpfe, Dialoge), Auswahl öffnet, Zurück schließt Dialog oder Vollbild-Player, Play/Pause, Titel weiter/zurück und Vor-/Zurückspulen (15 s) steuern die Wiedergabe. Regler (Lautstärke, Fortschritt, Equalizer) behalten die Pfeiltasten für sich. Auf Handy und Computer ändert sich nichts. Die Jellyfin-App auf dem Stick ist nativ und lädt keine Plugins, deshalb gilt das nur für die Weboberfläche.\n- **README:** neuer Abschnitt „Auf dem Fire TV“ (Silk-Browser, Handy als Fernbedienung, Vega OS).\n- **Technik:** neue Datei `musiclooktv.js` (wird nur auf Fernsehern nachgeladen), Route `MusicLook/tv.js`.\n- **Hinweis zu 3.0.0.0:** Der Test-Build 3.0.0.0 enthielt zusätzlich den Quellcode einer Fire-TV-App (Android-Rahmen), die nie als APK gebaut wurde. Sie ist wieder entfernt; Music Look läuft auf dem Stick nur über die Weboberfläche (Silk-Browser).",
         "targetAbi": "12.0.0.0",
