@@ -9,6 +9,7 @@ Referenzimplementierung der Logik des Plugins (Jellyfin.Plugin.MusicLook/Inbox).
 """
 import argparse
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -22,6 +23,7 @@ DUPLICATES_DIR = "_Duplikate"
 INVALID_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 MAX_FRAME = 65536
+MAX_UNSYNC_TAG = 16 * 1024 * 1024   # nur solche Tags werden ganz in den Speicher gelesen
 
 FRAME_KEYS = {
     "TIT2": "title", "TPE1": "artist", "TPE2": "album_artist", "TALB": "album",
@@ -32,6 +34,15 @@ FRAME_KEYS = {
 
 
 # ----------------------------------------------------------------- Tags lesen
+class TagTooLarge(Exception):
+    """Der Tag laesst sich nicht dekodieren; die Datei bleibt liegen."""
+
+
+def _resync(data):
+    """Unsynchronisation zuruecknehmen: nach jedem 0xFF wurde beim Schreiben ein 0x00 eingefuegt."""
+    return data.replace(b"\xff\x00", b"\xff")
+
+
 def _synchsafe(b):
     return (b[0] << 21) | (b[1] << 14) | (b[2] << 7) | b[3]
 
@@ -62,14 +73,24 @@ def _read_id3v2(f):
     ver, flags = head[3], head[5]
     if any(b & 0x80 for b in head[6:10]):
         return {}
-    end = 10 + _synchsafe(head[6:10])
-    pos = 10
+    size = _synchsafe(head[6:10])
+    if ver == 4 or not flags & 0x80:
+        return _read_frames(f, 10, 10 + size, ver, flags)
+    # v2.2/v2.3 verschachteln den ganzen Tag: erst zuruecknehmen, dann die Frames lesen
+    if size > MAX_UNSYNC_TAG:
+        raise TagTooLarge("ID3-Tag zu gross")
+    plain = _resync(f.read(size))
+    return _read_frames(io.BytesIO(plain), 0, len(plain), ver, flags)
+
+
+def _read_frames(f, start, end, ver, flags):
+    pos = start
     if ver >= 3 and flags & 0x40:  # erweiterter Header
-        f.seek(10)
+        f.seek(start)
         ext = f.read(4)
         if len(ext) < 4:
             return {}
-        pos = 10 + (_synchsafe(ext) if ver == 4 else struct.unpack(">I", ext)[0] + 4)
+        pos = start + (_synchsafe(ext) if ver == 4 else struct.unpack(">I", ext)[0] + 4)
     hl = 6 if ver == 2 else 10
     tags = {}
     while pos + hl <= end:
@@ -91,6 +112,8 @@ def _read_id3v2(f):
         unusable = (ver == 4 and fflags & 0x000C) or (ver == 3 and fflags & 0x00C0)
         if key and not unusable and key not in tags and fsize <= MAX_FRAME:
             payload = f.read(fsize)
+            if ver == 4 and fflags & 0x0002:  # Unsynchronisation je Frame
+                payload = _resync(payload)
             if ver == 4 and fflags & 0x0001:  # Data-Length-Indicator
                 payload = payload[4:]
             text = _decode_text(payload)
@@ -262,7 +285,7 @@ def sort_inbox(inbox, library, min_age=30, dry_run=False, log=print):
                     skipped += 1
                     continue
                 artist_dir, album_dir, fname = plan(src)
-            except OSError as e:
+            except (OSError, TagTooLarge) as e:
                 log(f"UEBERSPRUNGEN {src}: {e}")
                 skipped += 1
                 continue

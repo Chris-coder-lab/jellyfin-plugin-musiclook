@@ -1,5 +1,16 @@
 # Änderungen
 
+## 3.0.1.0
+- **Sortieren:** MP3s mit „unsynchronisierten“ ID3-Tags werden richtig gelesen, auch Dateien mit der Endung `.MP3`. Unbrauchbar große Tags werden übersprungen.
+- **Gespeicherte Daten sind sicherer:** Dateien werden erst vollständig geschrieben und dann ersetzt. Eine beschädigte Datei wird umbenannt (`….defekt-Datum`) statt überschrieben.
+- **Hörstatistik:** In der Statistik lässt sich die Aufzeichnung abschalten und die eigenen Hördaten löschen. Werte anderer Konten erscheinen erst ab drei anderen Konten. Daten gelöschter Konten werden entfernt.
+- **Jam:** Wer sich 10 Minuten nicht meldet, fällt aus der Jam. „Entfernen“ trifft immer den gemeinten Titel. Im Hintergrund fragt das Gerät seltener nach.
+- **Offline-Downloads je Konto:** Jedes Konto sieht nur seine eigenen Downloads. Vorhandene Downloads übernimmt das erste Konto, das sich nach dem Update anmeldet.
+- **Sicherheit:** Der Anmelde-Schlüssel steht beim Speichern im Hintergrund und bei Downloads nicht mehr in der Adresse. Für die Benutzer-Erkennung zählt nur noch Jellyfins eigene Angabe.
+- **Lücken messen:** Fehlgeschlagene Messungen werden nicht mehr als „keine Stille“ gespeichert, sondern beim nächsten Lauf wiederholt. Einträge gelöschter Titel werden entfernt.
+- **Kleine Fehler:** Dateinamen im Playlist-ZIP ohne Sonderzeichen wie `: ? * "`, Größengrenze beim Spotify-Abruf, schnellere Liste der Spotify-Quellen, fehlendes Löschrecht meldet 403.
+- **Technik:** Alter Einbau über das Plugin „File Transformation“ entfernt (unbenutzt). Jellyfin.Controller fest auf 12.0.0. Der Build prüft auch Pushes und Pull Requests und ersetzt nie ein vorhandenes Release oder einen Manifest-Eintrag.
+
 ## 3.0.0.2
 - **Titel öffnen ohne Start:** Läuft nichts, öffnet ein Tipp auf die Leiste (Handy) jetzt die Vollansicht mit dem zuletzt gehörten Titel. Musik startet erst mit dem Play-Knopf, an der gemerkten Stelle. Knöpfe, die einen laufenden Titel brauchen, sind bis dahin gesperrt.
 - **Computer:** Titel und Künstler in der Leiste lassen sich auch ohne laufende Wiedergabe anklicken und öffnen Album bzw. Künstler.

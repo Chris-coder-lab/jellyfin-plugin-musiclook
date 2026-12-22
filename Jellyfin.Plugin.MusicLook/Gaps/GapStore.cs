@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Jellyfin.Plugin.MusicLook.Gaps;
 
 /// <summary>Silence found at the start and at the end of one track (centiseconds) and a signature of the file it was measured on.</summary>
@@ -75,6 +73,19 @@ internal static class GapStore
         return result;
     }
 
+    /// <summary>Drops the measurements of all tracks that are not in the given set.</summary>
+    public static void Keep(IReadOnlySet<string> ids)
+    {
+        lock (Gate)
+        {
+            var data = Load();
+            foreach (var id in data.Keys.Where(k => !ids.Contains(k)).ToList())
+            {
+                data.Remove(id);
+            }
+        }
+    }
+
     /// <summary>Writes the measurements to disk.</summary>
     public static void Save()
     {
@@ -88,17 +99,14 @@ internal static class GapStore
             try
             {
                 var path = FilePath();
-                if (path is null)
+                if (path is not null)
                 {
-                    return;
+                    JsonFile.Save(path, _data);
                 }
-
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                System.IO.File.WriteAllText(path, JsonSerializer.Serialize(_data));
             }
             catch (Exception)
             {
-                // the next run writes again
+                // logged by JsonFile; the next run writes again
             }
         }
     }
@@ -116,22 +124,8 @@ internal static class GapStore
             return _data;
         }
 
-        var data = new Dictionary<string, GapEntry>();
-        try
-        {
-            var path = FilePath();
-            if (path is not null && System.IO.File.Exists(path))
-            {
-                data = JsonSerializer.Deserialize<Dictionary<string, GapEntry>>(System.IO.File.ReadAllText(path)) ?? data;
-            }
-        }
-        catch (Exception)
-        {
-            // an unreadable file only means that the tracks are measured again
-            data = new Dictionary<string, GapEntry>();
-        }
-
-        _data = data;
-        return data;
+        var path = FilePath();
+        _data = (path is null ? null : JsonFile.Load<Dictionary<string, GapEntry>>(path)) ?? new Dictionary<string, GapEntry>();
+        return _data;
     }
 }

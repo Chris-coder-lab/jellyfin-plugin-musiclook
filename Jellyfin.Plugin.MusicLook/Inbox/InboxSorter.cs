@@ -169,7 +169,7 @@ public static class InboxSorter
                     MoveSidecars(src, dest, log);
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 log?.LogWarning(ex, "Music Look: Datei uebersprungen: {Src}", src);
                 skipped++;
@@ -244,7 +244,8 @@ public static class InboxSorter
             IEnumerable<string> subs;
             try
             {
-                files = Directory.EnumerateFiles(dir, "*.mp3").OrderBy(f => f, StringComparer.Ordinal).ToList();
+                // the search pattern is case sensitive on Linux: compare the extension ourselves
+                files = Directory.EnumerateFiles(dir).Where(f => f.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f, StringComparer.Ordinal).ToList();
                 subs = Directory.EnumerateDirectories(dir).ToList();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

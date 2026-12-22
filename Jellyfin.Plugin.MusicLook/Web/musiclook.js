@@ -47,7 +47,7 @@
       jam: 'Jam', jamTitle: 'Jam', jamIntro: 'Starte eine Jam: Alle in der Jam fügen Titel zur gemeinsamen Warteschlange hinzu, sie wird nacheinander abgespielt.',
       jamStart: 'Jam starten', jamCodePh: 'Code eingeben (6 Zeichen)', jamJoin: 'Beitreten', jamInvalid: 'Ungültiger Code', jamNotFound: 'Jam nicht gefunden oder voll',
       jamStartFail: 'Jam konnte nicht gestartet werden', jamInviteHint: 'Andere scannen den QR-Code oder öffnen den Link und sind sofort in der Jam.', jamCopy: 'Link kopieren', jamCopied: 'Link kopiert', jamShare: 'Teilen …', jamJoined: 'Jam beigetreten', jamCode: 'Code: {0} · {1} Teilnehmer', jamEmpty: 'Die Warteschlange ist leer. Nutze das „+“ an Titeln und Alben.',
-      jamNow: 'Läuft gerade', jamPaused: 'Pausiert', jamNoInfo: 'Keine Live-Anzeige: Das abspielende Gerät meldet gerade nichts.', jamUpNext: 'Als Nächstes', jamViewOnly: 'Der Jam läuft auf einem anderen Gerät. Zum Mithören öffne den Jam und tippe auf „Hier mithören“.', jamListen: 'Hier mithören', jamListenFail: 'Mithören nicht möglich', jamNext: 'Nächster Titel', jamLeave: 'Jam verlassen', jamEnded: 'Jam beendet', jamAdded: 'Zur Jam hinzugefügt', jamAddFail: 'Jam: Hinzufügen fehlgeschlagen',
+      jamNow: 'Läuft gerade', jamPaused: 'Pausiert', jamNoInfo: 'Keine Live-Anzeige: Das abspielende Gerät meldet gerade nichts.', jamUpNext: 'Als Nächstes', jamViewOnly: 'Der Jam läuft auf einem anderen Gerät. Zum Mithören öffne den Jam und tippe auf „Hier mithören“.', jamListen: 'Hier mithören', jamListenFail: 'Mithören nicht möglich', jamNext: 'Nächster Titel', jamLeave: 'Jam verlassen', jamEnded: 'Jam beendet', jamNotMember: 'Du bist nicht mehr in dieser Jam', jamAdded: 'Zur Jam hinzugefügt', jamAddFail: 'Jam: Hinzufügen fehlgeschlagen',
       jamOwnOnly: 'Nur eigene Titel entfernbar', jamPeople: 'Wer ist dabei', jamHost: 'Gastgeber', jamYou: 'du', jamAddedN: '{0} Titel hinzugefügt', jamAdded1: '1 Titel hinzugefügt', jamAddedNone: 'noch nichts hinzugefügt',
       jamFacts: 'Fun Facts', jamFactRunning: 'Die Jam läuft seit {0}', jamFactPlayed: '{0} Titel schon gespielt', jamFactTop: 'Die meisten Titel hat {0} hinzugefügt ({1})', jamFactLeft: 'Noch {0} Musik in der Warteschlange',
       jamFactArtist: 'Lieblingskünstler der Jam: {0}', jamAutoClose: 'Jam beenden, wenn nur noch eine Person übrig ist', jamAutoCloseHost: 'Nur der Gastgeber kann das ändern.', jamEndedAlone: 'Die Jam wurde beendet, weil alle anderen gegangen sind.',
@@ -65,7 +65,7 @@
       jam: 'Jam', jamTitle: 'Jam', jamIntro: 'Start a Jam: everyone in the Jam adds tracks to a shared queue that plays one after another.',
       jamStart: 'Start Jam', jamCodePh: 'Enter code (6 characters)', jamJoin: 'Join', jamInvalid: 'Invalid code', jamNotFound: 'Jam not found or full',
       jamStartFail: 'Could not start the Jam', jamInviteHint: 'Others scan the QR code or open the link and are in the Jam right away.', jamCopy: 'Copy link', jamCopied: 'Link copied', jamShare: 'Share …', jamJoined: 'Joined the Jam', jamCode: 'Code: {0} · {1} members', jamEmpty: 'The queue is empty. Use the "+" on tracks and albums.',
-      jamNow: 'Now playing', jamPaused: 'Paused', jamNoInfo: 'No live display: the playing device is not reporting right now.', jamUpNext: 'Up next', jamViewOnly: 'The Jam is playing on another device. To listen along, open the Jam and tap “Listen here”.', jamListen: 'Listen here', jamListenFail: 'Could not listen along', jamNext: 'Next track', jamLeave: 'Leave Jam', jamEnded: 'Jam ended', jamAdded: 'Added to the Jam', jamAddFail: 'Jam: could not add',
+      jamNow: 'Now playing', jamPaused: 'Paused', jamNoInfo: 'No live display: the playing device is not reporting right now.', jamUpNext: 'Up next', jamViewOnly: 'The Jam is playing on another device. To listen along, open the Jam and tap “Listen here”.', jamListen: 'Listen here', jamListenFail: 'Could not listen along', jamNext: 'Next track', jamLeave: 'Leave Jam', jamEnded: 'Jam ended', jamNotMember: 'You are no longer in this Jam', jamAdded: 'Added to the Jam', jamAddFail: 'Jam: could not add',
       jamOwnOnly: 'You can only remove your own tracks', jamPeople: 'Who is in', jamHost: 'Host', jamYou: 'you', jamAddedN: '{0} tracks added', jamAdded1: '1 track added', jamAddedNone: 'nothing added yet',
       jamFacts: 'Fun facts', jamFactRunning: 'The Jam has been running for {0}', jamFactPlayed: '{0} tracks played so far', jamFactTop: '{0} added the most tracks ({1})', jamFactLeft: '{0} of music left in the queue',
       jamFactArtist: 'Favourite artist of the Jam: {0}', jamAutoClose: 'End the Jam when only one person is left', jamAutoCloseHost: 'Only the host can change this.', jamEndedAlone: 'The Jam ended because everyone else left.',
@@ -108,7 +108,7 @@
   var configWaiters = [];
   var routeInfo = { kind: 'none' };
   var resumed = false;
-  var jam = { code: null, state: null, version: 0, names: {}, startedSeq: null, timer: null, busy: false, rt: null, playRecv: 0, sig: '', seenSeq: null, seenAt: 0, realAt: 0, pauseSeen: null };
+  var jam = { code: null, state: null, version: 0, names: {}, startedSeq: null, timer: null, busy: false, rt: null, playRecv: 0, sig: '', seenSeq: null, seenAt: 0, realAt: 0, pauseSeen: null, polledAt: 0 };
   var musicOn = false;
   var updateSeq = 0;
   var lastKey = null;
@@ -865,14 +865,21 @@
   }
 
   function pollJam() {
-    if (!jam.code || document.hidden || jam.busy) return;
+    if (!jam.code || jam.busy) return;
+    // Im Hintergrund reicht ein Lebenszeichen je Minute (ohne eines faellt man nach 10 Minuten aus der Jam).
+    var hidden = document.hidden;
+    if (hidden && Date.now() - jam.polledAt < 59000) return;
+    jam.polledAt = Date.now();
     jam.busy = true;
     call('GET', 'MusicLook/Jam/' + jam.code, { since: jam.version }).then(function (s) {
       jam.busy = false;
-      if (s) applyJamState(s);
+      var a = hidden ? jamAudio() : null;
+      // Ein Geraet im Hintergrund, das die Jam nicht abspielt, faengt nicht von selbst an zu spielen: Stand erst beim Zurueckkehren uebernehmen.
+      if (s && (!hidden || (a && !a.paused))) applyJamState(s);
     }, function (err) {
       jam.busy = false;
-      if (err && (err.status === 404 || err.status === 403)) { toast(T(jam.state && jam.state.members.length <= 2 && jam.state.autoClose ? 'jamEndedAlone' : 'jamEnded')); leaveLocal(); }
+      if (err && err.status === 403) { toast(T('jamNotMember')); leaveLocal(); }
+      else if (err && err.status === 404) { toast(T(jam.state && jam.state.members.length <= 2 && jam.state.autoClose ? 'jamEndedAlone' : 'jamEnded')); leaveLocal(); }
     });
   }
 
@@ -1122,7 +1129,7 @@
         });
         var rm = button('ml-pill', '✕');
         rm.addEventListener('click', function () {
-          call('POST', 'MusicLook/Jam/' + jam.code + '/Remove', { index: idx }).then(function (st) { applyJamState(st); }, function () { toast(T('jamOwnOnly')); });
+          call('POST', 'MusicLook/Jam/' + jam.code + '/Remove', { seq: q.seq }).then(function (st) { applyJamState(st); }, function () { toast(T('jamOwnOnly')); });
         });
         row.appendChild(jump); row.appendChild(rm);
         list.appendChild(row);

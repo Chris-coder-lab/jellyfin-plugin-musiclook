@@ -36,7 +36,7 @@
 - **Downloads und Offline-Modus** direkt in der Jellyfin-Oberfläche (keine zusätzliche App).
 - **Podcasts und Hörbücher** getrennt von der Musik, mit eigenen Abschnitten und Fortschritt.
 
-Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugin ist nicht von Spotify, es greift nur auf deine eigenen Musikdateien zu und kopiert keine Spotify-Inhalte (beim Import wird nur die Titelliste mit deiner Bibliothek abgeglichen).
+Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugin ist nicht von Spotify, es greift nur auf deine eigenen Musikdateien zu und kopiert keine Musik von Spotify (der Import gleicht die Titelliste mit deiner Bibliothek ab und übernimmt Name, Beschreibung und auf Wunsch das Cover).
 
 ## Neu in 2.9
 - **Jellyfins eigene Player-Leiste** (Startseite u. a.): Antippen öffnet jetzt Music Look statt der alten Wiedergabeseite.
@@ -95,7 +95,7 @@ Jellyfin-App auf dem Stick öffnen, am Handy in Music Look „Geräte wählen“
 ## Neu in 2.5
 - **Hängender Titel / Zurückspringen behoben:** „Weiter hören“ wiederholt seine Versuche nicht mehr, wenn du inzwischen etwas anderes gestartet hast, und der Stand der Sitzung wird beim Start eines neuen Titels nicht mehr mit dem alten Titel überschrieben. Startet ein Titel nicht, wird die Sitzung gestoppt und der Befehl einmal wiederholt. Lässt sich ein gemerkter Titel zweimal nicht abspielen, springt „Weiter hören“ zum nächsten Titel (oder entfernt den Stand).
 - **Protokoll (Fehlersuche)** im Menü: technische Ereignisse (Abspielen, Weiter hören, Verbindung, Titelwechsel, Fehler des Audio-Elements) werden **pro Benutzer** in den Anzeige-Einstellungen auf dem Jellyfin-Server gespeichert (Eintrag `musiclooklog`), damit sie auch nach einem Neustart der App noch da sind. Dort lassen sie sich ansehen, kopieren und löschen; Aufzeichnen kann abgeschaltet werden (gilt für alle Geräte des Benutzers). Dazu zwei Notausgänge: *Wiedergabe zurücksetzen* und *Weiter-hören-Stand löschen*.
-  - Sicherheit: Es werden keine Passwörter, Zugangsschlüssel (`api_key`, Token), Server-Adressen oder E-Mail-Adressen gespeichert (die Zeilen werden vor dem Speichern bereinigt); höchstens 400 Zeilen, 14 Tage und rund 48 KB; geschrieben wird gebündelt, höchstens alle 20 Sekunden. Andere Benutzer sehen das Protokoll nicht. Wer den Server verwaltet, kann wie bei allen Anzeige-Einstellungen technisch darauf zugreifen. Eine gemeinsame Ansicht für Administratoren gibt es bewusst nicht.
+  - Sicherheit: Es werden keine Passwörter, Zugangsschlüssel (`api_key`, Token), Server-Adressen oder E-Mail-Adressen gespeichert (die Zeilen werden vor dem Speichern bereinigt); höchstens 400 Zeilen, 14 Tage und rund 48 KB; geschrieben wird gebündelt, höchstens alle 5 Sekunden. Andere Benutzer sehen das Protokoll nicht. Wer den Server verwaltet, kann wie bei allen Anzeige-Einstellungen technisch darauf zugreifen. Eine gemeinsame Ansicht für Administratoren gibt es bewusst nicht.
 
 ## Neu in 2.4
 - **Diagnose** im Menü: kopierbarer Bericht zu Sitzungen (auch Swiftfin), Ladezeiten, Layout und Ereignissen – hilft, wenn auf einem Gerät das alte Layout erscheint oder ein Titel nicht startet.
@@ -260,13 +260,13 @@ Es wird **keine zusätzliche App** installiert. Downloads, Verwaltung und Abspie
 ## Grenzen
 - **Nicht umgesetzt, weil Jellyfin dafür nichts bietet:** „Zu Video wechseln“ und „Playlist/Titel aus dem Geschmacksprofil ausschließen“ (dafür gibt es in Jellyfin keine Entsprechung).
 - **Zwei Arten von Download:** Das Menü einer Playlist bietet weiter den ZIP-Download (Dateien für eine beliebige Musik-App). Der Download-Knopf lädt dagegen in den Browser-Speicher des Geräts, um die Titel direkt in der Jellyfin-Oberfläche vom Gerät abzuspielen (siehe oben). Die Seite selbst startet ohne Server nicht; laut Jellyfin-Forum hat auch die offizielle Android-App keinen Offline-Modus (Findroid als Fremd-App kann heruntergeladene Titel offline abspielen).
-- Jam synchronisiert die Warteschlange und zeigt Position und Pause des abspielenden Geräts auf den anderen Geräten an; Pause und Spulen gelten aber nur für das jeweilige Gerät.
+- Jam synchronisiert die Warteschlange und zeigt Position und Pause des abspielenden Geräts auf den anderen Geräten an; Pause gilt für alle in der Jam, Spulen nur für das eigene Gerät.
 - Nicht umgesetzt: Hörerzahlen pro Monat bei Künstlern (Jellyfin kennt sie nicht), Umschalten zwischen Lautsprecher und Bluetooth (Sache des Betriebssystems).
 - Der Player folgt der Wiedergabe des Web-Clients auf dem eigenen Gerät und zeigt, wenn dort nichts läuft, automatisch ein anderes Gerät desselben Benutzers, auf dem Musik läuft (Steuern klappt nur, wenn dessen App Fernsteuerung unterstützt). Die grün markierte Playlist wird aus der Warteschlange erkannt: Sie gilt nur, wenn die Warteschlange genau die Titel der Playlist enthält (nicht mehr, sobald Titel zur Warteschlange hinzugefügt oder entfernt wurden; Zufallsreihenfolge stört nicht); die Position wird alle paar Sekunden abgeglichen.
 - Playlist-Cover aus Titeln werden im Browser aus Alben-Covern zusammengesetzt; ein hochgeladenes Bild wird als JPEG bis 800 × 800 gespeichert.
 - Jellyfin 12.2 bringt bereits einen „Zur Playlist hinzufügen“-Knopf und einen Öffentlich/Privat-Schalter mit; die klassische Ansicht ergänzt das um den Plus-Button an Karten und das Teilen mit einzelnen Benutzern.
-- Pause, Spulen und Lautstärke wirken sofort nur auf diesem Gerät; Weiter, Zurück, Zufall und Wiederholen laufen weiter über Jellyfins Sitzungs-Schnittstelle.
-- Das Plugin ist gegen den Quellcode von Jellyfin 12.0/12.2 und im Browser mit einer nachgebauten Seite geprüft (mehrere hundert automatische Prüfungen im Browser, dazu Tests des Sortierers), nicht in einer laufenden Jellyfin-12-Installation.
+- Pause, Spulen und Lautstärke wirken sofort nur auf diesem Gerät (in einer Jam gilt Pause für alle); Weiter, Zurück, Zufall und Wiederholen laufen weiter über Jellyfins Sitzungs-Schnittstelle.
+- Das Plugin ist gegen den Quellcode von Jellyfin 12.0/12.2 und im Browser mit einer nachgebauten Seite geprüft (mehrere hundert automatische Prüfungen im Browser, dazu Tests des Sortierers) und auch live auf Jellyfin 12 getestet.
 
 ## Sicherheit
 - Jam-Endpunkte nur für angemeldete Benutzer, Mitgliedschaft wird pro Anfrage geprüft.
@@ -274,6 +274,13 @@ Es wird **keine zusätzliche App** installiert. Downloads, Verwaltung und Abspie
 - Das Script sendet nichts nach außen; die Schrift kommt vom eigenen Server.
 - Playlist-Endpunkte prüfen pro Anfrage, ob der Benutzer die Playlist sehen bzw. bearbeiten darf; Cover-Upload nur als JPEG bis 2,5 MB, Beschreibung bis 500 Zeichen.
 - Der ZIP-Download enthält nur Titel, die der Benutzer sehen und herunterladen darf. Für den Download aus dem Browser wird das Anmelde-Token in der Adresse mitgegeben (wie bei Jellyfins eigenem Download-Link).
+
+**Was Music Look über dein Hörverhalten speichert**
+- **Was:** je Konto und Titel, wie oft er gestartet, zu Ende gehört oder früh verlassen wurde, wie viele Sekunden bis dahin liefen und zu welcher Stunde des Tages gehört wurde. Keine Uhrzeiten mit Datum, keine Namen.
+- **Wo:** auf deinem Jellyfin-Server in der Datei `listen.json` im Datenordner des Plugins. Andere Konten sehen davon nur Zahlen, und das erst, wenn mindestens 3 andere Konten den Titel gespielt haben.
+- **Abschalten:** im Reiter **Statistik** den Schalter „Hörverhalten aufzeichnen“ ausschalten (gilt für dein Konto, Standard: an).
+- **Löschen:** ebenda „Meine Hördaten löschen“. Wird ein Konto in Jellyfin gelöscht, entfernt das Plugin dessen Daten mit.
+- Davon getrennt sind die Wiedergabezahlen, die Jellyfin selbst führt, und das abschaltbare Protokoll zur Fehlersuche.
 
 ## Fragen und Antworten
 **Muss ich etwas zusätzlich installieren?** Nein. Das Plugin fügt sein Script selbst in die Web-Oberfläche ein. Nach der Installation Jellyfin neu starten und die Seite mit Strg+F5 neu laden (Android-App: App-Daten/Cache leeren).
@@ -284,7 +291,7 @@ Es wird **keine zusätzliche App** installiert. Downloads, Verwaltung und Abspie
 
 **Was passiert mit „Weiter hören“, wenn ich das Gerät wechsle?** Der Stand liegt in den Anzeige-Einstellungen deines Jellyfin-Kontos auf dem Server. Das Speichern geschieht alle 20 Sekunden und bei jedem Titel-/Pausenwechsel; beim Schließen der Seite wird zusätzlich ein letzter Stand gesendet (Best Effort – ob das auf deinem Gerät klappt, hängt vom Browser bzw. der App ab).
 
-**Werden Daten an Spotify oder andere Dienste gesendet?** Das Script sendet nichts an Dritte. Der Spotify-Import liest die öffentlichen Einbettungsseiten von Spotify über deinen Jellyfin-Server, nur um die Titelliste abzugleichen. Das ist keine offizielle Schnittstelle und kann sich jederzeit ändern.
+**Werden Daten an Spotify oder andere Dienste gesendet?** Das Script sendet nichts an Dritte. Der Spotify-Import liest die öffentlichen Einbettungsseiten von Spotify über deinen Jellyfin-Server, um die Titelliste abzugleichen sowie Name, Beschreibung und auf Wunsch das Cover zu übernehmen. Das ist keine offizielle Schnittstelle und kann sich jederzeit ändern.
 
 **Was ist getestet?** Das Plugin ist gegen den Quellcode von Jellyfin 12.0/12.2, in einem Browser mit einer nachgebauten Seite (viele automatische Prüfungen, siehe unten bei „Grenzen“) und zusätzlich live auf einem laufenden Jellyfin-12-Server geprüft. Neue Versionen erscheinen zuerst im Test-Kanal und werden dort auf dem Server ausprobiert, bevor sie stabil werden. Das deckt nicht jede Jellyfin-Version, jeden Browser und jedes Gerät ab – bitte melde Abweichungen als [Issue](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/issues/new/choose) mit Jellyfin-Version, Browser/App und einer kurzen Beschreibung.
 

@@ -10,6 +10,7 @@ public sealed record Id3Tags(string? Title, string? Artist, string? AlbumArtist,
 public static class Id3Reader
 {
     private const int MaxFrame = 65536;
+    private const int MaxUnsyncTag = 16 * 1024 * 1024;   // only such tags are read into memory as a whole
 
     private static readonly Dictionary<string, string> FrameKeys = new()
     {
@@ -20,6 +21,7 @@ public static class Id3Reader
     };
 
     /// <summary>Reads the tags; returns empty tags when the file has none or cannot be read.</summary>
+    /// <exception cref="InvalidDataException">The tag is too large to be decoded; the file should be left alone.</exception>
     public static Id3Tags Read(string path)
     {
         var tags = new Dictionary<string, string>();
@@ -61,6 +63,23 @@ public static class Id3Reader
         return true;
     }
 
+    // Unsynchronisation: a 0x00 was inserted after every 0xFF when the tag was written.
+    private static byte[] Resync(byte[] data)
+    {
+        var n = 0;
+        for (var i = 0; i < data.Length; i++)
+        {
+            var b = data[i];
+            data[n++] = b;
+            if (b == 0xFF && i + 1 < data.Length && data[i + 1] == 0)
+            {
+                i++;
+            }
+        }
+
+        return data.AsSpan(0, n).ToArray();
+    }
+
     private static void ReadV2(FileStream fs, Dictionary<string, string> tags)
     {
         fs.Seek(0, SeekOrigin.Begin);
@@ -77,18 +96,38 @@ public static class Id3Reader
         }
 
         int flags = head[5];
-        long end = 10 + Synchsafe(head.AsSpan(6, 4));
-        long pos = 10;
+        var size = Synchsafe(head.AsSpan(6, 4));
+        if (ver == 4 || (flags & 0x80) == 0)
+        {
+            ReadFrames(fs, 10, 10 + size, ver, flags, tags);
+            return;
+        }
+
+        // v2.2/v2.3 unsynchronise the whole tag: undo it in memory before looking at the frames.
+        if (size > MaxUnsyncTag)
+        {
+            throw new InvalidDataException("ID3 tag too large");
+        }
+
+        var body = new byte[Math.Min(size, Math.Max(0, fs.Length - 10))];
+        var read = fs.ReadAtLeast(body, body.Length, false);
+        using var plain = new MemoryStream(Resync(body.AsSpan(0, read).ToArray()), false);
+        ReadFrames(plain, 0, plain.Length, ver, flags, tags);
+    }
+
+    private static void ReadFrames(Stream fs, long start, long end, int ver, int flags, Dictionary<string, string> tags)
+    {
+        var pos = start;
         if (ver >= 3 && (flags & 0x40) != 0)
         {
             var ext = new byte[4];
-            fs.Seek(10, SeekOrigin.Begin);
+            fs.Seek(start, SeekOrigin.Begin);
             if (fs.ReadAtLeast(ext, 4, false) < 4)
             {
                 return;
             }
 
-            pos = 10 + (ver == 4 ? Synchsafe(ext) : (long)BinaryPrimitives.ReadUInt32BigEndian(ext) + 4);
+            pos = start + (ver == 4 ? Synchsafe(ext) : (long)BinaryPrimitives.ReadUInt32BigEndian(ext) + 4);
         }
 
         var hl = ver == 2 ? 6 : 10;
@@ -128,6 +167,11 @@ public static class Id3Reader
                 if (fs.ReadAtLeast(payload, (int)size, false) < size)
                 {
                     break;
+                }
+
+                if (ver == 4 && (fflags & 0x0002) != 0)
+                {
+                    payload = Resync(payload);
                 }
 
                 if (ver == 4 && (fflags & 0x0001) != 0 && payload.Length >= 4)

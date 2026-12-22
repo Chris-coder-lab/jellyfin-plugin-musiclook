@@ -53,9 +53,17 @@ public sealed class JamService
     private const string Alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static readonly TimeSpan Ttl = TimeSpan.FromHours(6);
     private static readonly TimeSpan FailWindow = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan Silence = TimeSpan.FromMinutes(10);   // a member without a sign of life for this long is removed
 
     private readonly ConcurrentDictionary<string, Session> _sessions = new();
     private readonly ConcurrentDictionary<Guid, (int Count, DateTime Start)> _failedJoins = new();
+    private readonly TimeProvider _time;
+
+    /// <summary>Initializes a new instance of the <see cref="JamService"/> class.</summary>
+    public JamService(TimeProvider? time = null)
+    {
+        _time = time ?? TimeProvider.System;
+    }
 
     /// <summary>Checks the code format (6 chars from the allowed alphabet).</summary>
     public static bool IsValidCode(string? code)
@@ -93,9 +101,11 @@ public sealed class JamService
         for (var attempt = 0; attempt < 20; attempt++)
         {
             var code = NewCode();
-            var session = new Session(code, user, Math.Clamp(maxMembers, 2, 20), autoClose);
+            var session = new Session(code, user, Math.Clamp(maxMembers, 2, 20), autoClose, Now());
             session.Members.Add(user);
             session.Joined[user] = Now();
+            session.Seen[user] = Now();
+            session.LastActive = _time.GetUtcNow();
             if (_sessions.TryAdd(code, session))
             {
                 lock (session.Gate)
@@ -116,7 +126,7 @@ public sealed class JamService
             return new JamResult(null, "rate");
         }
 
-        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        if (!_sessions.TryGetValue(code, out var session) || Expired(session))
         {
             RegisterFailure(user);
             return new JamResult(null, "not_found");
@@ -124,6 +134,11 @@ public sealed class JamService
 
         lock (session.Gate)
         {
+            if (!Prune(session, user))
+            {
+                return new JamResult(null, "not_found");
+            }
+
             if (!session.Members.Contains(user))
             {
                 if (session.Members.Count >= session.MaxMembers)
@@ -133,6 +148,7 @@ public sealed class JamService
 
                 session.Members.Add(user);
                 session.Joined[user] = Now();
+                session.Seen[user] = Now();
                 Touch(session);
             }
 
@@ -150,43 +166,77 @@ public sealed class JamService
 
         lock (session.Gate)
         {
-            if (!session.Members.Remove(user))
+            if (!session.Members.Contains(user))
             {
                 return new JamResult(null, "forbidden");
             }
 
-            if (session.Members.Count == 0 || (session.AutoClose && session.Members.Count == 1))
-            {
-                _sessions.TryRemove(code, out _);
-                return new JamResult(null, null);
-            }
-
-            if (session.Host == user)
-            {
-                session.Host = session.Members.First();
-            }
-
-            Touch(session);
+            RemoveMember(session, user);
             return new JamResult(null, null);
         }
+    }
+
+    // Caller holds the lock. Returns false when this ended the Jam.
+    private bool RemoveMember(Session session, Guid user)
+    {
+        session.Members.Remove(user);
+        if (session.Members.Count == 0 || (session.AutoClose && session.Members.Count == 1))
+        {
+            _sessions.TryRemove(session.Code, out _);
+            return false;
+        }
+
+        if (session.Host == user)
+        {
+            session.Host = session.Members.First();
+        }
+
+        Touch(session);
+        return true;
+    }
+
+    // Caller holds the lock. The caller of the request counts as alive; members silent for too long leave.
+    // Checked on every access instead of with a timer. Returns false when this ended the Jam.
+    private bool Prune(Session session, Guid caller)
+    {
+        var now = Now();
+        if (session.Members.Contains(caller))
+        {
+            session.Seen[caller] = now;
+        }
+
+        foreach (var member in session.Members.Where(m => now - session.Seen[m] > (long)Silence.TotalMilliseconds).ToList())
+        {
+            if (!RemoveMember(session, member))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Returns the state; <c>null</c> state with no error means unchanged since <paramref name="since"/>.</summary>
     public JamResult Get(string code, Guid user, long since)
     {
-        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        if (!_sessions.TryGetValue(code, out var session) || Expired(session))
         {
             return new JamResult(null, "not_found");
         }
 
         lock (session.Gate)
         {
+            if (!Prune(session, user))
+            {
+                return new JamResult(null, "not_found");
+            }
+
             if (!session.Members.Contains(user))
             {
                 return new JamResult(null, "forbidden");
             }
 
-            session.LastActive = DateTime.UtcNow;
+            session.LastActive = _time.GetUtcNow();
             return since == session.Version ? new JamResult(null, null) : new JamResult(Snapshot(session), null);
         }
     }
@@ -194,13 +244,18 @@ public sealed class JamService
     /// <summary>Appends tracks to the queue.</summary>
     public JamResult Add(string code, Guid user, IReadOnlyList<Guid> items)
     {
-        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        if (!_sessions.TryGetValue(code, out var session) || Expired(session))
         {
             return new JamResult(null, "not_found");
         }
 
         lock (session.Gate)
         {
+            if (!Prune(session, user))
+            {
+                return new JamResult(null, "not_found");
+            }
+
             if (!session.Members.Contains(user))
             {
                 return new JamResult(null, "forbidden");
@@ -230,23 +285,29 @@ public sealed class JamService
     }
 
     /// <summary>Removes a queue entry (own entries, or any entry as host).</summary>
-    public JamResult Remove(string code, Guid user, int index)
+    public JamResult Remove(string code, Guid user, long seq)
     {
-        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        if (!_sessions.TryGetValue(code, out var session) || Expired(session))
         {
             return new JamResult(null, "not_found");
         }
 
         lock (session.Gate)
         {
+            if (!Prune(session, user))
+            {
+                return new JamResult(null, "not_found");
+            }
+
             if (!session.Members.Contains(user))
             {
                 return new JamResult(null, "forbidden");
             }
 
-            if (index < 0 || index >= session.Queue.Count)
+            var index = session.Queue.FindIndex(q => q.Seq == seq);
+            if (index < 0)
             {
-                return new JamResult(null, "invalid");
+                return new JamResult(Snapshot(session), null);   // already gone
             }
 
             if (session.Queue[index].AddedBy != user && session.Host != user)
@@ -255,7 +316,11 @@ public sealed class JamService
             }
 
             session.Queue.RemoveAt(index);
-            ResetPlayback(session);
+            if (index == session.Index)
+            {
+                ResetPlayback(session);
+            }
+
             if (index < session.Index)
             {
                 session.Index--;
@@ -272,13 +337,18 @@ public sealed class JamService
     /// </summary>
     public JamResult Advance(string code, Guid user, int from, int? to)
     {
-        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        if (!_sessions.TryGetValue(code, out var session) || Expired(session))
         {
             return new JamResult(null, "not_found");
         }
 
         lock (session.Gate)
         {
+            if (!Prune(session, user))
+            {
+                return new JamResult(null, "not_found");
+            }
+
             if (!session.Members.Contains(user))
             {
                 return new JamResult(null, "forbidden");
@@ -304,13 +374,18 @@ public sealed class JamService
     /// <summary>Stores the playback position reported by the device that plays the current entry; ignored when the entry is no longer current.</summary>
     public JamResult Report(string code, Guid user, long seq, long positionMs, bool paused, string? device, long ack = long.MaxValue)
     {
-        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        if (!_sessions.TryGetValue(code, out var session) || Expired(session))
         {
             return new JamResult(null, "not_found");
         }
 
         lock (session.Gate)
         {
+            if (!Prune(session, user))
+            {
+                return new JamResult(null, "not_found");
+            }
+
             if (!session.Members.Contains(user))
             {
                 return new JamResult(null, "forbidden");
@@ -346,13 +421,18 @@ public sealed class JamService
     /// <summary>Pauses or resumes the Jam for everyone: the device that plays the current entry carries the command out when it next sees it.</summary>
     public JamResult Pause(string code, Guid user, bool paused, string? device)
     {
-        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        if (!_sessions.TryGetValue(code, out var session) || Expired(session))
         {
             return new JamResult(null, "not_found");
         }
 
         lock (session.Gate)
         {
+            if (!Prune(session, user))
+            {
+                return new JamResult(null, "not_found");
+            }
+
             if (!session.Members.Contains(user))
             {
                 return new JamResult(null, "forbidden");
@@ -389,13 +469,18 @@ public sealed class JamService
     /// <summary>Changes the settings of a Jam (host only): whether the Jam ends when only one member is left.</summary>
     public JamResult SetAutoClose(string code, Guid user, bool autoClose)
     {
-        if (!_sessions.TryGetValue(code, out var session) || session.Expired)
+        if (!_sessions.TryGetValue(code, out var session) || Expired(session))
         {
             return new JamResult(null, "not_found");
         }
 
         lock (session.Gate)
         {
+            if (!Prune(session, user))
+            {
+                return new JamResult(null, "not_found");
+            }
+
             if (!session.Members.Contains(user))
             {
                 return new JamResult(null, "forbidden");
@@ -412,7 +497,9 @@ public sealed class JamService
         }
     }
 
-    private static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    private long Now() => _time.GetUtcNow().ToUnixTimeMilliseconds();
+
+    private bool Expired(Session s) => _time.GetUtcNow() - s.LastActive > Ttl;
 
     private static void ResetPlayback(Session s)
     {
@@ -431,10 +518,10 @@ public sealed class JamService
         return new string(buf);
     }
 
-    private static void Touch(Session s)
+    private void Touch(Session s)
     {
         s.Version++;
-        s.LastActive = DateTime.UtcNow;
+        s.LastActive = _time.GetUtcNow();
     }
 
     private static JamState Snapshot(Session s) =>
@@ -456,9 +543,16 @@ public sealed class JamService
     {
         foreach (var pair in _sessions)
         {
-            if (pair.Value.Expired)
+            lock (pair.Value.Gate)
             {
-                _sessions.TryRemove(pair.Key, out _);
+                if (Expired(pair.Value))
+                {
+                    _sessions.TryRemove(pair.Key, out _);
+                }
+                else
+                {
+                    Prune(pair.Value, Guid.Empty);
+                }
             }
         }
     }
@@ -489,13 +583,13 @@ public sealed class JamService
 
     private sealed class Session
     {
-        public Session(string code, Guid host, int maxMembers, bool autoClose)
+        public Session(string code, Guid host, int maxMembers, bool autoClose, long created)
         {
             Code = code;
             Host = host;
             MaxMembers = maxMembers;
             AutoClose = autoClose;
-            Created = Now();
+            Created = created;
         }
 
         public bool AutoClose { get; set; }
@@ -513,6 +607,8 @@ public sealed class JamService
         public Dictionary<Guid, int> Added { get; } = new();
 
         public Dictionary<Guid, long> Joined { get; } = new();
+
+        public Dictionary<Guid, long> Seen { get; } = new();
 
         public string Code { get; }
 
@@ -532,10 +628,8 @@ public sealed class JamService
 
         public long Version { get; set; } = 1;
 
-        public DateTime LastActive { get; set; } = DateTime.UtcNow;
+        public DateTimeOffset LastActive { get; set; }
 
         public object Gate { get; } = new();
-
-        public bool Expired => DateTime.UtcNow - LastActive > Ttl;
     }
 }

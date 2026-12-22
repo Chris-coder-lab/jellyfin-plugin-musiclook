@@ -1,5 +1,7 @@
+using Jellyfin.Data.Events.Users;
 using Jellyfin.Plugin.MusicLook.Jam;
 using MediaBrowser.Controller;
+using MediaBrowser.Controller.Events;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Model.Tasks;
 using Microsoft.AspNetCore.Hosting;
@@ -16,6 +18,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<JamService>();
         serviceCollection.AddTransient<IStartupFilter, IndexInjectionStartupFilter>();
         serviceCollection.AddHostedService<Inbox.InboxService>();
+        serviceCollection.AddHostedService<Listen.ListenFlushService>();
+        serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, Listen.ListenUserDeleted>();
         serviceCollection.AddSingleton<IScheduledTask, Gaps.GapScanTask>();
     }
 }

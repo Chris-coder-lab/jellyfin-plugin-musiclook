@@ -95,13 +95,25 @@ public sealed class GapScanTask : IScheduledTask
                 }
 
                 var seconds = (item.RunTimeTicks ?? 0) / (double)TimeSpan.TicksPerSecond;
-                var (lead, trail) = await MeasureAsync(ffmpeg, path, seconds, cancellationToken).ConfigureAwait(false);
-                GapStore.Set(id, lead, trail, signature);
+                var gaps = await MeasureAsync(ffmpeg, path, seconds, cancellationToken).ConfigureAwait(false);
+                if (gaps is not { } found)
+                {
+                    _logger.LogWarning("Music Look: {Path} could not be measured; it is tried again on the next run.", path);
+                    continue;
+                }
+
+                GapStore.Set(id, found.Lead, found.Trail, signature);
                 measured++;
                 if (measured % 100 == 0)
                 {
                     GapStore.Save();
                 }
+            }
+
+            // only after a complete run: forget tracks that are no longer in the library
+            if (total > 0)
+            {
+                GapStore.Keep(items.Select(i => i.Id.ToString("N")).ToHashSet());
             }
         }
         finally
@@ -111,9 +123,15 @@ public sealed class GapScanTask : IScheduledTask
         }
     }
 
-    private static async Task<(double Lead, double Trail)> MeasureAsync(string ffmpeg, string path, double seconds, CancellationToken cancellationToken)
+    // null: ffmpeg could not measure the file
+    private static async Task<(double Lead, double Trail)?> MeasureAsync(string ffmpeg, string path, double seconds, CancellationToken cancellationToken)
     {
         var head = await RunAsync(ffmpeg, path, false, cancellationToken).ConfigureAwait(false);
+        if (head is null)
+        {
+            return null;
+        }
+
         var lead = 0.0;
         if (head.Count > 0 && head[0].Start <= 0.1)
         {
@@ -125,6 +143,11 @@ public sealed class GapScanTask : IScheduledTask
         {
             var length = Math.Min(Window, seconds);
             var tail = await RunAsync(ffmpeg, path, true, cancellationToken).ConfigureAwait(false);
+            if (tail is null)
+            {
+                return null;
+            }
+
             if (tail.Count > 0)
             {
                 var last = tail[tail.Count - 1];
@@ -138,7 +161,7 @@ public sealed class GapScanTask : IScheduledTask
         return (Math.Min(lead, Window), Math.Min(trail, Window));
     }
 
-    private static async Task<List<Silence>> RunAsync(string ffmpeg, string path, bool fromEnd, CancellationToken cancellationToken)
+    private static async Task<List<Silence>?> RunAsync(string ffmpeg, string path, bool fromEnd, CancellationToken cancellationToken)
     {
         var result = new List<Silence>();
         var psi = new ProcessStartInfo
@@ -192,7 +215,12 @@ public sealed class GapScanTask : IScheduledTask
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
-                return result;
+                return null;   // time limit
+            }
+
+            if (process.ExitCode != 0)
+            {
+                return null;
             }
 
             foreach (var line in (await errors.ConfigureAwait(false)).Split('\n'))
@@ -217,7 +245,7 @@ public sealed class GapScanTask : IScheduledTask
         }
         catch (Exception)
         {
-            // ffmpeg could not be started or read the file: the track counts as "no silence found"
+            return null;   // ffmpeg could not be started
         }
 
         return result;

@@ -70,6 +70,35 @@ class T(unittest.TestCase):
         tags = s.read_tags(p)
         self.assertEqual((tags["title"], tags["artist"], tags["album"]), ("Old Song", "Old Band", "Old Album"))
 
+    # --- Unsynchronisation
+    def test_unsynchronisation_v22_v23_v24(self):
+        def syn(n):
+            return bytes((n >> s) & 127 for s in (21, 14, 7, 0))
+
+        def uns(d):
+            return d.replace(b"\xff", b"\xff\x00")
+
+        text = b"\x01\xff\xfe" + "Abba".encode("utf-16-le")
+        cases = {
+            "v23": (3, 0x80, uns(b"TPE1" + len(text).to_bytes(4, "big") + b"\0\0" + text)),
+            "v22": (2, 0x80, uns(b"TP1" + len(text).to_bytes(3, "big") + text)),
+            "v24": (4, 0, b"TPE1" + syn(len(uns(text))) + b"\0\x02" + uns(text)),
+            "normal": (3, 0, b"TPE1" + len(text).to_bytes(4, "big") + b"\0\0" + text),
+        }
+        for name, (ver, flags, body) in cases.items():
+            p = self.d / f"{name}.mp3"
+            p.write_bytes(b"ID3" + bytes((ver, 0, flags)) + syn(len(body)) + body + b"\xff\xfb\x90\0" + bytes(500))
+            self.assertEqual(s.read_tags(p).get("artist"), "Abba", name)
+
+    def test_too_large_unsynchronised_tag_is_skipped(self):
+        size = s.MAX_UNSYNC_TAG + 1
+        p = self.inbox / "Zu - Gross.mp3"
+        p.write_bytes(b"ID3\x03\x00\x80" + bytes((size >> x) & 127 for x in (21, 14, 7, 0)) + bytes(600))
+        old = time.time() - 3600
+        os.utime(p, (old, old))
+        self.assertEqual(self.run_sort(), (0, 0, 1))
+        self.assertTrue(p.exists())
+
     # --- Einsortieren
     def test_flat_folder_with_mixed_albums_is_split(self):
         make_mp3(self.inbox / "a.mp3", {"title": "One", "artist": "Band A", "album": "First", "track": "1"})

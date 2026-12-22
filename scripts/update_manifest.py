@@ -45,6 +45,9 @@ else:
     template = dict(manifest[0]["versions"][0]) if manifest[0]["versions"] else None
     manifest[0]["versions"] = []
 plugin = manifest[0]
+previous = json.loads(json.dumps(plugin["versions"]))  # Kopie: daran wird am Ende geprueft, dass nichts verloren ging
+if any(v["version"] == version for v in previous):
+    sys.exit(f"ABBRUCH: {version} steht schon in {manifest_path.name}. Vorhandene Eintraege werden nie ersetzt - bitte eine neue Versionsnummer taggen.")
 plugin["owner"] = user
 plugin["description"] = ("Spotify-Look fuer Jellyfin 12: Musik-Bibliothek als Spotify-aehnliche App (Web, Android, Computer), "
                          "Spotify-Playlist-Import, Mixe, smarte Playlists, Songtexte, Equalizer, Offline-Downloads, Weiterhoeren auf allen Geraeten.")
@@ -52,17 +55,16 @@ plugin["overview"] = ("Music Look macht aus der Musik-Bibliothek deines Jellyfin
                       "Startseite mit Playlists und Mixen, Spotify-Playlists importieren, Playlists teilen, Jam, Songtexte, Equalizer, "
                       "Offline-Downloads, Statistik und Weiterhoeren auf jedem Geraet. Nur fuer Jellyfin 12.x.")
 plugin["category"] = "General"
-entry = next((v for v in plugin["versions"] if v["version"] == version), None)
-if entry is None:
-    entry = dict(plugin["versions"][0]) if plugin["versions"] else template or {"targetAbi": "12.0.0.0", "checksum": "", "changelog": "", "sourceUrl": "", "timestamp": ""}
-    entry["version"] = version
-    plugin["versions"].insert(0, entry)
+entry = dict(plugin["versions"][0]) if plugin["versions"] else template or {"targetAbi": "12.0.0.0", "checksum": "", "changelog": "", "sourceUrl": "", "timestamp": ""}
+entry["version"] = version
+plugin["versions"].insert(0, entry)
 entry["checksum"] = md5
 entry["changelog"] = changelog_for(version)
 repo = os.environ.get("GITHUB_REPOSITORY") or f"{user}/jellyfin-plugin-musiclook"  # in GitHub Actions gesetzt
 entry["sourceUrl"] = f"https://github.com/{repo}/releases/download/{os.environ.get('RELEASE_TAG') or 'v' + version}/{zip_path.name}"
 entry["timestamp"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-# Platzhalter-Eintraege (noch ohne echte Pruefsumme) entfernen, damit Jellyfin nie einen kaputten Eintrag sieht
-plugin["versions"] = [v for v in plugin["versions"] if v is entry or not str(v.get("checksum", "")).startswith("WIRD-VON")]
+# Versionsverlauf schuetzen: alles Bisherige unveraendert, genau ein neuer Eintrag
+if [v for v in plugin["versions"] if v is not entry] != previous or len(plugin["versions"]) != len(previous) + 1:
+    sys.exit(f"ABBRUCH: bisherige Eintraege in {manifest_path.name} wuerden sich aendern. Nichts geschrieben.")
 manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 print(f"{zip_path.name}: MD5 {md5}")

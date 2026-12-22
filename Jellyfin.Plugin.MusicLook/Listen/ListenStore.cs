@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Jellyfin.Plugin.MusicLook.Listen;
 
 /// <summary>One finished or abandoned play of a track, as reported by the client.</summary>
@@ -20,8 +18,8 @@ public sealed record ListenRequest(List<ListenEvent>? Events);
 /// <param name="Skips">How often it was left early.</param>
 /// <param name="Early">How often it was left within the first ten seconds.</param>
 /// <param name="AvgSkip">Average seconds heard before leaving early.</param>
-/// <param name="OtherUsers">How many other accounts have played the track.</param>
-/// <param name="OtherSkippers">How many of those leave it early in at least half of their plays.</param>
+/// <param name="OtherUsers">How many other accounts have played the track (0 if fewer than three).</param>
+/// <param name="OtherSkippers">How many of those leave it early in at least half of their plays (0 if fewer than three accounts).</param>
 public sealed record ListenTrack(string Id, int Plays, int Done, int Skips, int Early, int AvgSkip, int OtherUsers, int OtherSkippers);
 
 /// <summary>Summary of the listening behavior of one account.</summary>
@@ -30,13 +28,15 @@ public sealed record ListenTrack(string Id, int Plays, int Done, int Skips, int 
 /// <param name="Hours">48 numbers: plays per hour of day (0-23), then early leaves per hour of day (24-47).</param>
 /// <param name="OtherAccounts">Number of other accounts with data (no names are ever returned).</param>
 /// <param name="Tracks">The most skipped tracks of the account.</param>
-public sealed record ListenSummary(int Plays, int Skips, int[] Hours, int OtherAccounts, List<ListenTrack> Tracks);
+/// <param name="Recording">False when the account has switched the recording off.</param>
+public sealed record ListenSummary(int Plays, int Skips, int[] Hours, int OtherAccounts, List<ListenTrack> Tracks, bool Recording);
 
 /// <summary>Counts, per account and track, how often a track is played to the end or left early. Other accounts only ever show up as numbers.</summary>
 internal static class ListenStore
 {
     private const int MaxTracksPerUser = 20000;
     private const int MaxRows = 300;
+    private const int MinOtherUsers = 3;   // below this a number would tell too much about single accounts
 
     private static readonly object Gate = new();
     private static Dictionary<string, UserListen>? _data;
@@ -54,6 +54,11 @@ internal static class ListenStore
             {
                 mine = new UserListen();
                 data[key] = mine;
+            }
+
+            if (mine.Off)
+            {
+                return;
             }
 
             foreach (var e in events)
@@ -95,8 +100,57 @@ internal static class ListenStore
                 mine.Hours[24 + hour]++;
             }
 
-            _dirty = true;
-            _timer ??= new Timer(_ => SaveIfDirty(), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
+            MarkDirty();
+        }
+    }
+
+    /// <summary>Switches the recording for one account on or off (saved at once).</summary>
+    public static void SetRecording(Guid user, bool on)
+    {
+        lock (Gate)
+        {
+            var data = Load();
+            var key = user.ToString("N");
+            if (!data.TryGetValue(key, out var mine))
+            {
+                mine = new UserListen();
+                data[key] = mine;
+            }
+
+            mine.Off = !on;
+            SaveNow();
+        }
+    }
+
+    /// <summary>Deletes what was counted for one account; whether it is recording stays as it is.</summary>
+    public static void Delete(Guid user)
+    {
+        lock (Gate)
+        {
+            var data = Load();
+            var key = user.ToString("N");
+            if (data.TryGetValue(key, out var mine) && mine.Off)
+            {
+                data[key] = new UserListen { Off = true };
+            }
+            else
+            {
+                data.Remove(key);
+            }
+
+            SaveNow();
+        }
+    }
+
+    /// <summary>Removes everything about a deleted account.</summary>
+    public static void Remove(Guid user)
+    {
+        lock (Gate)
+        {
+            if (Load().Remove(user.ToString("N")))
+            {
+                SaveNow();
+            }
         }
     }
 
@@ -107,10 +161,10 @@ internal static class ListenStore
         {
             var data = Load();
             var key = user.ToString("N");
-            var others = data.Where(kv => kv.Key != key).Select(kv => kv.Value).ToList();
+            var others = data.Where(kv => kv.Key != key && kv.Value.Tracks.Count > 0).Select(kv => kv.Value).ToList();
             if (!data.TryGetValue(key, out var mine))
             {
-                return new ListenSummary(0, 0, new int[48], others.Count, new List<ListenTrack>());
+                return new ListenSummary(0, 0, new int[48], others.Count, new List<ListenTrack>(), true);
             }
 
             var plays = 0;
@@ -139,10 +193,16 @@ internal static class ListenStore
                     }
                 }
 
+                if (users < MinOtherUsers)
+                {
+                    users = 0;
+                    skippers = 0;
+                }
+
                 rows.Add(new ListenTrack(kv.Key, c[0], c[1], c[2], c[3], c[2] > 0 ? c[4] / c[2] : 0, users, skippers));
             }
 
-            return new ListenSummary(plays, skips, (int[])mine.Hours.Clone(), others.Count, rows);
+            return new ListenSummary(plays, skips, (int[])mine.Hours.Clone(), others.Count, rows, !mine.Off);
         }
     }
 
@@ -159,34 +219,42 @@ internal static class ListenStore
             return _data;
         }
 
-        var data = new Dictionary<string, UserListen>();
-        try
+        var path = FilePath();
+        var data = (path is null ? null : JsonFile.Load<Dictionary<string, UserListen>>(path)) ?? new Dictionary<string, UserListen>();
+        foreach (var u in data.Values)
         {
-            var path = FilePath();
-            if (path is not null && System.IO.File.Exists(path))
+            u.Tracks ??= new Dictionary<string, int[]>();
+            if (u.Hours is null || u.Hours.Length != 48)
             {
-                data = JsonSerializer.Deserialize<Dictionary<string, UserListen>>(System.IO.File.ReadAllText(path)) ?? data;
-                foreach (var u in data.Values)
-                {
-                    u.Tracks ??= new Dictionary<string, int[]>();
-                    if (u.Hours is null || u.Hours.Length != 48)
-                    {
-                        u.Hours = new int[48];
-                    }
-                }
+                u.Hours = new int[48];
             }
-        }
-        catch (Exception)
-        {
-            // an unreadable file only means that the counting starts again
-            data = new Dictionary<string, UserListen>();
         }
 
         _data = data;
         return data;
     }
 
-    private static void SaveIfDirty()
+    // Caller holds the lock.
+    private static void MarkDirty()
+    {
+        _dirty = true;
+        _timer ??= new Timer(_ => SaveIfDirty(), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
+    }
+
+    // Caller holds the lock. For changes the user asked for: a failure is reported, and the timer tries again.
+    private static void SaveNow()
+    {
+        MarkDirty();
+        var path = FilePath();
+        if (path is not null)
+        {
+            JsonFile.Save(path, _data);
+            _dirty = false;
+        }
+    }
+
+    /// <summary>Writes counters that are not on disk yet.</summary>
+    public static void SaveIfDirty()
     {
         lock (Gate)
         {
@@ -203,13 +271,12 @@ internal static class ListenStore
                     return;
                 }
 
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                System.IO.File.WriteAllText(path, JsonSerializer.Serialize(_data));
+                JsonFile.Save(path, _data);
                 _dirty = false;
             }
             catch (Exception)
             {
-                // try again with the next tick
+                // logged by JsonFile; try again with the next tick
             }
         }
     }
@@ -223,4 +290,7 @@ internal sealed class UserListen
 
     /// <summary>Gets or sets plays per hour (0-23) followed by early leaves per hour (24-47).</summary>
     public int[] Hours { get; set; } = new int[48];
+
+    /// <summary>Gets or sets a value indicating whether the account has switched the recording off.</summary>
+    public bool Off { get; set; }
 }

@@ -1300,6 +1300,7 @@ body.ml-kbd .ml-eq-slider:focus-visible .ml-eq-knob { box-shadow: 0 0 0 3px rgba
 @media (hover: hover) { .ml-eq-switch:hover{ background: rgba(255, 255, 255, 0.06); } }
 .ml-eq-switch:active{ background: rgba(255, 255, 255, 0.06); }
 .ml-eq-switch-text { flex: 1 1 auto; min-width: 0; }
+.ml-stat-record .ml-pill { margin: 4px 22px 16px; }
 .ml-eq-switch-title { font-weight: 800; font-size: 1rem; }
 .ml-eq-switch-sub { margin-top: 1px; color: var(--ml-muted, #b3b3b3); font-size: 0.82rem; font-weight: 500; line-height: 1.35; }
 .ml-eq-toggle { position: relative; flex: 0 0 auto; width: 46px; height: 26px; border-radius: 13px; background: #5a5a5a; transition: background 0.15s; }

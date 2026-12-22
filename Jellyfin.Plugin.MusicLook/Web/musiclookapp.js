@@ -8,6 +8,19 @@
 
   var rawCall = ML.call, el = ML.el, btn = ML.button, toast = ML.toast, uid = ML.uid, nid = ML.nid, ID_RE = ML.ID_RE;
 
+  // Anmeldung im Kopf der Anfrage statt als ApiKey in der Adresse (Adressen landen in Server-Protokollen); Format wie Jellyfins ApiClient
+  function authHeaders(c, headers) {
+    var h = headers || {};
+    if (c.setRequestHeaders) c.setRequestHeaders(h); else h.Authorization = 'MediaBrowser Token="' + c.accessToken() + '"';
+    return h;
+  }
+  // Senden beim Schliessen der Seite (statt sendBeacon, das keinen Kopf kennt). false: nicht angenommen (ueber 64 KiB oder zu alter
+  // Browser); sonst ein Versprechen, failed() laeuft, wenn der Versand doch scheitert.
+  function sendOnExit(c, url, body, failed) {
+    if (!window.fetch || new Blob([body]).size > 65536) return false;
+    return window.fetch(url, { method: 'POST', keepalive: true, headers: authHeaders(c, { 'Content-Type': 'application/json' }), body: body }).then(null, failed || function () { });
+  }
+
   // Songtext aus der Jellyfin-Antwort (Audio/{id}/Lyrics): { lines: [{ t (Sekunden oder null), text }], synced } oder null.
   // "Zeitgenau" richtet sich nach den Zeitmarken der Zeilen. Das Feld Metadata.IsSynced ist bei Jellyfin optional und fehlt je nach Version
   // auch bei einer .lrc-Datei; nur ein ausdrückliches "false" gilt als reiner Text. Reiner Text hat keine Zeitmarken (oder lauter gleiche).
@@ -753,19 +766,19 @@
       return res;
     }
     function set(key, value) { return update(key, null, function () { return value; }); }
-    // Beim Schliessen der Seite: Wert sofort lokal merken und, soweit der letzte Stand vom Server frisch ist, per sendBeacon zum Server schicken
+    // Beim Schliessen der Seite: Wert sofort lokal merken und, soweit der letzte Stand vom Server frisch ist, noch zum Server schicken
     // (normale Anfragen werden beim Schliessen oft abgebrochen). Best-Effort, ohne Rueckmeldung.
     function beacon(key, value) {
       var text = JSON.stringify(value);
       lsSet(key, text);
       try {
         var c = ML.client();
-        if (!doc || Date.now() - docAt > 60000 || !c || !navigator.sendBeacon || !c.accessToken) return false;
+        if (!doc || Date.now() - docAt > 60000 || !c || !c.accessToken) return false;
         var map = {};
         Object.keys(doc).forEach(function (k) { map[k] = doc[k]; });
         map[PREFIX + key] = text;
-        var url = c.getUrl('DisplayPreferences/' + ID, { userId: uid(), client: CLIENT, ApiKey: c.accessToken() });
-        return navigator.sendBeacon(url, new Blob([JSON.stringify({ Id: ID, CustomPrefs: map })], { type: 'application/json' }));
+        var url = c.getUrl('DisplayPreferences/' + ID, { userId: uid(), client: CLIENT });
+        return !!sendOnExit(c, url, JSON.stringify({ Id: ID, CustomPrefs: map }));
       } catch (e) { return false; }
     }
     return { get: get, set: set, update: update, beacon: beacon, reset: function () { doc = null; } };
@@ -876,11 +889,11 @@
       if (!on || !pend.length) return;
       try {
         var c = ML.client();
-        if (loaded && !busy && c && navigator.sendBeacon && c.accessToken && !offline()) {
+        if (loaded && !busy && c && c.accessToken && !offline()) {
           var all = merge(last, pend), map = {};
           map[KEYE] = JSON.stringify({ v: 1, e: all });
-          var url = c.getUrl('DisplayPreferences/' + ID, { userId: uid(), client: CLIENT, ApiKey: c.accessToken() });
-          if (navigator.sendBeacon(url, new Blob([JSON.stringify({ Id: ID, CustomPrefs: map })], { type: 'application/json' }))) { last = all; pend = []; return; }
+          var url = c.getUrl('DisplayPreferences/' + ID, { userId: uid(), client: CLIENT }), mine = pend.slice();
+          if (sendOnExit(c, url, JSON.stringify({ Id: ID, CustomPrefs: map }), function () { pend = mine.concat(pend); schedule(); })) { last = all; pend = []; return; }
         }
       } catch (e) { /* normaler Weg */ }
       flush();
@@ -989,12 +1002,25 @@
   // Ein Titel gehört zu null oder mehr Sammlungen (colls) und ist ggf. einzeln geladen (explicit). Er wird erst gelöscht,
   // wenn weder das eine noch das andere zutrifft.
   var MLOff = (function () {
-    var DB_NAME = 'musiclook-offline', dbp = null;
-    function open() {
-      if (dbp) return dbp;
-      dbp = new Promise(function (resolve, reject) {
+    // Je Konto eine eigene Datenbank. Die fruehere gemeinsame ("musiclook-offline") uebernimmt einmalig das Konto, das nach dem Update
+    // zuerst angemeldet ist.
+    var OLD_DB = 'musiclook-offline', STORES = ['tracks', 'blobs', 'covers', 'colls'];
+    var dbp = null, dbUser = '', noSpace = false;
+    function ls(key, value) {
+      try { if (value !== undefined) window.localStorage.setItem(key, value); return window.localStorage.getItem(key); } catch (e) { return null; }
+    }
+    // Wem die Downloads gerade gehoeren; ohne Anmeldung (offline) gilt die zuletzt bekannte Kennung
+    function owner() {
+      var id = '';
+      try { id = nk(uid()); } catch (e) { id = ''; }
+      if (!id) return ls('ml.off.user') || '';
+      if (ls('ml.off.user') !== id) ls('ml.off.user', id);
+      return id;
+    }
+    function openDb(name) {
+      return new Promise(function (resolve, reject) {
         if (!window.indexedDB) { reject(new Error('no indexedDB')); return; }
-        var r = window.indexedDB.open(DB_NAME, 1);
+        var r = window.indexedDB.open(name, 1);
         r.onupgradeneeded = function () {
           var d = r.result;
           if (!d.objectStoreNames.contains('tracks')) d.createObjectStore('tracks', { keyPath: 'id' });
@@ -1010,9 +1036,73 @@
         r.onerror = function () { reject(r.error || new Error('open failed')); };
         r.onblocked = function () { reject(new Error('blocked')); };
       });
-      dbp.then(null, function () { dbp = null; });
-      return dbp;
     }
+    function deleteDb(name) {
+      return new Promise(function (resolve) {
+        var r = window.indexedDB.deleteDatabase(name);
+        r.onsuccess = r.onerror = function () { resolve(); };
+      });
+    }
+    // Die alte Datenbank oeffnen, ohne sie anzulegen (null: es gibt keine)
+    function openOld() {
+      return new Promise(function (resolve, reject) {
+        if (!window.indexedDB) { reject(new Error('no indexedDB')); return; }
+        var r = window.indexedDB.open(OLD_DB), fresh = false;
+        r.onupgradeneeded = function () { fresh = true; r.transaction.abort(); };
+        r.onsuccess = function () { resolve(r.result); };
+        r.onerror = function (e) { if (!fresh) { reject(r.error || new Error('open failed')); return; } if (e && e.preventDefault) e.preventDefault(); resolve(null); };
+      });
+    }
+    // Satz fuer Satz kopieren, damit auch grosse Hoerbuecher nicht alle zugleich im Speicher liegen
+    function copyDb(from, to) {
+      function req(db, store, mode, fn) {
+        return new Promise(function (resolve, reject) {
+          var t = db.transaction(store, mode), r = fn(t.objectStore(store));
+          t.oncomplete = function () { resolve(r.result); };
+          t.onerror = t.onabort = function () { reject(t.error || r.error || new Error('transaction failed')); };
+        });
+      }
+      return STORES.reduce(function (done, store) {
+        return done.then(function () { return req(from, store, 'readonly', function (os) { return os.getAllKeys(); }); }).then(function (keys) {
+          return keys.reduce(function (chain, key) {
+            return chain.then(function () { return req(from, store, 'readonly', function (os) { return os.get(key); }); }).then(function (value) {
+              return req(to, store, 'readwrite', function (os) { return os.keyPath ? os.put(value) : os.put(value, key); });
+            });
+          }, Promise.resolve());
+        });
+      }, Promise.resolve());
+    }
+    // Name der Datenbank dieses Kontos; beim ersten Konto nach dem Update werden vorher die alten Downloads uebernommen. Die alte
+    // Datenbank wird erst geloescht, wenn alles kopiert ist; bis dahin arbeitet dieses Konto weiter mit ihr.
+    function dbName(user) {
+      var mine = OLD_DB + '-' + user;
+      if ((ls('ml.off.heir') || ls('ml.off.heir', user)) !== user) return Promise.resolve(mine);
+      return openOld().then(function (old) {
+        if (!old) return mine;
+        function finish() { old.close(); window.indexedDB.deleteDatabase(OLD_DB); return mine; }
+        if (ls('ml.off.moved') === '1') return finish();   // schon kopiert, nur das Loeschen stand noch aus
+        return deleteDb(mine).then(function () { return openDb(mine); }).then(function (to) {
+          return copyDb(old, to).then(function () { ls('ml.off.moved', '1'); to.close(); return finish(); }, function (e) {
+            to.close(); old.close();
+            noSpace = /quota/i.test(e ? e.name + ' ' + e.message : '');
+            try { ML.dlog('Downloads: Umstellen nicht moeglich (' + (e && e.name) + '), die bisherigen bleiben'); } catch (e2) { /* nur Protokoll */ }
+            return deleteDb(mine).then(function () { return OLD_DB; });
+          });
+        });
+      });
+    }
+    function open() {
+      var user = owner();
+      if (!user) return Promise.reject(new Error('no user'));
+      if (dbp && dbUser === user) return dbp;
+      if (dbp) dbp.then(function (d) { d.close(); }, function () { });   // Konto gewechselt: alte Verbindung schliessen
+      dbUser = user;
+      function go() { return dbName(user).then(openDb); }
+      var p = dbp = navigator.locks && navigator.locks.request ? navigator.locks.request('ml-offline', go) : go();   // nicht in zwei Tabs zugleich
+      p.then(null, function () { if (dbp === p) dbp = null; });
+      return p;
+    }
+    function takeNoSpace() { var v = noSpace; noSpace = false; return v; }
     // fn(tx, set): set(v) legt das Ergebnis fest; aufgelöst wird erst, wenn die Transaktion abgeschlossen ist.
     function run(stores, mode, fn) {
       return open().then(function (db) {
@@ -1169,7 +1259,7 @@
     function persist() { var s = navigator.storage; return s && s.persist ? s.persist().then(function (v) { return !!v; }, function () { return false; }) : Promise.resolve(false); }
 
     return {
-      open: open, nk: nk, allTracks: allTracks, allColls: allColls, getTrack: getTrack, getBlob: getBlob, getCover: getCover,
+      open: open, owner: owner, takeNoSpace: takeNoSpace, nk: nk, allTracks: allTracks, allColls: allColls, getTrack: getTrack, getBlob: getBlob, getCover: getCover,
       saveTrack: saveTrack, updateTrack: updateTrack, linkTracks: linkTracks, saveColl: saveColl, removeColl: removeColl, removeTrack: removeTrack,
       dropFromColl: dropFromColl, clearAll: clearAll, usage: usage, estimate: estimate, persisted: persisted, persist: persist
     };
@@ -2633,7 +2723,8 @@
      auch andere Konten den Titel ueberspringen). Die Auswertung steht in der Statistik und waehlt beim Autoplay die naechsten Titel mit aus. */
   var Listen = (function () {
     var queue = [], stats = null, statsAt = 0, loading = null, timer = 0, dead = false, sess = {}, TTL = 10 * 60000;
-    function empty() { return { plays: 0, skips: 0, hours: new Array(48).fill(0), otherAccounts: 0, tracks: [], byId: {} }; }
+    var sending = Promise.resolve(), gen = 0;   // gen steigt, wenn die Warteschlange verworfen wird
+    function empty() { return { plays: 0, skips: 0, hours: new Array(48).fill(0), otherAccounts: 0, tracks: [], byId: {}, recording: null }; }
     function note(ev) {
       var k = nid(ev.id);
       if (!ID_RE.test(k)) return;
@@ -2650,13 +2741,28 @@
       if (beacon) {
         try {
           var c = ML.client();
-          if (navigator.sendBeacon && c && c.accessToken) { navigator.sendBeacon(c.getUrl('MusicLook/Listen', { ApiKey: c.accessToken() }), new Blob([JSON.stringify({ events: batch })], { type: 'application/json' })); return Promise.resolve(); }
+          if (c && c.accessToken) {
+            var g0 = gen, p = sendOnExit(c, c.getUrl('MusicLook/Listen'), JSON.stringify({ events: batch }), function () { if (g0 === gen) queue = batch.concat(queue).slice(-400); });
+            if (p) { sending = Promise.all([sending, p]); return Promise.resolve(); }
+          }
         } catch (e) { /* normaler Weg */ }
       }
-      return call('POST', 'MusicLook/Listen', null, { events: batch }).then(function () { if (queue.length) return flush(); }, function (e) {
+      var g = gen;
+      sending = call('POST', 'MusicLook/Listen', null, { events: batch }).then(function () { if (queue.length && g === gen) return flush(); }, function (e) {
         if (e && (e.status === 404 || e.status === 405)) { dead = true; ML.dlog('Hoerverlauf: Server kennt die Funktion nicht (altes Plugin)'); return; }
-        queue = batch.concat(queue).slice(-400);   // spaeter noch einmal
+        if (g === gen) queue = batch.concat(queue).slice(-400);   // spaeter noch einmal
       });
+      return sending;
+    }
+    function discard() { queue = []; sess = {}; gen++; }
+    // Eigene Daten loeschen: Warteschlange im Browser leeren, eine laufende Meldung abwarten, dann auf dem Server loeschen
+    function erase() {
+      discard();
+      return sending.then(function () { return call('DELETE', 'MusicLook/Listen/Me'); }).then(function () { stats = null; });
+    }
+    function record(on) {
+      discard();
+      return sending.then(function () { return call('POST', 'MusicLook/Listen/Me/Recording', { on: on }); }).then(function () { stats = null; });
     }
     function load(force) {
       if (!force && stats && Date.now() - statsAt < TTL) return Promise.resolve(stats);
@@ -2664,7 +2770,7 @@
       loading = flush().then(function () { return call('GET', 'MusicLook/Listen/Me'); }).then(function (r) {
         var d = empty();
         if (r) {
-          d.plays = r.plays || 0; d.skips = r.skips || 0; d.otherAccounts = r.otherAccounts || 0;
+          d.plays = r.plays || 0; d.skips = r.skips || 0; d.otherAccounts = r.otherAccounts || 0; d.recording = r.recording !== false;
           if (r.hours && r.hours.length === 48) d.hours = r.hours;
           d.tracks = (r.tracks || []).map(function (x) { var o = { id: nid(x.id), plays: x.plays, done: x.done, skips: x.skips, early: x.early, avg: x.avgSkip, others: x.otherUsers, otherSkippers: x.otherSkippers }; d.byId[o.id] = o; return o; });
         }
@@ -2685,7 +2791,7 @@
     }
     window.addEventListener('pagehide', function () { flush(true); });
     document.addEventListener('visibilitychange', function () { if (document.hidden) flush(true); });
-    return { note: note, flush: flush, load: load, byId: byId, ready: function () { return !!stats; } };
+    return { note: note, flush: flush, load: load, byId: byId, erase: erase, record: record, ready: function () { return !!stats; } };
   })();
   // Ordnet Autoplay-Kandidaten (in der Reihenfolge der Aehnlichkeit) nach dem, was du hoerst: Lieblinge und oft Gehoertes nach vorn,
   // oft Uebersprungenes und gerade erst Gespieltes nach hinten bzw. ganz heraus; derselbe Kuenstler nicht direkt hintereinander.
@@ -3877,7 +3983,7 @@
     var colls = {};         // Schlüssel -> Sammlung
     var jobs = {};          // Schlüssel -> laufender Auftrag
     var listeners = [];
-    var loadP = null, persistAsked = false;
+    var loadP = null, persistAsked = false, ownerId = '';
     var CONC = 2;
     // Zaehler fuer die Anzeige oben (Tempo, Restzeit): alle geladenen Bytes mit Zeitmarken der letzten Sekunden
     var flow = { bytes: 0, marks: [] };
@@ -3896,9 +4002,23 @@
 
     function emit() { listeners.slice().forEach(function (f) { try { f(); } catch (e) { /* Zuhörer darf nichts blockieren */ } }); }
     function available() { return !!(window.indexedDB && window.fetch); }
+    // Anderes Konto angemeldet: laufende Downloads und die Wiedergabe vom Geraet beenden, dann dessen Downloads laden
+    function watch() {
+      var user = D.owner();
+      if (!user || user === ownerId) return;
+      if (ownerId) {
+        cancelAll(); if (OFFPLAY && OFFPLAY.active()) OFFPLAY.stop();
+        jobs = {}; have = {}; single = {}; colls = {}; backfilled = false; emit();
+      }
+      ownerId = user;
+      load(true);
+    }
     function load(force) {
       if (loadP && !force) return loadP;
+      var user = D.owner();
       loadP = Promise.all([D.allTracks(), D.allColls()]).then(function (r) {
+        if (user !== D.owner()) return;   // inzwischen anderes Konto
+        if (D.takeNoSpace()) toast(t('offMoveNoSpace'));
         have = {}; single = {}; r[0].forEach(function (x) { have[x.id] = x.size || 0; if (x.explicit) single[x.id] = true; });
         colls = {}; r[1].forEach(function (c) { colls[c.key] = c; });
         emit();
@@ -3911,8 +4031,8 @@
 
     function audioUrl(id, q) {
       var c = ML.client();
-      if (q === 'mp3') return c.getUrl('Audio/' + id + '/stream.mp3', { audioCodec: 'mp3', audioBitRate: 192000, ApiKey: c.accessToken() });
-      return c.getUrl('Audio/' + id + '/stream', { static: true, ApiKey: c.accessToken() });
+      if (q === 'mp3') return c.getUrl('Audio/' + id + '/stream.mp3', { audioCodec: 'mp3', audioBitRate: 192000 });
+      return c.getUrl('Audio/' + id + '/stream', { static: true });
     }
     function canPlayMime(mime) {
       if (!mime || /octet-stream|^text\//i.test(mime)) return true;
@@ -3920,7 +4040,7 @@
     }
     // Lädt eine Audiodatei als Blob. Kann das Gerät das Original-Format nicht abspielen (z. B. FLAC/Opus auf älteren Geräten), wird MP3 geladen.
     function fetchAudio(id, q, signal, onBytes) {
-      return fetch(audioUrl(id, q), { signal: signal, credentials: 'omit' }).then(function (res) {
+      return fetch(audioUrl(id, q), { signal: signal, credentials: 'omit', headers: authHeaders(ML.client()) }).then(function (res) {
         if (!res.ok) throw new Error('http ' + res.status);
         var mime = String(res.headers.get('content-type') || '').split(';')[0].trim();
         if (q === 'orig' && !canPlayMime(mime)) {
@@ -3956,8 +4076,8 @@
       var pr = pairOf(tr);
       if (!pr) return Promise.resolve(null);
       var c = ML.client();
-      var url = c.getUrl('Items/' + pr[0] + '/Images/Primary', { maxWidth: 400, quality: 85, tag: pr[1], ApiKey: c.accessToken() });
-      return fetch(url, { signal: signal, credentials: 'omit' }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { return b && b.size ? { key: nid(pr[0]), blob: b } : null; }, function () { return null; });
+      var url = c.getUrl('Items/' + pr[0] + '/Images/Primary', { maxWidth: 400, quality: 85, tag: pr[1] });
+      return fetch(url, { signal: signal, credentials: 'omit', headers: authHeaders(c) }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { return b && b.size ? { key: nid(pr[0]), blob: b } : null; }, function () { return null; });
     }
     // Songtext wie ihn die Player-Ansicht braucht: { lines: [{ t, text }], synced } oder null (keiner vorhanden); undefined = nicht ermittelbar.
     function fetchLyrics(id) {
@@ -3996,7 +4116,7 @@
       if (jobs[key]) return jobs[key].promise;
       if (!persistAsked) { persistAsked = true; D.persist(); }
       var ctrl = typeof AbortController === 'function' ? new AbortController() : { signal: undefined, abort: function () { } };
-      var job = { key: key, name: jobName || (collMeta && collMeta.name) || '', total: list.length, done: 0, failed: 0, part: 0, cancelled: false, ctrl: ctrl, noSpace: false, doneBytes: 0, doneTracks: 0, active: {} };
+      var job = { user: D.owner(), key: key, name: jobName || (collMeta && collMeta.name) || '', total: list.length, done: 0, failed: 0, part: 0, cancelled: false, ctrl: ctrl, noSpace: false, doneBytes: 0, doneTracks: 0, active: {} };
       jobs[key] = job;
       var q = quality(), coverMemo = {}, existing = [], next = 0, idsAll = list.map(function (x) { return nid(x.Id); });
       var firstCover = '';
@@ -4022,6 +4142,7 @@
           var pr = pairOf(tr), cp = Promise.resolve(null);
           if (pr) { var ck = nid(pr[0]); cp = coverMemo[ck] || (coverMemo[ck] = fetchCover(tr, ctrl.signal)); }
           return Promise.all([cp, fetchLyrics(tr.Id)]).then(function (both) {
+            if (job.user !== D.owner()) return;
             var cv = both[0], ly = both[1];
             var meta = metaOf(tr);
             if (ly !== undefined) { meta.lyrics = ly; meta.lyr = 1; }
@@ -4046,10 +4167,10 @@
       var workers = [];
       for (var w = 0; w < CONC; w++) workers.push(worker());
       job.promise = Promise.all(workers).then(function () {
-        var fin = existing.length ? D.linkTracks(existing, collMeta ? collMeta.key : null, !collMeta) : Promise.resolve();
+        var fin = existing.length && job.user === D.owner() ? D.linkTracks(existing, collMeta ? collMeta.key : null, !collMeta) : Promise.resolve();
         return fin.then(null, function () { /* wird beim nächsten Laden ergänzt */ });
       }).then(function () {
-        delete jobs[key];
+        if (jobs[key] === job) delete jobs[key];
         return load(true);
       }).then(function () {
         if (job.noSpace) toast(t('offNoSpace'));
@@ -4109,8 +4230,9 @@
       var inNew = {}; ids.forEach(function (id) { inNew[id] = 1; });
       var removed = c.ids.filter(function (id) { return !inNew[id]; });
       var wasDone = c.ids.every(function (id) { return have[id] != null; });
-      var drop = removed.length ? D.dropFromColl(removed, meta.key) : Promise.resolve();
+      var drop = removed.length ? D.dropFromColl(removed, meta.key) : Promise.resolve(), user = D.owner();
       drop.then(null, function () { /* nächstes Mal */ }).then(function () {
+        if (user !== D.owner()) return;
         if (!wasDone) { c.ids = ids; return D.saveColl(c).then(function () { return load(true); }); }
         return start(tracks, meta);   // lädt nur, was fehlt, und schreibt die Sammlung neu
       });
@@ -4118,7 +4240,7 @@
     function listen(fn) { listeners.push(fn); return function () { listeners = listeners.filter(function (f) { return f !== fn; }); }; }
 
     return {
-      available: available, load: load, listen: listen, quality: quality, setQuality: setQuality,
+      available: available, load: load, watch: watch, listen: listen, quality: quality, setQuality: setQuality,
       has: function (id) { return have[nid(id)] != null; },
       isSingle: function (id) { return !!single[nid(id)]; },
       collState: collState, coll: function (key) { return colls[key] || null; }, allColls: function () { return Object.keys(colls).map(function (k) { return colls[k]; }); },
@@ -4131,7 +4253,8 @@
       usage: D.usage, estimate: D.estimate, persisted: D.persisted, persist: D.persist, tracks: D.allTracks
     };
   })();
-  OFF.load();
+  OFF.watch();
+  setInterval(OFF.watch, 2000);
 
   /* ---------- Download ---------- */
   function startDownload(url, filename, title, itemId) {
@@ -7808,7 +7931,7 @@
     function fetchCover(url) {
       var c = ML.client(), host = '';
       try { host = new URL(url).host; } catch (e) { host = '?'; }
-      return fetch(c.getUrl('MusicLook/Spotify/Image', { url: url, ApiKey: c.accessToken() }), { credentials: 'omit' }).then(function (r) {
+      return fetch(c.getUrl('MusicLook/Spotify/Image', { url: url }), { credentials: 'omit', headers: authHeaders(c) }).then(function (r) {
         if (!r.ok) { ML.dlog('Spotify-Cover: Laden fehlgeschlagen (HTTP ' + r.status + ', ' + host + ')'); throw new Error('cover ' + r.status); }
         return r.blob();
       }).then(function (b) { ML.dlog('Spotify-Cover: geladen (' + host + ', ' + (b.type || '?') + ', ' + b.size + ' Bytes)'); return b; });
@@ -8368,7 +8491,7 @@
       if (changed) { clearTimeout(timer); timer = setTimeout(function () { ML.dlog('Merken: Titel ' + s.ids[clamp(s.i, 0, s.ids.length - 1)] + ' (Nr. ' + (clamp(s.i, 0, s.ids.length - 1) + 1) + '/' + s.ids.length + ')' + (s.paused ? ' pausiert' : '')); save(false); }, 1500); return; }
       if (!s.paused && Date.now() - lastSaveAt >= SAVE_EVERY && !timer) timer = setTimeout(function () { save(false); }, 0);
     }
-    // Beim Schließen der Seite: letzter Stand lokal und, wenn möglich, per sendBeacon zum Server
+    // Beim Schließen der Seite: letzter Stand lokal und, wenn möglich, noch zum Server
     function flush() {
       var s = want;
       if (!s || (Net && Net.offline())) return;
@@ -8579,8 +8702,10 @@
         statSkipHours: 'Wann du überspringst', statSkipHoursSub: 'Wiedergaben (grün) und Überspringen (rot) nach Uhrzeit',
         statSkipTop: 'Meist übersprungen', statSkipNone: 'Noch keine Daten. Ab jetzt wird gezählt, ob du einen Titel zu Ende hörst oder früher weiterschaltest – das braucht etwas Zeit.',
         statSkipLine: '{0}× übersprungen, {1}× zu Ende gehört', statSkipAfter: 'meist nach {0} s', statSkipEarly: 'oft schon in den ersten 10 s',
-        statSkipOthersAll: 'Auch {0} von {1} anderen Konten überspringen ihn', statSkipOnlyYou: 'Nur du überspringst diesen Titel', statSkipNoOthers: 'Sonst hat ihn niemand gespielt',
-        statSkipNoServer: 'Der Server kennt diese Funktion noch nicht (Plugin aktualisieren).', statSkipOthers: 'Andere Konten: nur als Zahl, ohne Namen.',
+        statSkipOthersAll: 'Auch {0} von {1} anderen Konten überspringen ihn', statSkipOnlyYou: 'Nur du überspringst diesen Titel',
+        statRecTitle: 'Hörverhalten aufzeichnen', statRecSub: 'Music Look merkt sich auf deinem Server, welche Titel du zu Ende hörst oder überspringst. Die Wiedergabezahlen von Jellyfin selbst bleiben davon unberührt.',
+        statDelete: 'Meine Hördaten löschen', statDeleteText: 'Alles, was Music Look über dein Hörverhalten gespeichert hat, wird gelöscht. Das lässt sich nicht rückgängig machen.', statDeleted: 'Hördaten gelöscht', statRecFail: 'Das hat nicht geklappt',
+        statSkipNoServer: 'Der Server kennt diese Funktion noch nicht (Plugin aktualisieren).', statSkipOthers: 'Andere Konten: nur als Zahl ohne Namen, und erst ab 3 Konten.',
         statTopTracks: 'Top-Titel', statTopArtists: 'Top-Künstler', statTopGenres: 'Top-Genres', statDecades: 'Jahrzehnte', statRecent: 'Zuletzt gehört',
         statPlayTop: 'Top-Titel abspielen', statEmpty: 'Noch keine gespielten Titel. Sobald du Musik gehört hast, erscheint hier deine Statistik.',
         statNote: 'Ausgewertet: {0} gespielte Titel.', statCapped: ' (die {0} meistgespielten)', statTimes: '{0}×', statDays: '{0} Std.', statHM: '{0} Std. {1} Min.', statMin: '{0} Min.',
@@ -8618,8 +8743,10 @@
         statSkipHours: 'When you skip', statSkipHoursSub: 'Plays (green) and skips (red) by time of day',
         statSkipTop: 'Skipped most', statSkipNone: 'No data yet. From now on it is counted whether you finish a track or move on early – this takes some time.',
         statSkipLine: 'skipped {0}×, finished {1}×', statSkipAfter: 'usually after {0} s', statSkipEarly: 'often within the first 10 s',
-        statSkipOthersAll: '{0} of {1} other accounts skip it too', statSkipOnlyYou: 'Only you skip this track', statSkipNoOthers: 'Nobody else has played it',
-        statSkipNoServer: 'The server does not know this feature yet (update the plugin).', statSkipOthers: 'Other accounts: only as a number, no names.',
+        statSkipOthersAll: '{0} of {1} other accounts skip it too', statSkipOnlyYou: 'Only you skip this track',
+        statRecTitle: 'Record listening habits', statRecSub: 'Music Look remembers on your server which tracks you finish or skip. The play counts of Jellyfin itself are not affected.',
+        statDelete: 'Delete my listening data', statDeleteText: 'Everything Music Look has stored about your listening habits is deleted. This cannot be undone.', statDeleted: 'Listening data deleted', statRecFail: 'That did not work',
+        statSkipNoServer: 'The server does not know this feature yet (update the plugin).', statSkipOthers: 'Other accounts: only as a number without names, and only from 3 accounts on.',
         statTopTracks: 'Top tracks', statTopArtists: 'Top artists', statTopGenres: 'Top genres', statDecades: 'Decades', statRecent: 'Recently played',
         statPlayTop: 'Play top tracks', statEmpty: 'No played tracks yet. Your statistics appear here once you have listened to music.',
         statNote: 'Analysed: {0} played tracks.', statCapped: ' (the {0} most played)', statTimes: '{0}×', statDays: '{0} h', statHM: '{0} h {1} min', statMin: '{0} min',
@@ -9133,8 +9260,8 @@
             mid.appendChild(el('span', 'ml-stat-sub', firstArtist(it)));
             var line = t('statSkipLine', x.skips, x.done) + ' · ' + t('statSkipAfter', Math.round(x.avg || 0)) + (x.early >= 2 ? ' · ' + t('statSkipEarly') : '');
             mid.appendChild(el('span', 'ml-stat-sub', line));
-            var who = !x.others ? t('statSkipNoOthers') : (x.otherSkippers ? t('statSkipOthersAll', x.otherSkippers, x.others) : t('statSkipOnlyYou'));
-            mid.appendChild(el('span', 'ml-stat-sub ml-stat-who', who));
+            // others ist 0, solange weniger als 3 andere Konten den Titel gespielt haben: dann nichts anzeigen
+            if (x.others) mid.appendChild(el('span', 'ml-stat-sub ml-stat-who', x.otherSkippers ? t('statSkipOthersAll', x.otherSkippers, x.others) : t('statSkipOnlyYou')));
             row.appendChild(mid);
             row.addEventListener('click', function () { playIds(ids, i); });
             sec2.appendChild(row);
@@ -9143,6 +9270,31 @@
         }, function () { /* Liste entfaellt */ });
       });
     }
+    // Aufzeichnung an/aus und eigene Daten loeschen
+    function recordBox(redraw) {
+      var box = el('section', 'ml-stat-sec ml-stat-record');
+      Listen.load(true).then(function (L) {
+        if (L.recording === null) return;   // Server nicht erreichbar oder zu alt: keinen falschen Stand zeigen
+        var on = L.recording;
+        var sw = btn('ml-eq-switch'), tx = el('div', 'ml-eq-switch-text'), kn = el('span', 'ml-eq-toggle');
+        sw.setAttribute('role', 'switch');
+        tx.appendChild(el('div', 'ml-eq-switch-title', t('statRecTitle')));
+        tx.appendChild(el('div', 'ml-eq-switch-sub', t('statRecSub')));
+        kn.appendChild(el('span', 'ml-eq-toggle-dot'));
+        sw.appendChild(tx); sw.appendChild(kn);
+        function paint() { sw.classList.toggle('ml-on', on); sw.setAttribute('aria-checked', on ? 'true' : 'false'); }
+        sw.addEventListener('click', function () { Listen.record(!on).then(function () { on = !on; paint(); }, function () { toast(t('statRecFail')); }); });
+        paint();
+        var del = btn('ml-pill ml-stat-del', t('statDelete'));
+        del.addEventListener('click', function () {
+          confirmSheet(t('statDelete'), t('statDeleteText'), t('statDelete'), true).then(function (yes) {
+            if (yes) Listen.erase().then(function () { toast(t('statDeleted')); redraw(); }, function () { toast(t('statRecFail')); });
+          });
+        });
+        box.appendChild(sw); box.appendChild(del);
+      });
+      return box;
+    }
     function show(host, seq) {
       var body = auxShell(host, t('statsTitle'), t('statsSub'));
       body.appendChild(loaderEl());
@@ -9150,7 +9302,7 @@
       load().then(function (d) {
         if (seq !== state.view) return;
         body.textContent = '';
-        if (!d.count) { body.appendChild(el('p', 'ml-muted ml-pad', t('statEmpty'))); return; }
+        if (!d.count) { body.appendChild(el('p', 'ml-muted ml-pad', t('statEmpty'))); body.appendChild(recordBox(function () { show(host, seq); })); return; }
         var cards = el('div', 'ml-stat-cards');
         [[String(d.plays), t('statPlays')], [fmtHours(d.secs), t('statTime')], [String(d.count), t('statTracks')], [String(d.fav), t('statLiked')], [String(d.lib), t('statLib')]].forEach(function (c) {
           cards.appendChild(card(c[0], c[1]));
@@ -9208,6 +9360,7 @@
         body.appendChild(pane);
         tab('tracks');
         body.appendChild(el('p', 'ml-muted ml-pad ml-stat-note', t('statNote', d.count) + (d.capped ? t('statCapped', CAP) : '')));
+        body.appendChild(recordBox(function () { show(host, seq); }));
       }, function () { if (seq === state.view) { body.textContent = ''; failNote(body, function () { show(host, seq); }); } });
     }
     return { show: show, compute: compute, load: load };
@@ -9469,7 +9622,7 @@
       de: {
         offTitle: 'Downloads', offDownload: 'Herunterladen', offDownloading: 'Lädt … {0}/{1}', offCancel: 'Download abbrechen',
         offStarted: '{0} Titel werden geladen', offDone: '{0} Titel geladen', offDoneSome: '{0} geladen, {1} fehlgeschlagen',
-        offNoSpace: 'Nicht genug Speicherplatz auf dem Gerät. Gib Speicher frei oder lösche Downloads.',
+        offNoSpace: 'Nicht genug Speicherplatz auf dem Gerät. Gib Speicher frei oder lösche Downloads.', offMoveNoSpace: 'Nicht genug Speicher, um deine Downloads auf dein Konto umzustellen. Sie bleiben erhalten; gib Speicher frei und starte neu.',
         offUnsupported: 'Dieser Browser kann keine Downloads speichern.',
         offRemove: 'Download entfernen', offRemoveTitle: 'Download entfernen?', offRemoveText: '„{0}“ wird von diesem Gerät gelöscht. Auf dem Server bleibt alles erhalten.',
         offDownloadTrack: 'Herunterladen', offRemoveTrack: 'Download entfernen', offRemoved: 'Download entfernt', offDownloaded: 'Heruntergeladen',
@@ -9486,7 +9639,7 @@
       en: {
         offTitle: 'Downloads', offDownload: 'Download', offDownloading: 'Downloading … {0}/{1}', offCancel: 'Cancel download',
         offStarted: 'Downloading {0} tracks', offDone: '{0} tracks downloaded', offDoneSome: '{0} downloaded, {1} failed',
-        offNoSpace: 'Not enough storage on this device. Free up space or delete downloads.',
+        offNoSpace: 'Not enough storage on this device. Free up space or delete downloads.', offMoveNoSpace: 'Not enough storage to move your downloads to your account. They are kept; free up space and restart.',
         offUnsupported: 'This browser cannot store downloads.',
         offRemove: 'Remove download', offRemoveTitle: 'Remove download?', offRemoveText: '"{0}" will be deleted from this device. Everything stays on the server.',
         offDownloadTrack: 'Download', offRemoveTrack: 'Remove download', offRemoved: 'Download removed', offDownloaded: 'Downloaded',

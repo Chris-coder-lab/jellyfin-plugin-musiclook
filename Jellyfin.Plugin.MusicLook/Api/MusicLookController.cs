@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Jellyfin.Plugin.MusicLook.Gaps;
+using Jellyfin.Plugin.MusicLook.Inbox;
 using Jellyfin.Plugin.MusicLook.Jam;
 using Jellyfin.Plugin.MusicLook.Listen;
 using Jellyfin.Data.Enums;
@@ -405,7 +406,7 @@ public class MusicLookController : ControllerBase
                 return StatusCode(502, new { error = "spotify_" + (int)res.StatusCode });
             }
 
-            if (res.Content.Headers.ContentLength > MaxSpotifyBytes)
+            if (!await FitsSpotifyLimit(res, HttpContext.RequestAborted).ConfigureAwait(false))
             {
                 return StatusCode(502, new { error = "too_large" });
             }
@@ -444,6 +445,10 @@ public class MusicLookController : ControllerBase
 
             return JsonResult(new { scripts, meta });
         }
+        catch (RegexMatchTimeoutException)
+        {
+            return StatusCode(502, new { error = "unreadable" });
+        }
         catch (HttpRequestException)
         {
             return StatusCode(502, new { error = "unreachable" });
@@ -473,17 +478,17 @@ public class MusicLookController : ControllerBase
             }
 
             var type = res.Content.Headers.ContentType?.MediaType ?? string.Empty;
-            if (!type.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || res.Content.Headers.ContentLength > MaxSpotifyBytes)
+            if (!type.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
             {
                 return StatusCode(502, new { error = "not_image" });
             }
 
-            var bytes = await res.Content.ReadAsByteArrayAsync(HttpContext.RequestAborted).ConfigureAwait(false);
-            if (bytes.Length > MaxSpotifyBytes)
+            if (!await FitsSpotifyLimit(res, HttpContext.RequestAborted).ConfigureAwait(false))
             {
                 return StatusCode(502, new { error = "too_large" });
             }
 
+            var bytes = await res.Content.ReadAsByteArrayAsync(HttpContext.RequestAborted).ConfigureAwait(false);
             return File(bytes, type);
         }
         catch (HttpRequestException)
@@ -493,6 +498,20 @@ public class MusicLookController : ControllerBase
         catch (TaskCanceledException) when (!HttpContext.RequestAborted.IsCancellationRequested)
         {
             return StatusCode(504, new { error = "timeout" });
+        }
+    }
+
+    // Buffers the body, but never more than MaxSpotifyBytes (also when there is no Content-Length header).
+    private static async Task<bool> FitsSpotifyLimit(HttpResponseMessage res, CancellationToken token)
+    {
+        try
+        {
+            await res.Content.LoadIntoBufferAsync(MaxSpotifyBytes, token).ConfigureAwait(false);
+            return true;
+        }
+        catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
+        {
+            return false;
         }
     }
 
@@ -513,7 +532,9 @@ public class MusicLookController : ControllerBase
         }
 
         var result = new Dictionary<string, object>();
-        foreach (var entry in SpotifySources.Snapshot())
+        var sources = SpotifySources.Snapshot();
+        var mine = sources.Count == 0 ? null : _playlists.GetPlaylists(me.Value).ToList();   // once, not per source
+        foreach (var entry in sources)
         {
             if (!Guid.TryParse(entry.Key, out var pid))
             {
@@ -526,7 +547,7 @@ public class MusicLookController : ControllerBase
                 continue;
             }
 
-            var playlist = _playlists.GetPlaylistForUser(pid, me.Value);
+            var playlist = mine!.FirstOrDefault(p => p.Id.Equals(pid));
             if (playlist is null)
             {
                 continue;
@@ -679,7 +700,7 @@ public class MusicLookController : ControllerBase
             return NotFound();
         }
 
-        var fileName = SafeName(playlist.Name) + ".zip";
+        var fileName = InboxSorter.Sanitize(playlist.Name, "Titel") + ".zip";
         Response.ContentType = "application/zip";
         Response.Headers["Content-Disposition"] = "attachment; filename=\"playlist.zip\"; filename*=UTF-8''" + Uri.EscapeDataString(fileName);
         Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -698,7 +719,7 @@ public class MusicLookController : ControllerBase
                 var audio = tracks[i];
                 var artist = audio.Artists.Count > 0 ? audio.Artists[0] : audio.AlbumArtists.Count > 0 ? audio.AlbumArtists[0] : string.Empty;
                 var label = string.IsNullOrWhiteSpace(artist) ? audio.Name : artist + " - " + audio.Name;
-                var entryName = (i + 1).ToString("D3", System.Globalization.CultureInfo.InvariantCulture) + " - " + SafeName(label) + Path.GetExtension(audio.Path);
+                var entryName = (i + 1).ToString("D3", System.Globalization.CultureInfo.InvariantCulture) + " - " + InboxSorter.Sanitize(label, "Titel") + Path.GetExtension(audio.Path);
                 var entry = zip.CreateEntry(entryName, CompressionLevel.NoCompression);
                 var entryStream = entry.Open();
                 await using (entryStream.ConfigureAwait(false))
@@ -713,24 +734,6 @@ public class MusicLookController : ControllerBase
         }
 
         return new EmptyResult();
-    }
-
-    private static string SafeName(string? value)
-    {
-        var invalid = Path.GetInvalidFileNameChars();
-        var sb = new StringBuilder();
-        foreach (var ch in value ?? string.Empty)
-        {
-            sb.Append(Array.IndexOf(invalid, ch) >= 0 || ch == '/' || ch == '\\' ? '_' : ch);
-        }
-
-        var result = sb.ToString().Trim().Trim('.');
-        if (result.Length == 0)
-        {
-            return "Titel";
-        }
-
-        return result.Length > 120 ? result.Substring(0, 120) : result;
     }
 
     // Returns null when the current user may edit the playlist (owner or share with edit right).
@@ -865,14 +868,14 @@ public class MusicLookController : ControllerBase
     /// <summary>Removes a queue entry.</summary>
     [HttpPost("Jam/{code}/Remove")]
     [Authorize]
-    public IActionResult JamRemove([FromRoute] string code, [FromQuery] int index)
+    public IActionResult JamRemove([FromRoute] string code, [FromQuery] long seq)
     {
         if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
         {
             return NotFound();
         }
 
-        return ToResponse(_jam.Remove(code, me, index));
+        return ToResponse(_jam.Remove(code, me, seq));
     }
 
     /// <summary>Advances the queue (compare-and-set on <paramref name="from"/>).</summary>
@@ -980,6 +983,36 @@ public class MusicLookController : ControllerBase
         return JsonResult(ListenStore.Summary(me.Value));
     }
 
+    /// <summary>Deletes the listening counters of the current account.</summary>
+    [HttpDelete("Listen/Me")]
+    [Authorize]
+    public IActionResult ListenDelete()
+    {
+        var me = CurrentUserId();
+        if (me is null)
+        {
+            return Unauthorized();
+        }
+
+        ListenStore.Delete(me.Value);
+        return NoContent();
+    }
+
+    /// <summary>Switches the recording of the current account on or off.</summary>
+    [HttpPost("Listen/Me/Recording")]
+    [Authorize]
+    public IActionResult ListenRecording([FromQuery] bool on)
+    {
+        var me = CurrentUserId();
+        if (me is null)
+        {
+            return Unauthorized();
+        }
+
+        ListenStore.SetRecording(me.Value, on);
+        return NoContent();
+    }
+
     /// <summary>Gets the silence (seconds at the start and at the end) of the given tracks, as far as the scheduled task has measured it.</summary>
     [HttpGet("Gaps")]
     [Authorize]
@@ -1022,7 +1055,7 @@ public class MusicLookController : ControllerBase
 
         if (!item.CanDelete(user))
         {
-            return Unauthorized("Unauthorized access");
+            return StatusCode(StatusCodes.Status403Forbidden);
         }
 
         var file = item.Path;
@@ -1127,8 +1160,7 @@ public class MusicLookController : ControllerBase
     private Guid? CurrentUserId()
     {
         // "Jellyfin-UserId" is the claim Jellyfin's own authentication handler sets.
-        var claim = User.FindFirst("Jellyfin-UserId")
-                    ?? User.Claims.FirstOrDefault(c => c.Type.EndsWith("UserId", StringComparison.OrdinalIgnoreCase));
+        var claim = User.FindFirst("Jellyfin-UserId");
         return claim is not null && Guid.TryParse(claim.Value, out var id) && id != Guid.Empty ? id : null;
     }
 
@@ -1253,24 +1285,14 @@ internal static class CoverMarkers
             return _ids;
         }
 
+        var path = FilePath();
         var ids = new HashSet<Guid>();
-        try
+        foreach (var text in (path is null ? null : JsonFile.Load<List<string>>(path)) ?? new List<string>())
         {
-            var path = FilePath();
-            if (path is not null && System.IO.File.Exists(path))
+            if (Guid.TryParse(text, out var id))
             {
-                foreach (var text in JsonSerializer.Deserialize<List<string>>(System.IO.File.ReadAllText(path)) ?? new List<string>())
-                {
-                    if (Guid.TryParse(text, out var id))
-                    {
-                        ids.Add(id);
-                    }
-                }
+                ids.Add(id);
             }
-        }
-        catch (Exception)
-        {
-            // an unreadable marker file only means that generated covers are shown
         }
 
         _ids = ids;
@@ -1287,12 +1309,11 @@ internal static class CoverMarkers
                 return;
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            System.IO.File.WriteAllText(path, JsonSerializer.Serialize(ids.Select(i => i.ToString("N")).ToList()));
+            JsonFile.Save(path, ids.Select(i => i.ToString("N")).ToList());
         }
         catch (Exception)
         {
-            // best effort
+            // logged by JsonFile
         }
     }
 }
@@ -1355,19 +1376,8 @@ internal static class SpotifySources
             return _map;
         }
 
-        var map = new Dictionary<string, string>();
-        try
-        {
-            var path = FilePath();
-            if (path is not null && System.IO.File.Exists(path))
-            {
-                map = JsonSerializer.Deserialize<Dictionary<string, string>>(System.IO.File.ReadAllText(path)) ?? new Dictionary<string, string>();
-            }
-        }
-        catch (Exception)
-        {
-            // an unreadable file only means that no playlist can be updated until it is imported again
-        }
+        var path = FilePath();
+        var map = (path is null ? null : JsonFile.Load<Dictionary<string, string>>(path)) ?? new Dictionary<string, string>();
 
         _map = map;
         return map;
@@ -1383,14 +1393,11 @@ internal static class SpotifySources
                 return;
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var tmp = path + ".tmp";
-            System.IO.File.WriteAllText(tmp, JsonSerializer.Serialize(_map));
-            System.IO.File.Move(tmp, path, true);
+            JsonFile.Save(path, _map);
         }
         catch (Exception)
         {
-            // best effort
+            // logged by JsonFile
         }
     }
 }
