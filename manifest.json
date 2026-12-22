@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.0.1.1",
+        "changelog": "- **Warteschlange nach dem Start (Jellyfin 12):** Jellyfin 12 meldet die neue Warteschlange erst beim nächsten Titelwechsel. Bis dahin gilt jetzt die in Music Look gestartete Liste, damit Warteschlange, „Weiter hören“, Lücken überspringen und Autoplay stimmen.\n- **Stopp nach „Stille am Ende übersprungen“:** Startet der nächste Titel nicht, versucht Music Look es genau einmal erneut.\n- **Protokoll:** Jellyfins eigene „pageshow“-Meldungen und wiederholte Zeilen zur Schwester-Sitzung werden nicht mehr geschrieben. „Merken“ zeigt den wirklich gespeicherten Stand.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/v3.0.1.1/musiclook_3.0.1.1.zip",
+        "checksum": "0A5A6A60808BC8F0820EA8C20D79A032",
+        "timestamp": "2026-12-22T18:53:54Z"
+      },
+      {
         "version": "3.0.1.0",
         "changelog": "- **Sortieren:** MP3s mit „unsynchronisierten“ ID3-Tags werden richtig gelesen, auch Dateien mit der Endung `.MP3`. Unbrauchbar große Tags werden übersprungen.\n- **Gespeicherte Daten sind sicherer:** Dateien werden erst vollständig geschrieben und dann ersetzt. Eine beschädigte Datei wird umbenannt (`….defekt-Datum`) statt überschrieben.\n- **Hörstatistik:** In der Statistik lässt sich die Aufzeichnung abschalten und die eigenen Hördaten löschen. Werte anderer Konten erscheinen erst ab drei anderen Konten. Daten gelöschter Konten werden entfernt.\n- **Jam:** Wer sich 10 Minuten nicht meldet, fällt aus der Jam. „Entfernen“ trifft immer den gemeinten Titel. Im Hintergrund fragt das Gerät seltener nach.\n- **Offline-Downloads je Konto:** Jedes Konto sieht nur seine eigenen Downloads. Vorhandene Downloads übernimmt das erste Konto, das sich nach dem Update anmeldet.\n- **Sicherheit:** Der Anmelde-Schlüssel steht beim Speichern im Hintergrund und bei Downloads nicht mehr in der Adresse. Für die Benutzer-Erkennung zählt nur noch Jellyfins eigene Angabe.\n- **Lücken messen:** Fehlgeschlagene Messungen werden nicht mehr als „keine Stille“ gespeichert, sondern beim nächsten Lauf wiederholt. Einträge gelöschter Titel werden entfernt.\n- **Kleine Fehler:** Dateinamen im Playlist-ZIP ohne Sonderzeichen wie `: ? * \"`, Größengrenze beim Spotify-Abruf, schnellere Liste der Spotify-Quellen, fehlendes Löschrecht meldet 403.\n- **Technik:** Alter Einbau über das Plugin „File Transformation“ entfernt (unbenutzt). Jellyfin.Controller fest auf 12.0.0. Der Build prüft auch Pushes und Pull Requests und ersetzt nie ein vorhandenes Release oder einen Manifest-Eintrag.",
         "targetAbi": "12.0.0.0",
