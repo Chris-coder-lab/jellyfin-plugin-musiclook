@@ -1876,7 +1876,7 @@ body.ml-app-on .ml-np, body.ml-app-on .ml-np *, body.ml-app-on .ml-shelf-row, bo
 .ml-stat-hlbl { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center; font-size: 0.7rem; color: #b3b3b3; }
 @media (min-width: 900px) { .ml-wide .ml-stat-cards { grid-template-columns: repeat(6, 1fr); } }
 
-/* 3.0.0.0: Jam - Teilnehmer, Profilbilder, Cover in der Warteschlange */
+/* 2.9.6.0: Jam - Teilnehmer, Profilbilder, Cover in der Warteschlange */
 .ml-jam-avatar { flex: 0 0 auto; width: 24px; height: 24px; font-size: 0.7rem; }
 .ml-jam-people { margin: 6px 0 12px; }
 .ml-jam-person { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
@@ -1894,7 +1894,7 @@ body.ml-app-on .ml-np, body.ml-app-on .ml-np *, body.ml-app-on .ml-shelf-row, bo
 .ml-jam-strip { display: flex; gap: 6px; padding: 4px 16px 8px; flex-wrap: wrap; }
 .ml-jam-up .ml-queue-row > .ml-jam-avatar { margin-left: 10px; }
 
-/* 3.0.0.0: Doppelte Dateien - breitere Fenster, wechselbare Auswahl, Hover-Pfad */
+/* 2.9.6.0: Doppelte Dateien - breitere Fenster, wechselbare Auswahl, Hover-Pfad */
 .ml-sheet.ml-dup, .ml-sheet.ml-dup-warn { max-width: min(820px, 96vw); }
 .ml-dup-cmp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ml-dup-switch { flex: 0 0 auto; padding: 3px 10px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.28); background: transparent; color: inherit; font: inherit; font-size: 0.78rem; cursor: pointer; }

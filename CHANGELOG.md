@@ -1,10 +1,12 @@
 # Änderungen
 
-## 3.0.0.0
-- **TV-Modus für Fire TV:** Auf Fire-TV-Geräten (Erkennung am Modellnamen „AFT…“), in der neuen Fire-TV-App oder mit dem Adresszusatz `?mltv=1` lässt sich Music Look mit der Fernbedienung bedienen: Steuerkreuz bewegt den Fokus (Zeilen, Kacheln, Knöpfe, Dialoge), Auswahl öffnet, Zurück schließt Dialog oder Vollbild-Player, Play/Pause, Titel weiter/zurück und Vor-/Zurückspulen (15 s) steuern die Wiedergabe. Regler (Lautstärke, Fortschritt, Equalizer) behalten die Pfeiltasten für sich. Auf Handy und Computer ändert sich nichts.
-- **Fire-TV-App (`fire-tv-app/`):** kleiner Android-Rahmen (WebView) für Fire OS, fragt einmal die Serveradresse ab und öffnet Jellyfin mit Music Look im TV-Modus. Eigener Workflow: Tag `firetv-v1.0.0` baut den APK. Nicht für Fire TV Sticks mit Vega OS.
-- **README:** neuer Abschnitt „Auf dem Fire TV“ (Handy als Fernbedienung, App, Silk-Browser, Vega OS).
+## 3.0.0.1
+- **TV-Modus (Fire TV, Silk-Browser):** Auf Fire-TV-Geräten (Erkennung am Modellnamen „AFT…“) oder mit dem Adresszusatz `?mltv=1` lässt sich Music Look mit der Fernbedienung bedienen: Steuerkreuz bewegt den Fokus (Zeilen, Kacheln, Knöpfe, Dialoge), Auswahl öffnet, Zurück schließt Dialog oder Vollbild-Player, Play/Pause, Titel weiter/zurück und Vor-/Zurückspulen (15 s) steuern die Wiedergabe. Regler (Lautstärke, Fortschritt, Equalizer) behalten die Pfeiltasten für sich. Auf Handy und Computer ändert sich nichts. Die Jellyfin-App auf dem Stick ist nativ und lädt keine Plugins, deshalb gilt das nur für die Weboberfläche.
+- **README:** neuer Abschnitt „Auf dem Fire TV“ (Silk-Browser, Handy als Fernbedienung, Vega OS).
 - **Technik:** neue Datei `musiclooktv.js` (wird nur auf Fernsehern nachgeladen), Route `MusicLook/tv.js`.
+- **Hinweis zu 3.0.0.0:** Der Test-Build 3.0.0.0 enthielt zusätzlich den Quellcode einer Fire-TV-App (Android-Rahmen), die nie als APK gebaut wurde. Sie ist wieder entfernt; Music Look läuft auf dem Stick nur über die Weboberfläche (Silk-Browser).
+
+## 2.9.6.0
 - **Doppelte Dateien – Fenster und Dialog breiter:** Liste und Lösch-Dialog sind breiter, der rote Papierkorb passt sauber in die Zeile.
 - **Pfad per Hover:** Fährst du mit der Maus über einen Pfad (in der Liste und im Dialog), zeigt ein Hinweis den vollen Pfad, auch wenn er im Fenster abgeschnitten ist.
 - **Lösch-Dialog: Auswahl statt nur Ja/Nein:** Der Dialog zeigt alle Dateien der Gruppe. Mit „Stattdessen löschen“ / „Doch behalten“ wechselst du, welche gelöscht wird; bei drei oder mehr Dateien können mehrere gewählt werden („2 Dateien löschen“). Mindestens eine Datei bleibt immer. Bei zwei Dateien reicht ein Klick, um zur anderen zu wechseln.

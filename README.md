@@ -60,17 +60,16 @@ Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugi
 - **Jam mit Teilnehmerliste:** Profilbilder, Fun Facts, Cover in der Warteschlange; Pause/Weiter gilt für alle in der Jam; die Jam endet automatisch, wenn nur noch eine Person übrig ist (abschaltbar).
 - **Doppelte Dateien:** Auswahl, welche Datei gelöscht wird (auch mehrere), „Bleibt ↔ Wird gelöscht“, Pfad per Hover; ein leeres Album wird samt Cover und Ordner mitgelöscht.
 
-- **Fire TV:** Music Look hat jetzt einen **TV-Modus** (Bedienung mit Steuerkreuz, gut sichtbarer Fokus, Zurück- und Medientasten) und eine kleine **Fire-TV-App** (Ordner `fire-tv-app/`). Mehr unter „Auf dem Fire TV“.
+- **Fire TV (Silk-Browser):** Music Look hat einen **TV-Modus** (Fokus-Rahmen, Steuerkreuz-, Zurück- und Medientasten). Mehr unter „Auf dem Fire TV“.
 
 ## Auf dem Fire TV
 
-Es gibt drei Wege; welcher geht, hängt vom Gerät ab:
+Die Jellyfin-App auf dem Stick ist ein eigener, nativer Client und lädt keine Plugins vom Server; Music Look läuft dort nicht. Es gibt zwei Wege ohne zusätzliche App:
 
-1. **Handy als Fernbedienung (alle Fire-TV-Geräte, die die Jellyfin-App haben):** Jellyfin-App auf dem Stick öffnen, am Handy in Music Look „Geräte wählen“ antippen und den Stick auswählen. Music Look schickt Abspielen, Pause, Weiter und Zurück an die Sitzung des Sticks. Nach dem Quellcode der Jellyfin-Android-TV-App kommen diese Befehle an; am echten Fire TV ist das hier nicht getestet.
-2. **Music Look direkt auf dem Fernseher (Fire OS, z. B. Fire TV Stick 4K Max):** die Fire-TV-App aus `fire-tv-app/` installieren (Anleitung dort). Sie öffnet die Jellyfin-Weboberfläche mit Music Look im TV-Modus.
-3. **Silk-Browser:** `http://DEIN-SERVER:8096/web/index.html?mltv=1` öffnen. Der Zusatz `?mltv=1` schaltet den TV-Modus ein und wird gemerkt (`?mltv=0` schaltet ihn wieder aus). Nennt der Browser den Modellnamen („AFT…“) im User-Agent, erkennt Music Look den Fernseher auch von selbst; das ist hier nur gegen die Amazon-Dokumentation geprüft, nicht am echten Gerät.
+1. **Silk-Browser auf dem Stick:** `http://DEIN-SERVER:8096/web/index.html` öffnen. Der Zusatz `?mltv=1` schaltet den TV-Modus ein und wird gemerkt (`?mltv=0` schaltet ihn aus). Nennt der Browser den Modellnamen („AFT…“) im User-Agent, erkennt Music Look den Fernseher auch von selbst. Silk bedient man mit einem Mauszeiger; ob die Steuerkreuz-Navigation des TV-Modus dort greift, ist nicht am echten Gerät geprüft.
+2. **Handy als Fernbedienung:** Jellyfin-App auf dem Stick öffnen, am Handy in Music Look „Geräte wählen“ antippen und den Stick auswählen. Nach dem Quellcode der Jellyfin-Android-TV-App kommen die Befehle an; am echten Fire TV ist das nicht getestet.
 
-**Neue Fire TV Sticks mit Vega OS** (z. B. Fire TV Stick 4K Select) führen keine Android-APKs aus; die App aus Weg 2 läuft dort nicht. Weg 1 geht, sobald die Jellyfin-App für Vega OS verfügbar ist (laut jellyfin.org in Entwicklung).
+Neue Fire TV Sticks mit Vega OS führen keine Android-Apps aus; dort geht nur Weg 2, sobald die Jellyfin-App für Vega OS verfügbar ist.
 
 ## Neu in 2.8
 - **Lautheit anheben:** Im Equalizer-Dialog (Aus · +4 dB wie Spotify · +7 dB laut), mit Begrenzer gegen Übersteuern. Standard: Aus.
@@ -161,10 +160,10 @@ Es gibt drei Wege; welcher geht, hängt vom Gerät ab:
 
 ## Bauen und veröffentlichen
 1. Ordner als GitHub-Repository `jellyfin-plugin-musiclook` hochladen.
-2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v3.0.0.0 && git push origin v3.0.0.0`.
+2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v3.0.0.1 && git push origin v3.0.0.1`.
 3. Der Workflow baut die ZIP, legt das Release an und trägt die neue Version selbst in `manifest.json` ein (Bot-Commit auf `main`). Vor dem nächsten Tag deshalb `git pull` ausführen.
 
-**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v3.0.0.0 && git push origin test-v3.0.0.0`, auch von einem Branch) baut dieselbe ZIP als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v3.0.0.0` auf denselben Stand setzen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
+**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v3.0.0.1 && git push origin test-v3.0.0.1`, auch von einem Branch) baut dieselbe ZIP als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v3.0.0.1` auf denselben Stand setzen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
 
 ## Installieren
 Jellyfin → Dashboard → Plugins → Repositories → neues Repository:

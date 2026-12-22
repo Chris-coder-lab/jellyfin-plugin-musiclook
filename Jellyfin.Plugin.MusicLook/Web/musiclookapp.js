@@ -13199,7 +13199,7 @@
 
   /* ---------- TV-Modus (Fire TV) ----------
      Erkennung: Adresszusatz mltv=1 / mltv=0 (wird gemerkt), sonst gemerkter Wert, sonst Fire-TV-Kennung im User-Agent
-     (Modellname beginnt mit "AFT", laut Amazon fuer alle Fire-TV-Geraete mit Fire OS) oder die Kennung "MusicLookTV" der Fire-TV-App.
+     (Modellname beginnt mit "AFT", laut Amazon fuer Fire-TV-Geraete mit Fire OS).
      Nur dann wird musiclooktv.js nachgeladen (Steuerkreuz, Fokus, Medientasten); auf Handy und Computer aendert sich nichts. */
   function tvWanted() {
     try {
@@ -13209,7 +13209,7 @@
       try { st = window.localStorage.getItem('ml.tv'); } catch (e) { st = null; }
       if (st === '1') return true;
       if (st === '0') return false;
-      return /\bAFT[A-Z0-9]+\b|MusicLookTV/.test(navigator.userAgent || '');
+      return /\bAFT[A-Z0-9]+\b/.test(navigator.userAgent || '');
     } catch (e) { return false; }
   }
   function tvStart() {
