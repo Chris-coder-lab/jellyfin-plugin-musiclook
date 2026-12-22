@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.0.1.1
+- **Warteschlange nach dem Start (Jellyfin 12):** Jellyfin 12 meldet die neue Warteschlange erst beim nächsten Titelwechsel. Bis dahin gilt jetzt die in Music Look gestartete Liste, damit Warteschlange, „Weiter hören“, Lücken überspringen und Autoplay stimmen.
+- **Stopp nach „Stille am Ende übersprungen“:** Startet der nächste Titel nicht, versucht Music Look es genau einmal erneut.
+- **Protokoll:** Jellyfins eigene „pageshow“-Meldungen und wiederholte Zeilen zur Schwester-Sitzung werden nicht mehr geschrieben. „Merken“ zeigt den wirklich gespeicherten Stand.
+
 ## 3.0.1.0
 - **Sortieren:** MP3s mit „unsynchronisierten“ ID3-Tags werden richtig gelesen, auch Dateien mit der Endung `.MP3`. Unbrauchbar große Tags werden übersprungen.
 - **Gespeicherte Daten sind sicherer:** Dateien werden erst vollständig geschrieben und dann ersetzt. Eine beschädigte Datei wird umbenannt (`….defekt-Datum`) statt überschrieben.

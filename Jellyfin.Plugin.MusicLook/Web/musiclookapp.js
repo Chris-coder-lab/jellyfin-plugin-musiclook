@@ -2519,6 +2519,33 @@
   var gapNextAt = 0;       // wann der Lueckenspringer zuletzt zum naechsten Titel geschaltet hat (zaehlt als zu Ende gehoert)
   var PLAY_CHUNK = 150;   // Die Titel stehen in der Adresse; so bleibt sie unter ca. 5 KB.
 
+  // Jellyfin 12.x meldet die neue Warteschlange erst beim naechsten Titelwechsel. Bis dahin gilt die hier gestartete Liste.
+  var sent = null, lastServer = { ids: [], title: '' };
+  function queueOf(s) { return ((s && s.NowPlayingQueue) || []).map(function (x) { return nid(x.Id); }); }
+  function sameList(a, b) { return a.length === b.length && a.every(function (x, i) { return x === b[i]; }); }
+  function sentRemember(gen, ids, at, s) {
+    if (sent && sent.gen === gen) return;   // zweiter Startversuch derselben Liste
+    var prev = [lastServer.title, sent && sent.start].filter(Boolean);   // was direkt nach dem Start noch laufen kann
+    sent = ML.jamState().code ? null : { gen: gen, ids: ids.map(nid), start: nid(ids[at]), old: lastServer.ids, prev: prev, sid: s.Id, own: s.OwnId || s.Id, started: false, moved: false };
+  }
+  function sentAppend(ids) { if (sent) sent.ids = sent.ids.concat(ids.map(nid)); }
+  // Liefert die gemerkte Liste oder null (dann gilt, was der Server meldet).
+  function sentQueue(s, np) {
+    var m = sent, cur = nid(np.Id), server = queueOf(s);
+    if (!m) return null;
+    if (s.jam || s.Id === 'local' || ML.jamState().code || (s.Id !== m.sid && s.Id !== m.own && s.OwnId !== m.own)) { sent = null; return null; }
+    if (m.ids.indexOf(cur) < 0) {
+      if (!m.started && m.prev.indexOf(cur) >= 0) return null;   // noch der alte Titel
+      sent = null; return null;
+    }
+    if (cur === m.start) m.started = true;
+    else if (m.started || m.prev.indexOf(cur) < 0) m.started = m.moved = true;
+    // Der Server ist aktuell (wie 10.11), oder er meldet nach einem Titelwechsel eine andere als die alte Liste: ab jetzt gilt nur er.
+    // (Vor dem ersten Titelwechsel kann er nur eine aeltere Liste melden.)
+    if (sameList(server, m.ids) || (m.moved && server.length && !sameList(server, m.old))) { sent = null; return null; }
+    return m.ids;
+  }
+
   // Wartet, bis der erste Titel laeuft, damit nachfolgende "PlayLast"-Befehle die Warteschlange erweitern statt neu zu starten.
   function waitForPlaying(id, tries) {
     var look = typeof Player !== 'undefined' && Player && Player.sessionNow ? Player.sessionNow : mySession;
@@ -2545,6 +2572,7 @@
     // Ohne Verbindung spielen die geladenen Titel vom Gerät; mit Verbindung ersetzt die Serverwiedergabe die lokale.
     if (typeof OFFPLAY !== 'undefined') {
       if (Net.offline()) {
+        sent = null;
         var loc = OFFPLAY.offlineIds(ids, start);
         if (!loc.ids.length) { ML.dlog('Offline: Titel nicht geladen'); toast(t('offNotAvail')); return Promise.resolve(false); }
         return OFFPLAY.startIds(loc.ids, loc.start, { name: opts.name || '', ctx: opts.ctx || '' }).then(function (ok) { clearPending(); return ok; });
@@ -2570,12 +2598,14 @@
       ML.dlog('Sitzung: ' + String(s.Id || '').slice(0, 6) + (s.remote ? ' (anderes Geraet)' : '') + ' Fernsteuerung=' + s.SupportsRemoteControl + (s.OwnId ? ' (eigene ' + String(s.OwnId).slice(0, 6) + ')' : '') + ' Kennung ' + ML.idTag(ML.client().deviceId()) + ' / ' + ML.idTag(s.DeviceId) + ' | Befehl nach ' + (Date.now() - t0) + ' ms');
       var first = { playCommand: 'PlayNow', itemIds: head.join(','), startIndex: startIndex };
       if (opts.positionTicks > 0) first.startPositionTicks = Math.round(opts.positionTicks);
+      if (myGen === playGen) sentRemember(myGen, [].concat.apply(head, rest), startIndex, s);
       return sessionCall(s, 'Playing', first);
     }
     var streamed = false;
     function canStream() { return typeof OFFPLAY !== 'undefined' && OFFPLAY.startStream && !Net.offline() && !remoteNow(); }
     function streamIt(why) {
       ML.dlog('Notweg: ' + why + ' - spiele direkt auf diesem Geraet');
+      sent = null;
       return OFFPLAY.startStream(head, startIndex, { name: opts.name || '', ctx: opts.ctx || '', positionSec: opts.positionTicks > 0 ? opts.positionTicks / 1e7 : 0 }).then(function (ok) {
         if (!ok) throw new Error('stream');
         streamed = true;
@@ -2615,6 +2645,7 @@
           }).then(function () { return myGen === playGen ? Player.verifyStarted(firstId, 10000) : true; }, function () { return false; }).then(function (ok2) {
             if (ok2) { ML.dlog('Titel läuft nach zweitem Start: ' + firstId); return; }
             ML.dlog('Titel startet auch nach zweitem Start nicht: ' + firstId);
+            if (sent && sent.gen === myGen) sent = null;
             try { Player.finishRelease(false); } catch (e0) { /* nichts freizugeben */ }
             if (myGen === playGen) Player.dropPreview();
             if (!Net.offline() && myGen === playGen) {
@@ -2631,7 +2662,7 @@
         });
       }
       return true;
-    }, function (e) { try { Resume.expect(''); Player.finishRelease(false); if (myGen === playGen) Player.dropPreview(); } catch (e2) { /* egal */ } ML.dlog('Abspielen fehlgeschlagen: ' + (e && (e.message || e.status))); if (!opts.quiet) toast(t('playFailed')); return false; });
+    }, function (e) { if (sent && sent.gen === myGen) sent = null; try { Resume.expect(''); Player.finishRelease(false); if (myGen === playGen) Player.dropPreview(); } catch (e2) { /* egal */ } ML.dlog('Abspielen fehlgeschlagen: ' + (e && (e.message || e.status))); if (!opts.quiet) toast(t('playFailed')); return false; });
   }
   function remoteNow() { try { return !!(typeof Player !== 'undefined' && Player && Player.targetId && Player.targetId()); } catch (e) { return false; } }
 
@@ -2643,7 +2674,7 @@
       return ML.chunk(ids, PLAY_CHUNK).reduce(function (p, part) {
         return p.then(function () { return sessionCall(s, 'Playing', { playCommand: 'PlayLast', itemIds: part.join(',') }); });
       }, Promise.resolve());
-    }).then(function () { toast(t('queued')); Player.kick(); }, function () { toast(t('playFailed')); });
+    }).then(function () { sentAppend(ids); toast(t('queued')); Player.kick(); }, function () { toast(t('playFailed')); });
   }
 
   // Herz: neue Route (ab Jellyfin 10.9), bei Fehlern die alte; die Antwort des Servers wird geprueft.
@@ -8488,7 +8519,7 @@
       var sig = s.ids.length + '|' + s.ids[clamp(s.i, 0, s.ids.length - 1)] + '|' + s.ctx;
       var changed = sig !== lastSig || s.paused !== lastPaused;
       lastSig = sig; lastPaused = s.paused;
-      if (changed) { clearTimeout(timer); timer = setTimeout(function () { ML.dlog('Merken: Titel ' + s.ids[clamp(s.i, 0, s.ids.length - 1)] + ' (Nr. ' + (clamp(s.i, 0, s.ids.length - 1) + 1) + '/' + s.ids.length + ')' + (s.paused ? ' pausiert' : '')); save(false); }, 1500); return; }
+      if (changed) { clearTimeout(timer); timer = setTimeout(function () { var w = want || s, r = keepQueue(pack(w), w), a = idList(r); ML.dlog('Merken: Titel ' + a[r.i] + ' (Nr. ' + (r.i + 1) + '/' + a.length + ')' + (r.paused ? ' pausiert' : '')); save(false); }, 1500); return; }
       if (!s.paused && Date.now() - lastSaveAt >= SAVE_EVERY && !timer) timer = setTimeout(function () { save(false); }, 0);
     }
     // Beim Schließen der Seite: letzter Stand lokal und, wenn möglich, noch zum Server
@@ -9428,6 +9459,7 @@
     }
     function fire() {
       cancel(true);
+      Player.gapCancel();
       Player.pauseNow();
       setTimeout(function () { Player.fade(1); }, 600);
       toast(t('sleepDone'));
@@ -11276,6 +11308,7 @@
 
     /* Befehle an die gesteuerte Sitzung (der jeweilige Web-Client fuehrt sie selbst aus). */
     function command(path, params, body) {
+      if (path === 'Playing/Pause' || path === 'Playing/Stop') gapCancel();
       if (OFFPLAY.active()) return Promise.reject(new Error('local'));
       if (P.session && P.session.jam) {   // Jam-Anzeige: Weiter schaltet die gemeinsame Warteschlange weiter, Pause/Weiter gilt fuer alle (das spielende Geraet fuehrt es aus), der Rest gehoert dem abspielenden Geraet
         if (path === 'Playing/NextTrack') return ML.jamNext();
@@ -11542,6 +11575,7 @@
       }, 6000);
     }
     function toggle() {
+      gapCancel();
       if (!P.item && ghostRec()) { resumeGhost(); return; }
       if (P.session && P.session.jam) {   // Pause und Play gelten fuer alle in der Jam: das Geraet, das spielt, fuehrt den Befehl aus
         var wantPause = !P.paused;
@@ -12545,6 +12579,7 @@
         if (!ids.length || !autoplayOn() || !P.item || nid(P.item.Id) !== nid(seed) || (P.queue || []).length !== q.length) { ML.dlog('Autoplay: nichts angehaengt (' + ids.length + ' passende Titel)'); return; }
         return sessionCall(s, 'Playing', { playCommand: 'PlayLast', itemIds: ids.join(',') }).then(function () {
           ML.dlog('Autoplay: ' + ids.length + ' Titel angehaengt');
+          sentAppend(ids);
           ids.forEach(function (id) { autoAdded[nid(id)] = 1; });
           kick();
         });
@@ -12611,6 +12646,63 @@
     }
     // Luecken ueberspringen: Stille am Anfang wird uebersprungen, am Ende wird zum naechsten Titel geschaltet (Werte misst die geplante Aufgabe)
     var gapState = { id: '', lead: false, trail: false };
+    // Nach dem Sprung wird geprueft, ob der naechste Titel wirklich startet; wenn nicht, genau ein zweiter Versuch.
+    var gapWatch = null, GAP_WAIT = 5000, GAP_GIVEUP = 10000, GAP_LIMIT = 60000;
+    function gapCancel() { gapWatch = null; }
+    function gapArm(from, at) {
+      if (gapWatch && gapWatch.from === from) return;   // hoechstens ein Rettungsversuch je Titel
+      var ids = (P.queue || []).map(function (x) { return x.Id; }), next = at + 1 < ids.length ? at + 1 : 0;
+      gapWatch = nid(ids[next]) === from ? null : { from: from, next: nid(ids[next]), ids: ids, at: next, ctx: P.ctxId || '', t: Date.now(), gen: playGen, target: P.targetId || '', triedAt: 0 };
+    }
+    // Spricht etwas gegen einen Eingriff? (anderes gestartet, zu lange her, Geraet gewechselt, keine Verbindung, Jam, Stopp von einem anderen Geraet)
+    function gapBlocked(w) {
+      return playGen !== w.gen || Date.now() - w.t > GAP_LIMIT || (P.targetId || '') !== w.target || Net.offline() || OFFPLAY.active() || !!ML.jamState().code || (ML.remoteStopAt || 0) >= w.t;
+    }
+    function gapDone(id) {
+      var w = gapWatch; gapWatch = null;
+      ML.dlog('Luecke: ' + (id === w.next ? 'naechster' : 'anderer') + ' Titel laeuft nach ' + (Date.now() - w.t) + ' ms' + (w.triedAt ? ' (zweiter Versuch erfolgreich)' : ''));
+    }
+    function gapRetry(w, why) {
+      var a = document.querySelector('audio.mediaPlayerAudio');
+      w.triedAt = Date.now();
+      ML.dlog('Luecke: naechster Titel startet nicht (' + why + ', Seite sichtbar ' + (document.hidden ? 'nein' : 'ja') + ', Audio-Element ' + (a ? (a.paused ? 'pausiert' : 'spielt') + (a.error ? ', Fehler ' + a.error.code : '') + (a.currentSrc ? '' : ', ohne Quelle') : 'fehlt') + '), zweiter Versuch');
+    }
+    // Die Sitzung meldet keinen Titel mehr: Liste ab dem erwarteten Titel neu starten. true = die Anzeige bleibt noch stehen.
+    function gapRescue() {
+      var w = gapWatch;
+      if (!w || gapBlocked(w)) { gapWatch = null; return false; }
+      if (w.triedAt) return true;   // zweiter Versuch laeuft noch
+      gapRetry(w, 'Sitzung meldet keinen Titel');
+      playIds(w.ids, w.at, { ctx: w.ctx, quiet: true });
+      w.gen = playGen;
+      return true;
+    }
+    // Zeitstempel statt genauer Timer: im Hintergrund kommen Timer verspaetet.
+    function gapCheck() {
+      var w = gapWatch;
+      if (!w) return;
+      if (w.triedAt ? playGen !== w.gen : gapBlocked(w)) { gapWatch = null; return; }
+      if (w.asking || Date.now() - (w.triedAt || w.t) < (w.triedAt ? GAP_GIVEUP : GAP_WAIT)) return;
+      w.asking = true;
+      fetchState().then(function (s) {   // frisch fragen: der letzte Stand kann im Hintergrund alt sein
+        w.asking = false;
+        var np = s && s.NowPlayingItem;
+        if (gapWatch !== w) return;
+        if (np && nid(np.Id) !== w.from) { gapDone(nid(np.Id)); return; }
+        if (w.triedAt) { gapWatch = null; ML.dlog('Luecke: auch der zweite Versuch startet nicht'); return; }   // Ergebnis erst nach frischer Abfrage
+        if (!np || gapBlocked(w)) return;   // ohne Titel entscheidet applySession
+        if (s.PlayState && s.PlayState.IsPaused) { gapWatch = null; return; }
+        gapRetry(w, 'alter Titel laeuft noch');
+        command('Playing/NextTrack').then(function () { kick(); }, function () { /* Ergebnis prueft gapCheck */ });
+      }, function () { w.asking = false; });
+    }
+    // Der naechste Titel laeuft wirklich an (auch wenn die Abfrage der Sitzung spaeter kommt): dann ist nichts mehr zu tun.
+    document.addEventListener('playing', function (e) {
+      var a = e.target, w = gapWatch;
+      if (!w || w.target || !a || !a.matches || !a.matches('audio.mediaPlayerAudio')) return;
+      var m = /\/audio\/([0-9a-f-]{32,36})\//i.exec(a.currentSrc || a.src || '');
+      if (m && nid(m[1]) !== w.from) gapDone(nid(m[1]));
+    }, true);
     function gapTick() {
       if (!P.item || !Gapskip.on() || isPaused() || (P.session && P.session.jam) || Net.offline() || OFFPLAY.active()) return;
       var id = nid(P.item.Id);
@@ -12635,11 +12727,12 @@
         var hasNext = at2 >= 0 && (at2 < q2.length - 1 || P.repeat === 'RepeatAll');
         if (P.repeat === 'RepeatOne' || !hasNext) return;
         gapState.trail = true; gapNextAt = Date.now();
+        gapArm(id, at2);
         ML.dlog('Luecke: ' + g[1].toFixed(1) + ' s Stille am Ende uebersprungen (' + id + ')');
         command('Playing/NextTrack').then(function () { kick(); }, function () { gapState.trail = false; });
       }
     }
-    setInterval(function () { try { gapTick(); } catch (e) { /* die Luecken sind nur eine Zugabe */ } }, 500);
+    setInterval(function () { try { gapTick(); gapCheck(); } catch (e) { /* die Luecken sind nur eine Zugabe */ } }, 500);
 
     var gapSince = 0;
     function applySession(s) {
@@ -12656,12 +12749,14 @@
         // Beim Titelwechsel meldet der Server kurz keinen Titel. Die Ansicht bleibt dann stehen, statt die Vollansicht zu schliessen.
         if (!gapSince) gapSince = Date.now();
         if (Date.now() - gapSince < 4500) { fastUntil = Math.max(fastUntil, Date.now() + 2500); return; }
+        if (gapRescue()) { gapSince = Date.now(); return; }
       }
       if (!np) {
         gapSince = 0;
         ctxSig = ''; setCtx('');
         if (P.item) { ML.dlog('Titel: Sitzung meldet nichts mehr (vorher ' + nid(P.item.Id) + ', Nr. ' + (queueIndex() + 1) + '/' + (P.queue || []).length + ', Autoplay ' + (autoplayOn() ? 'an' : 'aus') + ')'); lostAt = Date.now(); P.item = null; P.full = null; P.lyrics = undefined; lastItemId = ''; heroCoverId = ''; extrasFor = ''; markPlaying(); }
         P.queue = [];
+        if (s && s.Id !== 'local' && !s.jam) lastServer = { ids: queueOf(s), title: '' };
         paint();
         return;
       }
@@ -12672,6 +12767,10 @@
       if (changed) ML.dlog('Titel: ' + nid(np.Id) + ' ' + String(np.Name || '').slice(0, 30) + ' | ' + (isLocal ? 'lokal' : 'Sitzung ' + String(s.Id || '').slice(0, 6) + (s.DeviceId && s.DeviceId === thisDeviceId() ? ' (dieses Geraet)' : ' (' + String(s.DeviceName || '?').slice(0, 14) + ')')) + (ps && ps.IsPaused ? ' | pausiert' : ''));
       if (changed && P.item && !P.item.__pv && P.seen && P.seen.id === nid(P.item.Id) && P.seen.id !== nid(np.Id)) { try { noteLeave(P.seen); } catch (e) { /* Auswertung ist nur eine Zugabe */ } }
       P.session = s; P.item = np; lostAt = 0;
+      if (gapWatch) {
+        if (nid(np.Id) !== gapWatch.from) { if (playGen === gapWatch.gen) gapDone(nid(np.Id)); else gapCancel(); }
+        else if (ps.IsPaused) gapCancel();
+      }
       if (pendingPause && Date.now() < pendingPause.until) {
         if (!!ps.IsPaused === pendingPause.want) pendingPause = null; else ps = Object.assign({}, ps, { IsPaused: pendingPause.want });
       } else pendingPause = null;
@@ -12682,7 +12781,9 @@
       P.repeat = ps.RepeatMode || 'RepeatNone';
       P.shuffle = ps.PlaybackOrder === 'Shuffle';
       if (ps.VolumeLevel != null) P.volume = ps.VolumeLevel;
-      P.queue = (s.NowPlayingQueue || []).map(function (x) { return { Id: x.Id, PlaylistItemId: x.PlaylistItemId }; });
+      var own = sentQueue(s, np);
+      P.queue = own ? own.map(function (id) { return { Id: id }; }) : (s.NowPlayingQueue || []).map(function (x) { return { Id: x.Id, PlaylistItemId: x.PlaylistItemId }; });
+      if (!isLocal && !s.jam) lastServer = { ids: queueOf(s), title: nid(np.Id) };
       if (P.queue.length && !P.queue.some(function (x) { return autoAdded[nid(x.Id)]; })) autoAdded = {};
       stripAutoQueue();
       if (changed) {
@@ -12945,7 +13046,7 @@
       }, isPlayingNow: function () { return !!P.item && !isPaused(); }, isRunning: function () { return running; }, hasUi: function () { return !!P.item; }, currentId: currentId, refreshFavorite: refreshFavorite,
       open: openFull, close: closeFull, isOpen: function () { return fullOpen; },
       targetId: function () { return P.targetId; }, sessionNow: fetchState, openDevices: openDevices,
-      remaining: remaining, fade: fade, pauseNow: pauseNow,
+      remaining: remaining, fade: fade, pauseNow: pauseNow, gapCancel: gapCancel,
       mount: function () {
         ensureMini();
         if (bottomBar && mini.parentNode !== bottomBar) bottomBar.insertBefore(mini, bottomBar.firstChild);

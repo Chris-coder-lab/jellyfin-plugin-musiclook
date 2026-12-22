@@ -891,7 +891,7 @@
   function withSibling(s, me) {
     function merged(id) { var m = {}; for (var k in s) m[k] = s[k]; m.Id = id; m.OwnId = s.Id; m.SupportsRemoteControl = true; m.SupportsMediaControl = true; return m; }
     if (sib.own === s.Id && Date.now() - sib.at < 60000) return Promise.resolve(sib.id ? merged(sib.id) : s);
-    function done(id) { sib = { own: s.Id, id: id, at: Date.now() }; if (id) dlog('Fernsteuerung ueber Schwester-Sitzung ' + id.slice(0, 6) + ' (eigene ' + String(s.Id).slice(0, 6) + ', Kennung ' + idTag(s.DeviceId) + ')'); return id ? merged(id) : s; }
+    function done(id) { var neu = sib.own !== s.Id || sib.id !== id; sib = { own: s.Id, id: id, at: Date.now() }; if (id && neu) dlog('Fernsteuerung ueber Schwester-Sitzung ' + id.slice(0, 6) + ' (eigene ' + String(s.Id).slice(0, 6) + ', Kennung ' + idTag(s.DeviceId) + ')'); return id ? merged(id) : s; }
     function pick(all) {
       return (all || []).filter(function (x) {
         return x.Id !== s.Id && nid(x.UserId) === me && x.Client === s.Client && x.DeviceName === s.DeviceName && x.DeviceId && s.DeviceId &&
@@ -1269,7 +1269,7 @@
     window.addEventListener('hashchange', function () { dlog('Adresse: ' + location.hash.slice(0, 80)); });
     document.addEventListener('visibilitychange', function () { dlog(document.hidden ? 'Seite im Hintergrund' : 'Seite wieder sichtbar'); });
     window.addEventListener('pagehide', function (e) { dlog('pagehide' + (e && e.persisted ? ' (Cache)' : '')); });
-    window.addEventListener('pageshow', function (e) { dlog('pageshow' + (e && e.persisted ? ' (aus Cache)' : '')); });
+    window.addEventListener('pageshow', function (e) { if (e.isTrusted) dlog('pageshow' + (e && e.persisted ? ' (aus Cache)' : '')); });
     window.addEventListener('online', function () { dlog('Browser: online'); });
     window.addEventListener('offline', function () { dlog('Browser: offline'); });
     document.addEventListener('error', function (e) {
@@ -1294,6 +1294,7 @@
         var t0 = Date.now();
         dlog('WebSocket neu: ' + path);
         ws.addEventListener('open', function () { dlog('WebSocket offen: ' + path); });
+        ws.addEventListener('message', function (e) { var d = String(e && e.data); if (window.MusicLook && d.indexOf('"Playstate"') >= 0 && /"Command":\s*"Stop"/.test(d)) window.MusicLook.remoteStopAt = Date.now(); });
         ws.addEventListener('error', function () { dlog('WebSocket Fehler: ' + path + ' nach ' + Math.round((Date.now() - t0) / 1000) + ' s'); });
         ws.addEventListener('close', function (e) { dlog('WebSocket zu: ' + path + ' Code ' + (e && e.code) + (e && e.reason ? ' (' + String(e.reason).slice(0, 40) + ')' : '') + ' nach ' + Math.round((Date.now() - t0) / 1000) + ' s'); });
         return ws;
