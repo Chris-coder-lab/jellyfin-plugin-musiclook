@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.0.1.0",
+        "changelog": "- **Sortieren:** MP3s mit „unsynchronisierten“ ID3-Tags werden richtig gelesen, auch Dateien mit der Endung `.MP3`. Unbrauchbar große Tags werden übersprungen.\n- **Gespeicherte Daten sind sicherer:** Dateien werden erst vollständig geschrieben und dann ersetzt. Eine beschädigte Datei wird umbenannt (`….defekt-Datum`) statt überschrieben.\n- **Hörstatistik:** In der Statistik lässt sich die Aufzeichnung abschalten und die eigenen Hördaten löschen. Werte anderer Konten erscheinen erst ab drei anderen Konten. Daten gelöschter Konten werden entfernt.\n- **Jam:** Wer sich 10 Minuten nicht meldet, fällt aus der Jam. „Entfernen“ trifft immer den gemeinten Titel. Im Hintergrund fragt das Gerät seltener nach.\n- **Offline-Downloads je Konto:** Jedes Konto sieht nur seine eigenen Downloads. Vorhandene Downloads übernimmt das erste Konto, das sich nach dem Update anmeldet.\n- **Sicherheit:** Der Anmelde-Schlüssel steht beim Speichern im Hintergrund und bei Downloads nicht mehr in der Adresse. Für die Benutzer-Erkennung zählt nur noch Jellyfins eigene Angabe.\n- **Lücken messen:** Fehlgeschlagene Messungen werden nicht mehr als „keine Stille“ gespeichert, sondern beim nächsten Lauf wiederholt. Einträge gelöschter Titel werden entfernt.\n- **Kleine Fehler:** Dateinamen im Playlist-ZIP ohne Sonderzeichen wie `: ? * \"`, Größengrenze beim Spotify-Abruf, schnellere Liste der Spotify-Quellen, fehlendes Löschrecht meldet 403.\n- **Technik:** Alter Einbau über das Plugin „File Transformation“ entfernt (unbenutzt). Jellyfin.Controller fest auf 12.0.0. Der Build prüft auch Pushes und Pull Requests und ersetzt nie ein vorhandenes Release oder einen Manifest-Eintrag.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.0.1.0/musiclook_3.0.1.0.zip",
+        "checksum": "7E16A2A8501D85242059E5CF2092547E",
+        "timestamp": "2026-12-22T17:23:15Z"
+      },
+      {
         "version": "3.0.0.2",
         "changelog": "- **Titel öffnen ohne Start:** Läuft nichts, öffnet ein Tipp auf die Leiste (Handy) jetzt die Vollansicht mit dem zuletzt gehörten Titel. Musik startet erst mit dem Play-Knopf, an der gemerkten Stelle. Knöpfe, die einen laufenden Titel brauchen, sind bis dahin gesperrt.\n- **Computer:** Titel und Künstler in der Leiste lassen sich auch ohne laufende Wiedergabe anklicken und öffnen Album bzw. Künstler.\n- **Entfernt:** der TV-Modus für Fire TV samt Skript, Server-Route, App-Quellcode und Workflow. Auf dem Fire TV bleibt: Jellyfin-App auf dem Stick öffnen und am Handy als Gerät wählen.",
         "targetAbi": "12.0.0.0",
