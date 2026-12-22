@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.0.0.2
+- **Titel öffnen ohne Start:** Läuft nichts, öffnet ein Tipp auf die Leiste (Handy) jetzt die Vollansicht mit dem zuletzt gehörten Titel. Musik startet erst mit dem Play-Knopf, an der gemerkten Stelle. Knöpfe, die einen laufenden Titel brauchen, sind bis dahin gesperrt.
+- **Computer:** Titel und Künstler in der Leiste lassen sich auch ohne laufende Wiedergabe anklicken und öffnen Album bzw. Künstler.
+- **Entfernt:** der TV-Modus für Fire TV samt Skript, Server-Route, App-Quellcode und Workflow. Auf dem Fire TV bleibt: Jellyfin-App auf dem Stick öffnen und am Handy als Gerät wählen.
+
 ## 3.0.0.1
 - **TV-Modus (Fire TV, Silk-Browser):** Auf Fire-TV-Geräten (Erkennung am Modellnamen „AFT…“) oder mit dem Adresszusatz `?mltv=1` lässt sich Music Look mit der Fernbedienung bedienen: Steuerkreuz bewegt den Fokus (Zeilen, Kacheln, Knöpfe, Dialoge), Auswahl öffnet, Zurück schließt Dialog oder Vollbild-Player, Play/Pause, Titel weiter/zurück und Vor-/Zurückspulen (15 s) steuern die Wiedergabe. Regler (Lautstärke, Fortschritt, Equalizer) behalten die Pfeiltasten für sich. Auf Handy und Computer ändert sich nichts. Die Jellyfin-App auf dem Stick ist nativ und lädt keine Plugins, deshalb gilt das nur für die Weboberfläche.
 - **README:** neuer Abschnitt „Auf dem Fire TV“ (Silk-Browser, Handy als Fernbedienung, Vega OS).

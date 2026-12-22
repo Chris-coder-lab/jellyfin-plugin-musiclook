@@ -3,8 +3,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Jellyfin.Plugin.MusicLook</RootNamespace>
-    <AssemblyVersion>3.0.0.1</AssemblyVersion>
-    <FileVersion>3.0.0.1</FileVersion>
+    <AssemblyVersion>3.0.0.2</AssemblyVersion>
+    <FileVersion>3.0.0.2</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -21,7 +21,6 @@
     <EmbeddedResource Include="Web\musiclook.js" />
     <EmbeddedResource Include="Web\musiclookapp.js" />
     <EmbeddedResource Include="Web\eqdsp.js" />
-    <EmbeddedResource Include="Web\musiclooktv.js" />
     <EmbeddedResource Include="Web\musiclook.css" />
     <EmbeddedResource Include="Web\figtree.woff2" />
     <EmbeddedResource Include="Configuration\configPage.html" />

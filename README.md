@@ -60,16 +60,13 @@ Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugi
 - **Jam mit Teilnehmerliste:** Profilbilder, Fun Facts, Cover in der Warteschlange; Pause/Weiter gilt für alle in der Jam; die Jam endet automatisch, wenn nur noch eine Person übrig ist (abschaltbar).
 - **Doppelte Dateien:** Auswahl, welche Datei gelöscht wird (auch mehrere), „Bleibt ↔ Wird gelöscht“, Pfad per Hover; ein leeres Album wird samt Cover und Ordner mitgelöscht.
 
-- **Fire TV (Silk-Browser):** Music Look hat einen **TV-Modus** (Fokus-Rahmen, Steuerkreuz-, Zurück- und Medientasten). Mehr unter „Auf dem Fire TV“.
-
 ## Auf dem Fire TV
 
-Die Jellyfin-App auf dem Stick ist ein eigener, nativer Client und lädt keine Plugins vom Server; Music Look läuft dort nicht. Es gibt zwei Wege ohne zusätzliche App:
+Jellyfin-App auf dem Stick öffnen, am Handy in Music Look „Geräte wählen“ antippen und den Stick auswählen.
 
-1. **Silk-Browser auf dem Stick:** `http://DEIN-SERVER:8096/web/index.html` öffnen. Der Zusatz `?mltv=1` schaltet den TV-Modus ein und wird gemerkt (`?mltv=0` schaltet ihn aus). Nennt der Browser den Modellnamen („AFT…“) im User-Agent, erkennt Music Look den Fernseher auch von selbst. Silk bedient man mit einem Mauszeiger; ob die Steuerkreuz-Navigation des TV-Modus dort greift, ist nicht am echten Gerät geprüft.
-2. **Handy als Fernbedienung:** Jellyfin-App auf dem Stick öffnen, am Handy in Music Look „Geräte wählen“ antippen und den Stick auswählen. Nach dem Quellcode der Jellyfin-Android-TV-App kommen die Befehle an; am echten Fire TV ist das nicht getestet.
-
-Neue Fire TV Sticks mit Vega OS führen keine Android-Apps aus; dort geht nur Weg 2, sobald die Jellyfin-App für Vega OS verfügbar ist.
+- Die App auf dem Stick behält ihr eigenes Aussehen, Music Look läuft darin nicht.
+- Am echten Gerät ist das nicht getestet.
+- Für Fire TV Sticks mit Vega OS gibt es noch keine offizielle Jellyfin-App.
 
 ## Neu in 2.8
 - **Lautheit anheben:** Im Equalizer-Dialog (Aus · +4 dB wie Spotify · +7 dB laut), mit Begrenzer gegen Übersteuern. Standard: Aus.

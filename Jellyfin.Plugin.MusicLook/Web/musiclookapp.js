@@ -10792,7 +10792,7 @@
       add(txt, ui.miniTitle, ui.miniSub, ui.miniDev);
       ui.miniText = txt;
       add(open, ui.miniCover, txt);
-      open.addEventListener('click', function () { if (ghostOn()) resumeGhost(); else openFull(); });
+      open.addEventListener('click', openFull);
       attachSwipe(open, function () { return [ui.miniCover, ui.miniText]; });
       ui.miniDevBtn = iconBtn('devices', t('devices'), 'ml-mini-devbtn', openDevices);
       ui.miniToggle = iconBtn('play', t('play'), 'ml-mini-play', playPress);
@@ -10805,13 +10805,19 @@
 
     /* ---------- Computer-Ansicht: Player-Leiste unten und Wiedergabe-Ansicht rechts ---------- */
     function albumHash(it) { return '#/details?id=' + it.AlbumId + (serverId() ? '&serverId=' + serverId() : ''); }
-    function openArtistOfCurrent() {
+    function openArtistOfCurrent() { withShownItem(function (it) { if (it.ArtistItems && it.ArtistItems.length) openArtist(it.ArtistItems); }); }
+    function openAlbumOfCurrent() { withShownItem(function (it) { if (it.AlbumId) go(albumHash(it)); }); }
+    // Der angezeigte Titel. Laeuft nichts (Weiter hoeren), wird er ueber die ID aus dem gemerkten Stand geladen - ohne etwas zu starten.
+    function withShownItem(fn) {
       var it = P.full || P.item;
-      if (it && it.ArtistItems && it.ArtistItems.length) openArtist(it.ArtistItems);
-    }
-    function openAlbumOfCurrent() {
-      var it = P.full || P.item;
-      if (it && it.AlbumId) go(albumHash(it));
+      if (it) { fn(it); return; }
+      var g = ghostRec();
+      var id = g && String(g.ids).split(',').filter(function (x) { return ID_RE.test(x); })[g.i];
+      if (!id) return;
+      call('GET', 'Items', { Ids: id, UserId: uid(), Fields: '' }).then(function (r) {
+        var x = r && r.Items && r.Items[0];
+        if (x) fn(x); else toast(t('loadFailed'));
+      }, function () { toast(t('loadFailed')); });
     }
     var npMq = null;
     try { npMq = window.matchMedia('(min-width: 1180px)'); } catch (e) { npMq = null; }
@@ -10995,7 +11001,8 @@
       ui.topName = el('div', 'ml-top-name');
       add(lab, ui.topKicker, ui.topName);
       exp.appendChild(lab);
-      exp.appendChild(iconBtn('more_v', t('more'), 'ml-full-more', moreMenu));
+      ui.fullMore = iconBtn('more_v', t('more'), 'ml-full-more', moreMenu);
+      exp.appendChild(ui.fullMore);
       var cmp = el('div', 'ml-top-cmp');
       cmp.appendChild(iconBtn('down', t('collapse'), 'ml-full-close', closeFull));
       var ctext = el('div', 'ml-cmp-text');
@@ -12150,7 +12157,7 @@
     /* ---------- Weiterhoeren im normalen Player ----------
        Laeuft nichts, zeigen Leiste (Computer) und Mini-Player (Handy) den zuletzt gehoerten Titel wie gewohnt an. Der normale Play-Knopf
        setzt die gemerkte Warteschlange an der gemerkten Position fort (siehe resume.js). */
-    var ghostFor = '', ghostBarFor = '';
+    var ghostFor = '', ghostBarFor = '', ghostFullFor = '', ghostFull = false;   // ghostFull: Vollansicht ohne laufenden Titel geoeffnet
     function ghostRec() {
       if (P.item || P.targetId || !running || !P.polled || OFFPLAY.active() || Net.offline()) return null;
       try { if (Resume.starting()) return null; return Resume.ghost(); } catch (e) { return null; }
@@ -12169,6 +12176,33 @@
     function ghostCover(host, id, w) {
       host.textContent = '';
       host.appendChild(cover(id ? imgUrl(id, null, w) : null, 'ml-fill-cover'));
+    }
+    // Vollansicht ohne laufenden Titel: gesperrt ist alles, was einen laufenden Titel braucht (Schliessen, Geraete, Equalizer bleiben).
+    function ghostLock(on) {
+      full.classList.toggle('ml-last', on);
+      [ui.shuffle, ui.prev, ui.next, ui.repeat, ui.seek, ui.fullFav, ui.fullPlus, ui.shareBtn, ui.queueBtn, ui.fullMore, ui.fullArtist].forEach(function (b) { b.disabled = on; });
+      if (!on) ui.play.disabled = ui.cmpPlay.disabled = false;
+    }
+    function paintGhostFull(g, busy, frac) {
+      var key = g.cid || '';
+      ghostLock(true);
+      ui.topKicker.textContent = g.album ? t('fromAlbum') : t('nowPlaying');
+      ui.topName.textContent = g.album || '';
+      ui.fullTitle.textContent = ui.cmpTitle.textContent = g.title || '';
+      ui.fullArtist.textContent = g.artist || t('unknownArtist');
+      ui.cmpArtist.textContent = g.artist || '';
+      if (ghostFullFor !== key) { ghostFullFor = key; heroCoverId = ''; ghostCover(ui.fullCover, key, 800); }
+      ghostIcon(ui.play, busy);
+      ghostIcon(ui.cmpPlay, busy);
+      swapIcon(ui.fullFav, 'heart_o', t('mLike'));
+      swapIcon(ui.repeat, 'repeat', t('repeat'));
+      swapIcon(ui.devBtn, 'devices', t('devices'));
+      [ui.fullFav, ui.shuffle, ui.repeat, ui.devBtn].forEach(function (b) { b.classList.remove('ml-on'); });
+      ui.devLine.hidden = true;
+      ui.seek.value = String(Math.round(frac * 1000));
+      paintRange(ui.seek);
+      ui.tPos.textContent = fmtClock(g.pos || 0);
+      ui.tDur.textContent = fmtClock(g.dur || 0);
     }
     function paintGhost(m, g) {
       var busy = Resume.busy();
@@ -12198,7 +12232,8 @@
         ui.bPos.textContent = fmtClock(g.pos || 0);
         ui.bDur.textContent = fmtClock(g.dur || 0);
       }
-      if (fullOpen && !keepLyOpen()) closeFull();
+      if (fullOpen && ghostFull) paintGhostFull(g, busy, frac);
+      else if (fullOpen && !keepLyOpen()) closeFull();
       if (np && !keepLyOpen()) np.hidden = true;
       if (root) root.classList.remove('ml-has-np');
       try { markContext(); } catch (e) { /* ignorieren */ }
@@ -12228,7 +12263,7 @@
       m.hidden = !has;
       bodyCls('ml-mini-on', has && running);
       if (!has) {
-        if (fullOpen && !keepLyOpen()) closeFull();
+        if (fullOpen && !(ghostFull && Resume.busy()) && !keepLyOpen()) closeFull();   // beim Starten bleibt die Ansicht offen
         if (bar) bar.hidden = true;
         if (np && !keepLyOpen()) np.hidden = true;
         if (root) root.classList.remove('ml-has-np');
@@ -12265,7 +12300,9 @@
 
       paintBar(it, sub, paused, remote);
       paintNp(it, sub);
+      if (!Resume.busy()) ghostFull = false;
       if (full) {
+        if (full.classList.contains('ml-last')) ghostLock(false);   // der Titel laeuft: normale Vollansicht
         paintTopLabel();
         ui.fullTitle.textContent = P.item.Name;
         ui.fullArtist.textContent = sub || t('unknownArtist');
@@ -12614,10 +12651,11 @@
 
     var fullEntry = null;
     function openFull() {
-      if (!P.item) return;
+      if (!P.item && !ghostRec()) return;
       ensureFull();
       var again = fullOpen;
       fullOpen = true;
+      ghostFull = !P.item; ghostFullFor = '';
       full.hidden = false;
       bodyCls('ml-full-on', true);
       if (!again) fullEntry = OV.push(closeFull);
@@ -12633,6 +12671,7 @@
     function closeFull(fromHistory) {
       var was = fullOpen;
       fullOpen = false;
+      ghostFull = false;
       closePanels(fromHistory);
       closeLyricsFull(fromHistory);
       if (full) full.hidden = true;
@@ -12752,16 +12791,6 @@
         return P.ctxId;
       }, isPlayingNow: function () { return !!P.item && !isPaused(); }, isRunning: function () { return running; }, hasUi: function () { return !!P.item; }, currentId: currentId, refreshFavorite: refreshFavorite,
       open: openFull, close: closeFull, isOpen: function () { return fullOpen; },
-      // Fernbedienung am Fernseher (Fire TV): Medientasten steuern dieselben Funktionen wie die Knoepfe der Wiedergabe
-      tvMedia: function (cmd) {
-        if (cmd === 'playpause') { playPress(); return true; }
-        if (cmd === 'play') { if (isPaused() || ghostOn()) playPress(); return true; }
-        if (cmd === 'pause') { if (P.item && !isPaused()) playPress(); return true; }
-        if (cmd === 'next') { skip('NextTrack'); return true; }
-        if (cmd === 'prev') { skip('PreviousTrack'); return true; }
-        if (cmd === 'fwd' || cmd === 'rew') { if (!P.item) return false; seekTo(position() + (cmd === 'fwd' ? 15 : -15)); return true; }
-        return false;
-      },
       targetId: function () { return P.targetId; }, sessionNow: fetchState, openDevices: openDevices,
       remaining: remaining, fade: fade, pauseNow: pauseNow,
       mount: function () {
@@ -13197,37 +13226,6 @@
     document.addEventListener(ev, function () { document.body.classList.remove('ml-kbd'); }, true);
   });
 
-  /* ---------- TV-Modus (Fire TV) ----------
-     Erkennung: Adresszusatz mltv=1 / mltv=0 (wird gemerkt), sonst gemerkter Wert, sonst Fire-TV-Kennung im User-Agent
-     (Modellname beginnt mit "AFT", laut Amazon fuer Fire-TV-Geraete mit Fire OS).
-     Nur dann wird musiclooktv.js nachgeladen (Steuerkreuz, Fokus, Medientasten); auf Handy und Computer aendert sich nichts. */
-  function tvWanted() {
-    try {
-      var m = /[?&]mltv=([01])(?:[&#]|$)/.exec(location.href);
-      if (m) { try { window.localStorage.setItem('ml.tv', m[1]); } catch (e) { /* kein Speicher */ } return m[1] === '1'; }
-      var st = null;
-      try { st = window.localStorage.getItem('ml.tv'); } catch (e) { st = null; }
-      if (st === '1') return true;
-      if (st === '0') return false;
-      return /\bAFT[A-Z0-9]+\b/.test(navigator.userAgent || '');
-    } catch (e) { return false; }
-  }
-  function tvStart() {
-    if (!tvWanted() || window.MusicLookTV) return;
-    document.documentElement.classList.add('ml-tv');
-    try {
-      var s = document.querySelector('script[src*="MusicLook/app.js"]'), v = '';
-      if (s) { var mv = /[?&]v=([^&]+)/.exec(s.getAttribute('src') || ''); if (mv) v = '?v=' + mv[1]; }
-      var base = s ? s.src.replace(/app\.js(\?.*)?$/, '') : new URL('../MusicLook/', document.baseURI).href;
-      var n = document.createElement('script');
-      n.src = base + 'tv.js' + v;
-      n.onerror = function () { ML.dlog('TV-Modus: tv.js konnte nicht geladen werden'); };
-      document.head.appendChild(n);
-      ML.dlog('TV-Modus: an');
-    } catch (e) { /* ohne TV-Skript bleibt die normale Bedienung */ }
-  }
-  tvStart();
-
   ML.app = {
     route: onRoute,
     diagExtra: function () { var L = []; try { L = Player.diag(); } catch (e) { L = ['Player: Fehler ' + e]; } try { var g = Resume.get(); L.push('Protokoll: Aufzeichnen=' + Plog.isOn() + ' ausstehend=' + Plog.pending() + ' | Weiter hoeren: ' + (g ? 'Nr. ' + (g.i + 1) + ' Fehler ' + (g.fails || 0) : 'leer')); } catch (e2) { /* Zugabe */ } return L; },
@@ -13235,7 +13233,6 @@
     jamLink: function (code) { return shareBase() + '#/home?mljam=' + code; },
     qrSvg: function (url) { return QR.svg(url, { level: 'L' }); },
     layout: layout,
-    tvMedia: function (cmd) { return Player.tvMedia(cmd); },
     forceLeave: forceLeave,
     store: Store, resume: Resume, plog: Plog, openLog: openLog, sleep: Sleep, smart: Smart, genres: Genres, stats: Stats, resumeSave: function () { try { Resume.flush(); } catch (e) { /* ignorieren */ } }, eq: EQ, off: OFF, offdb: MLOff, offplay: OFFPLAY, net: Net, taste: Taste,
     addToPlaylist: function (ids) { addToPlaylist(ids); },

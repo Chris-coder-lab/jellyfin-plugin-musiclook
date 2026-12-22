@@ -1665,9 +1665,16 @@ body.ml-full-on .ml-sleep-chip { bottom: auto; top: 14px; right: 62px; }
 @media (min-width: 900px) { .ml-dlbar { left: auto; right: 16px; top: 66px; width: 360px; } }
 
 /* Weiterhoeren im normalen Player: zuletzt gehoerter Titel, nur die Knoepfe ohne Wirkung sind abgeblendet */
-.ml-bar-last .ml-bar-skip, .ml-bar-last .ml-bar-toggle, .ml-bar-last .ml-bar-fav, .ml-bar-last .ml-bar-title, .ml-bar-last .ml-bar-artist, .ml-bar-last .ml-bar-seek, .ml-bar-last .ml-bar-right .ml-bar-icon:not(.ml-bar-devbtn) { opacity: 0.35; pointer-events: none; }
+.ml-bar-last .ml-bar-skip, .ml-bar-last .ml-bar-toggle, .ml-bar-last .ml-bar-fav, .ml-bar-last .ml-bar-seek, .ml-bar-last .ml-bar-right .ml-bar-icon:not(.ml-bar-devbtn) { opacity: 0.35; pointer-events: none; }
 .ml-bar-last .ml-bar-play .ml-spin, .ml-mini.ml-last .ml-mini-play .ml-spin { width: 18px; height: 18px; border-width: 2.5px; border-color: rgba(0, 0, 0, 0.25); border-top-color: #000; }
 .ml-bar-last .ml-bar-play:disabled, .ml-mini.ml-last .ml-mini-play:disabled { cursor: progress; }
+/* Vollansicht ohne laufenden Titel: gesperrte Knoepfe abgeblendet, keine Karten und keine Geschwindigkeit */
+.ml-full.ml-last .ml-cards, .ml-full.ml-last .ml-foot-btn { display: none; }
+.ml-full.ml-last .ml-icon-btn:disabled, .ml-full.ml-last .ml-seek { opacity: 0.3; cursor: default; }
+.ml-full.ml-last .ml-full-artist:disabled { cursor: default; }
+.ml-full.ml-last .ml-ctl-play:disabled, .ml-full.ml-last .ml-cmp-play:disabled { opacity: 1; cursor: progress; }
+.ml-full.ml-last .ml-ctl-play:disabled { background: #fff; }
+.ml-full.ml-last .ml-ctl-play .ml-spin { width: 26px; height: 26px; border-width: 3px; border-color: rgba(0, 0, 0, 0.25); border-top-color: #000; }
 
 /* Weiter/Zurueck: Gedrueckt halten spult */
 .ml-hold { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
@@ -1904,33 +1911,3 @@ body.ml-app-on .ml-np, body.ml-app-on .ml-np *, body.ml-app-on .ml-shelf-row, bo
 .ml-dup-diff-block { padding: 2px 0 6px; }
 .ml-dup-diff-pair { font-weight: 700; opacity: 0.75; font-size: 0.8rem; }
 .ml-dup-warn button:disabled { opacity: 0.45; cursor: not-allowed; }
-
-/* ---------- TV-Modus (Fire TV): gut sichtbarer Fokus fuer die Bedienung mit der Fernbedienung ---------- */
-html.ml-tv .ml-app button:focus,
-html.ml-tv .ml-app a:focus,
-html.ml-tv .ml-app input:focus,
-html.ml-tv .ml-app select:focus,
-html.ml-tv .ml-app [tabindex]:focus,
-html.ml-tv .ml-app [role="button"]:focus,
-html.ml-tv .ml-app [role="slider"]:focus,
-html.ml-tv .ml-full button:focus,
-html.ml-tv .ml-full a:focus,
-html.ml-tv .ml-full input:focus,
-html.ml-tv .ml-full select:focus,
-html.ml-tv .ml-full [tabindex]:focus,
-html.ml-tv .ml-full [role="button"]:focus,
-html.ml-tv .ml-full [role="slider"]:focus,
-html.ml-tv .ml-backdrop button:focus,
-html.ml-tv .ml-backdrop a:focus,
-html.ml-tv .ml-backdrop input:focus,
-html.ml-tv .ml-backdrop select:focus,
-html.ml-tv .ml-backdrop [tabindex]:focus,
-html.ml-tv .ml-backdrop [role="button"]:focus,
-html.ml-tv .ml-backdrop [role="slider"]:focus {
-  outline: 3px solid #fff; outline-offset: 3px;
-  scroll-margin: 96px 48px 150px;
-}
-html.ml-tv .ml-app .ml-tile:focus { transform: scale(1.05); z-index: 2; }
-html.ml-tv .ml-app .ml-tile { transition: transform 0.12s ease; }
-html.ml-tv .ml-plus.ml-card:focus { opacity: 1; }
-html.ml-tv .ml-eq-slider:focus .ml-eq-knob { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.8); }
