@@ -17,6 +17,7 @@ internal static class JsonFile
     public static T? Load<T>(string path)
         where T : class
     {
+        using var part = PerfTiming.Disk();
         try
         {
             string text;
@@ -51,6 +52,7 @@ internal static class JsonFile
     /// <summary>Writes a file through a temporary file, so that it is never half written.</summary>
     public static void Save<T>(string path, T value)
     {
+        using var part = PerfTiming.Disk();
         var tmp = path + ".tmp";
         try
         {

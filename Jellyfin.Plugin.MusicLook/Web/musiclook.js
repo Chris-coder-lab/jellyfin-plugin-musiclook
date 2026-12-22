@@ -141,12 +141,17 @@
     if (!c) return Promise.reject(new Error('no client'));
     var opts = { type: type, url: c.getUrl(path, params || undefined) };
     if (body !== undefined) { opts.data = JSON.stringify(body); opts.contentType = 'application/json'; }
+    var done = PF ? perfRequest(type, opts.url) : null;
+    if (done && path.indexOf('MusicLook/') === 0) opts.headers = { 'X-ML-Perf': '1' };   // Server schickt dann Server-Timing mit
     return c.ajax(opts).then(function (res) {
-      if (!res || typeof res.status !== 'number') return res;   // schon geparstes JSON
-      if (res.status === 204) return null;
+      if (!res || typeof res.status !== 'number') { if (done) done(200); return res; }   // schon geparstes JSON
+      var timing = done && res.headers && res.headers.get ? res.headers.get('server-timing') : '';
+      if (res.status === 204) { if (done) done(204, 0, timing); return null; }
       var ct = res.headers && res.headers.get ? (res.headers.get('content-type') || '') : '';
-      return ct.indexOf('json') >= 0 ? res.json() : null;
-    });
+      if (ct.indexOf('json') < 0) { if (done) done(res.status, 0, timing); return null; }
+      if (!done) return res.json();
+      return res.text().then(function (text) { done(res.status, perfBytes(text), timing); return JSON.parse(text); });
+    }, function (err) { if (done) done((err && err.status) || 0); throw err; });
   }
 
   function chunk(arr, n) {
@@ -164,6 +169,224 @@
   }
 
   function qsa(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  /* ---------- Leistungsmessung: Messkern (Ansicht, Testlauf und Bericht liegen in musiclookperf.js) ----------
+     Aus (Standard) ist PF null; jede Messstelle prueft nur das. Dann gibt es keinen Zeitgeber, keinen Beobachter und keine Liste.
+     Die Werte bleiben in diesem Browser (localStorage), hoechstens PERF_MAX Eintraege. Gespeichert werden nur Endpunkte ohne IDs und Namen. */
+  var PF = null, PERF_ON = 'ml.perf', PERF_DATA = 'ml.perf.data', PERF_MAX = 2000;
+  // Nur diese Teile einer Adresse bleiben stehen; alles andere kann eine ID oder ein Name sein
+  var PERF_WORDS = {};
+  ('musiclook items users playlists playlist audio images primary backdrop thumb stream stream.mp3 universal lyrics remotesearch sessions playing command progress stopped stop '
+    + 'system info public ping displaypreferences userviews views artists albumartists genres musicgenres albums similar instantmix latest resume favoriteitems userfavoriteitems '
+    + 'useritems userdata rating playeditems userplayeditems library virtualfolders mediafolders refresh search hints counts scheduledtasks persons move download file playbackinfo '
+    + 'musiclooklog usersettings ancestors capabilities full songs config spotify source sources image track listen me recording jam join leave add remove advance report pause settings duplicates delete gaps cover details perf server '
+    + 'client.js app.js client.css perf.js eqdsp.js figtree.woff2 shares web').split(' ').forEach(function (w) { PERF_WORDS[w] = 1; });
+  function perfNow() { return window.performance && window.performance.now ? window.performance.now() : Date.now(); }
+  function perfBytes(text) { try { return new Blob([text]).size; } catch (e) { return text.length; } }
+  function perfPath(url) {
+    var path = '', base = '', c = client();
+    try { path = new URL(url, location.href).pathname; } catch (e) { return '{adresse}'; }
+    try { base = new URL(c.serverAddress(), location.href).pathname.replace(/\/+$/, ''); } catch (e) { base = ''; }
+    if (base && path.toLowerCase().indexOf(base.toLowerCase() + '/') === 0) path = path.slice(base.length);
+    return path.split('/').filter(Boolean).map(function (s) {
+      if (PERF_WORDS[s.toLowerCase()] === 1) return s;
+      return /^[0-9a-f]{32}$|^[0-9a-f-]{36}$|^\d+$/i.test(s) ? '{id}' : '{name}';
+    }).join('/');
+  }
+  // Zusammenfassung je Name (Funktionen, Zeitgeber, Ruckler): Anzahl, Summe, Maximum und die letzten 100 Dauern fuer den Median
+  function perfAdd(kind, name, ms, extra) {
+    if (!PF) return;
+    var key = kind + '|' + name, a = PF.d.a[key];
+    if (!a) a = PF.d.a[key] = { k: kind, n: name, c: 0, sum: 0, max: 0, s: [], x: extra };
+    a.c++; a.sum += ms; if (ms > a.max) a.max = ms;
+    a.s.push(Math.round(ms * 10) / 10); if (a.s.length > 100) a.s.shift();
+  }
+  function perfEntry(entry) {
+    if (!PF) return;
+    PF.d.e.push(entry);
+    if (PF.d.e.length > PERF_MAX) PF.d.e.splice(0, PF.d.e.length - PERF_MAX);
+  }
+  function perfWrap(kind, name, fn, extra) {
+    return function () {
+      if (!PF) return fn.apply(this, arguments);
+      var t0 = perfNow(), r;
+      try { r = fn.apply(this, arguments); } catch (e) { perfAdd(kind, name, perfNow() - t0, extra); throw e; }
+      if (r && typeof r.then === 'function') {
+        return r.then(function (v) { perfAdd(kind, name, perfNow() - t0, extra); return v; }, function (e) { perfAdd(kind, name, perfNow() - t0, extra); throw e; });
+      }
+      perfAdd(kind, name, perfNow() - t0, extra);
+      return r;
+    };
+  }
+  function timed(name, file, fn) { return perfWrap('fn', name, fn, file); }           // teure Funktion
+  function background(name, every, fn) { return perfWrap('bg', name, fn, every); }    // dauerhafter Zeitgeber oder Beobachter
+  // Welche Funktionen haben die Anfrage ausgeloest? Nur Name und Zeile aus den Dateien des Plugins, nie die Adresse.
+  function perfCaller() {
+    var out = [];
+    String(new Error().stack || '').split('\n').some(function (line) {
+      var file = /\/MusicLook\/(client|app)\.js[^\s)]*?:(\d+):\d+/.exec(line);
+      if (!file) return false;
+      var fn = /^\s*at (?:async )?(?:new )?([\w$.]+) \(/.exec(line) || /^([\w$.]+)@/.exec(line);
+      var name = fn ? fn[1].replace(/^Object\./, '') : '';
+      if (!name || /^(perf\w*|tracked|call|rawCall|then|map|forEach)$/.test(name)) return false;
+      out.push(name + ' (' + (file[1] === 'app' ? 'musiclookapp.js' : 'musiclook.js') + ':' + file[2] + ')');
+      return out.length >= 2;
+    });
+    return out.join(' < ');
+  }
+  // Anfrage an den Server: liefert (nur bei laufender Messung) eine Funktion, die beim Ende mit Status, Bytes und Server-Timing gerufen wird
+  function perfRequest(method, url) {
+    if (!PF) return null;
+    var p = PF, name = String(method || 'GET').toUpperCase() + ' ' + perfPath(url), t0 = perfNow(), done = false;
+    var key = name + ' ' + url;   // doppelt = dieselbe Methode und Adresse laeuft schon oder lief in den letzten 2 Sekunden
+    var double = !!(p.open[key] > 0 || (p.last[key] && t0 - p.last[key] < 2000));
+    p.open[key] = (p.open[key] || 0) + 1;
+    var parallel = ++p.flight;
+    var from = perfCaller();
+    var rec = { s: t0, e: 0, n: name, dup: double, f: from };
+    if (p.page) p.page.req.push(rec);
+    return function (status, bytes, serverTiming) {
+      if (done) return;
+      done = true;
+      p.flight--; p.open[key]--; p.last[key] = perfNow();
+      rec.e = p.last[key];
+      if (PF !== p) return;
+      var entry = { k: 'req', n: name, t: Date.now(), d: Math.round((rec.e - t0) * 10) / 10, b: bytes || 0, c: parallel };
+      if (double) entry.dup = 1;
+      if (from) entry.f = from;
+      if (!status || status >= 400) entry.err = status || 0;
+      if (serverTiming) entry.st = String(serverTiming).slice(0, 200);
+      perfEntry(entry);
+    };
+  }
+  // Fuer die direkten fetch-Stellen
+  function tracked(method, url, promise) {
+    var done = perfRequest(method, url);
+    if (!done) return promise;
+    return promise.then(function (r) {
+      done(r.status, r.headers && r.headers.get ? +r.headers.get('content-length') || 0 : 0, r.headers && r.headers.get ? r.headers.get('server-timing') : '');
+      return r;
+    }, function (e) { done(0); throw e; });
+  }
+  // Seitenaufbau: vom Klick bis der Inhalt steht (keine offene Anfrage der Seite und 300 ms keine neuen Elemente), getrennt in Warten und Aufbau
+  function perfPage(type, node) {
+    if (!PF || !node) return;
+    var p = PF;
+    perfPageEnd(true);
+    var t0 = perfNow(), click = p.click && t0 - p.click < 1500 ? p.click : t0;
+    var page = { type: type, node: node, t0: click, changed: t0, req: [] };
+    p.click = 0;
+    p.page = page;
+    page.obs = new MutationObserver(function () { page.changed = perfNow(); });
+    page.obs.observe(node, { childList: true, subtree: true });
+    page.timer = setInterval(function () {
+      var now = perfNow(), last = page.changed, open = false;
+      page.req.forEach(function (r) { if (!r.e) open = true; else if (r.e > last) last = r.e; });
+      if ((!open && now - last >= 300) || now - page.t0 > 15000) perfPageEnd(false);
+    }, 100);
+  }
+  function perfPageEnd(interrupted) {
+    var p = PF, page = p && p.page;
+    if (!page) return;
+    p.page = null;
+    clearInterval(page.timer); page.obs.disconnect();
+    var end = page.changed, open = false;
+    var req = page.req.filter(function (r) { return r.n !== 'GET Sessions'; });   // die laufende Player-Abfrage gehoert nicht zur Seite
+    req.forEach(function (r) { if (!r.e) open = true; else if (r.e > end) end = r.e; });
+    if (interrupted && open) return;   // weitergeklickt, bevor die Seite fertig war: nicht werten
+    if (end - page.t0 > 15000) end = page.t0 + 15000;
+    var done = req.filter(function (r) { return r.e; }).sort(function (a, b) { return a.s - b.s; });
+    var wait = 0, upto = page.t0, chain = 0, chainEnd = 0;
+    done.forEach(function (r) {
+      var from = Math.max(r.s, upto), to = Math.min(r.e, end);
+      if (to > from) { wait += to - from; upto = to; }
+    });
+    done.slice().sort(function (a, b) { return a.e - b.e; }).forEach(function (r) { if (r.s >= chainEnd) { chain++; chainEnd = r.e; } });
+    var list = 0, listName = '';
+    Array.prototype.forEach.call(page.node.getElementsByTagName('*'), function (n) {
+      if (n.childElementCount > list) { list = n.childElementCount; listName = String(n.className && n.className.baseVal === undefined ? n.className : n.tagName).split(' ')[0]; }
+    });
+    var d = Math.max(0, end - page.t0);
+    var entry = { k: 'page', n: page.type, t: Date.now(), d: Math.round(d), w: Math.round(Math.min(wait, d)), nr: done.length, chain: chain,
+      dom: document.getElementsByTagName('*').length, list: list, ln: listName,
+      req: done.slice(0, 40).map(function (r) { var x = { n: r.n, s: Math.round(r.s - page.t0), d: Math.round(r.e - r.s) }; if (r.dup) x.dup = 1; if (r.f) x.f = r.f; return x; }) };
+    perfEntry(entry);
+    if (p.atLoad && !p.firstDone) { p.firstDone = true; p.d.first = Math.round(end); perfResources(); }
+    if (p.onPage) p.onPage(entry);
+  }
+  // Groesse und Dauer der Plugin-Dateien (aus den Aufzeichnungen des Browsers)
+  function perfResources() {
+    if (!PF || !window.performance || !window.performance.getEntriesByType) return;
+    window.performance.getEntriesByType('resource').forEach(function (r) {
+      var m = /\/MusicLook\/(client\.js|app\.js|client\.css|perf\.js)(\?|$)/.exec(r.name);
+      if (!m) return;
+      PF.d.load[m[1]] = { ms: Math.round(r.duration), transfer: r.transferSize || 0, body: r.encodedBodySize || 0, full: r.decodedBodySize || 0 };
+    });
+  }
+  function perfRead() {
+    var d = null;
+    try { d = JSON.parse(window.localStorage.getItem(PERF_DATA) || 'null'); } catch (e) { d = null; }
+    return d && d.e && d.a ? d : { e: [], a: {}, load: {}, ms: 0, first: 0, method: '' };
+  }
+  function perfSave() {
+    if (!PF) return;
+    var now = perfNow();
+    PF.d.ms += now - PF.since; PF.since = now;
+    var text = JSON.stringify(PF.d);
+    while (text.length > 800000 && PF.d.e.length > 100) { PF.d.e.splice(0, Math.ceil(PF.d.e.length / 4)); text = JSON.stringify(PF.d); }
+    try { window.localStorage.setItem(PERF_DATA, text); } catch (e) { /* Speicher voll: Werte bleiben bis zum Schliessen im Speicher */ }
+  }
+  function perfStart(atLoad) {
+    if (PF) return;
+    var p = PF = { d: perfRead(), since: perfNow(), flight: 0, open: {}, last: {}, page: null, click: 0, atLoad: !!atLoad, firstDone: false, onPage: null };
+    p.onClick = function () { p.click = perfNow(); };
+    p.onHide = function () { if (document.hidden) perfSave(); };
+    document.addEventListener('pointerdown', p.onClick, true);
+    document.addEventListener('keydown', p.onClick, true);
+    document.addEventListener('visibilitychange', p.onHide);
+    window.addEventListener('pagehide', perfSave);
+    var types = window.PerformanceObserver && window.PerformanceObserver.supportedEntryTypes;
+    if (types && types.indexOf('longtask') >= 0) {
+      p.d.method = 'longtask';
+      p.long = new window.PerformanceObserver(function (list) { list.getEntries().forEach(function (e) { perfAdd('long', 'longtask', e.duration); }); });
+      p.long.observe({ entryTypes: ['longtask'] });
+    } else {
+      p.d.method = 'timer';   // Firefox, Safari: Verspaetung eines Zeitgebers
+      var last = perfNow();
+      p.lag = setInterval(function () {
+        var now = perfNow(), late = now - last - 100;
+        last = now;
+        if (late > 50 && late < 5000 && !document.hidden) perfAdd('long', 'timer', late);
+      }, 100);
+    }
+  }
+  function perfStop() {
+    var p = PF;
+    if (!p) return;
+    perfPageEnd(true);
+    perfSave();
+    PF = null;
+    if (p.long) p.long.disconnect();
+    if (p.lag) clearInterval(p.lag);
+    document.removeEventListener('pointerdown', p.onClick, true);
+    document.removeEventListener('keydown', p.onClick, true);
+    document.removeEventListener('visibilitychange', p.onHide);
+    window.removeEventListener('pagehide', perfSave);
+  }
+  var perf = {
+    on: function () { return !!PF; },
+    // keep: false = nur fuer diesen Testlauf einschalten, nicht merken
+    start: function (keep) { if (keep !== false) safeStore(PERF_ON, '1'); perfStart(false); },
+    stop: function () { safeStore(PERF_ON, null); perfStop(); },
+    reset: function () {
+      safeStore(PERF_DATA, null);
+      if (PF) { PF.d = perfRead(); PF.since = perfNow(); }
+    },
+    data: function () { if (PF) { perfResources(); perfSave(); return PF.d; } return perfRead(); },
+    page: perfPage,
+    onPage: function (fn) { if (PF) PF.onPage = fn; }
+  };
+  if (safeStore(PERF_ON) === '1') perfStart(true);
 
   /* ---------- Musik-Kontext erkennen ---------- */
   function hashParts() {
@@ -792,8 +1015,8 @@
   }
 
   function startPolling() {
-    if (!jam.timer) jam.timer = setInterval(pollJam, 1500);
-    if (!jam.rt) jam.rt = setInterval(reportTick, 3000);
+    if (!jam.timer) jam.timer = setInterval(background('pollJam', 1500, pollJam), 1500);
+    if (!jam.rt) jam.rt = setInterval(background('Jam-Meldung', 3000, reportTick), 3000);
   }
 
   /* ---------- Live-Anzeige ----------
@@ -1445,6 +1668,8 @@
     setTimeout(chk, 8000);
   }
 
+  decorate = timed('decorate', 'musiclook.js', decorate);
+
   /* ---------- Schnittstelle fuer musiclookapp.js ---------- */
   var api = {
     version: 2,
@@ -1462,6 +1687,7 @@
     refresh: function () { updateContext(); },
     forceMusic: function (on) { musicOn = null; setMusic(!!on); },
     uncloak: uncloak,
+    perf: perf, timed: timed, background: background, tracked: tracked,
     dlog: dlog, dlogSink: dlogSink, dlogClean: dlogClean, copyPlain: copyPlain, idTag: idTag, showDiag: showDiag, diagReport: diagReport, scriptVersion: scriptVersion
   };
   window.MusicLook = api;
@@ -1484,13 +1710,13 @@
     window.addEventListener('hashchange', updateContext);
     window.addEventListener('popstate', updateContext);
     document.addEventListener('viewshow', updateContext);
-    new MutationObserver(function (mutations) {
+    new MutationObserver(background('Seiten-Beobachter (body)', 0, function (mutations) {
       for (var i = 0; i < mutations.length; i++) {
         var m = mutations[i];
         // Klassenaenderungen nur im Reiter-Menue beachten (dort wechselt die Auswahl), alles andere nur bei neuen Knoten.
         if (m.type === 'childList' || (m.target && m.target.closest && m.target.closest('#library-view-menu'))) { scheduleDecorate(); return; }
       }
-    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected'] });
+    })).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected'] });
     updateContext();
     // Waechter: prueft regelmaessig und nach Rueckkehr in den Tab, ob die Seite noch zur Ansicht passt, und baut sie sonst neu auf.
     function guard() {
@@ -1501,7 +1727,7 @@
         if (api.app && typeof api.app.ensure === 'function') api.app.ensure();
       } catch (e) { /* naechster Durchlauf */ }
     }
-    setInterval(function () { if (!document.hidden) guard(); }, 2000);
+    setInterval(background('Waechter', 2000, function () { if (!document.hidden) guard(); }), 2000);
     ['visibilitychange', 'focus', 'pageshow', 'online', 'resume'].forEach(function (ev) {
       (ev === 'visibilitychange' ? document : window).addEventListener(ev, function () { setTimeout(guard, 150); });
     });

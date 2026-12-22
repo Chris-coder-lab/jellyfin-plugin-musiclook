@@ -1,5 +1,14 @@
 # Änderungen
 
+## 3.0.2.0
+Nur Messen, noch nichts beschleunigt.
+- **Leistung:** Neuer Menüpunkt „Leistung“ unter „Protokoll (Fehlersuche)“. Standard ist aus; die Messung lässt sich starten, anhalten und zurücksetzen. Die Werte bleiben in diesem Browser (höchstens 2000 Einträge).
+- **Gemessen wird:** Laden der Plugin-Dateien, Seitenaufbau (Warten auf den Server und Aufbau im Browser), Server-Anfragen je Endpunkt, teure Funktionen, Zeitgeber und Beobachter, Ruckler und Größe der Seite.
+- **Ansicht:** Ampel, die 5 größten Bremsen und sortierbare Tabellen.
+- **Testlauf:** Öffnet Start, Bibliothek (nur Handy), größte Playlist, ein Album, einen Künstler und die Suche je dreimal. Er startet keine Musik und speichert nichts auf dem Server. Ergebnisse lassen sich merken und vergleichen.
+- **Bericht für eine KI:** „Für KI kopieren“ oder „Als .md speichern“. Ohne Titel, Namen, IDs, Serveradresse und Anmelde-Schlüssel.
+- **Server:** Bei laufender Messung melden die Endpunkte des Plugins ihre Zeiten (`Server-Timing`). Administratoren sehen zusätzlich die Größe der Datendateien und die Dauer der letzten Aufgabe „Measure gaps“.
+
 ## 3.0.1.1
 - **Warteschlange nach dem Start (Jellyfin 12):** Jellyfin 12 meldet die neue Warteschlange erst beim nächsten Titelwechsel. Bis dahin gilt jetzt die in Music Look gestartete Liste, damit Warteschlange, „Weiter hören“, Lücken überspringen und Autoplay stimmen.
 - **Stopp nach „Stille am Ende übersprungen“:** Startet der nächste Titel nicht, versucht Music Look es genau einmal erneut.

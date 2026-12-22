@@ -6,7 +6,7 @@
   var ML = window.MusicLook;
   if (!ML || ML.app || (ML.version || 0) < 2) return;
 
-  var rawCall = ML.call, el = ML.el, btn = ML.button, toast = ML.toast, uid = ML.uid, nid = ML.nid, ID_RE = ML.ID_RE;
+  var rawCall = ML.call, timed = ML.timed, background = ML.background, tracked = ML.tracked, el = ML.el, btn = ML.button, toast = ML.toast, uid = ML.uid, nid = ML.nid, ID_RE = ML.ID_RE;
 
   // Anmeldung im Kopf der Anfrage statt als ApiKey in der Adresse (Adressen landen in Server-Protokollen); Format wie Jellyfins ApiClient
   function authHeaders(c, headers) {
@@ -63,7 +63,7 @@
       var c = ML.client();
       return c ? c.getUrl('System/Info/Public') : '';
     }
-    function schedule(ms) { clearTimeout(timer); timer = setTimeout(probe, ms); }
+    function schedule(ms) { clearTimeout(timer); timer = setTimeout(background('Verbindung prüfen', 20000, probe), ms); }
     function result(ok) {
       probing = false;
       var was = offline();
@@ -81,7 +81,7 @@
       var to = setTimeout(function () { if (ctrl) ctrl.abort(); result(false); }, 4500);
       var done = false;
       function fin(ok) { if (done) return; done = true; clearTimeout(to); result(ok); }
-      fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
+      tracked('GET', url, fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: ctrl ? ctrl.signal : undefined }))
         .then(function (r) { fin(!!r); }, function () { fin(false); });
     }
     function start() {
@@ -796,7 +796,7 @@
   (function () {
     var extra = {
       de: {
-        logTitle: 'Protokoll', logMenu: 'Protokoll (Fehlersuche)',
+        logTitle: 'Protokoll', logMenu: 'Protokoll (Fehlersuche)', perfMenu: 'Leistung', perfLoadFail: 'Die Leistungsansicht konnte nicht geladen werden.',
         logIntro: 'Hier werden technische Ereignisse aufgezeichnet (Abspielen, Weiter hören, Verbindung, Fehler), damit sich Probleme nachvollziehen lassen. Gespeichert wird nur für dein Konto in deinen Anzeige-Einstellungen auf dem Jellyfin-Server, höchstens 400 Zeilen und 14 Tage. Passwörter, Zugangsschlüssel und Server-Adressen werden nie gespeichert. Andere Benutzer sehen dein Protokoll nicht; wer den Server verwaltet, hat technisch wie bei allen Einstellungen Zugriff auf die Daten.',
         logOn: 'Aufzeichnen: an', logOff: 'Aufzeichnen: aus', logRefresh: 'Aktualisieren', logCopy: 'Kopieren', logClear: 'Löschen',
         logCopied: 'Protokoll kopiert', logCleared: 'Protokoll gelöscht', logEmpty: 'Noch keine Einträge.', logBusy: 'Lade …', logLoadFailed: 'Das gespeicherte Protokoll konnte nicht gelesen werden. Angezeigt werden nur die Einträge dieser Sitzung.',
@@ -805,7 +805,7 @@
         logRecoverHint: 'Hängt ein Titel? „Wiedergabe zurücksetzen“ stoppt die Sitzung dieses Geräts; „Weiter-hören-Stand löschen“ entfernt den gemerkten Titel.'
       },
       en: {
-        logTitle: 'Log', logMenu: 'Log (troubleshooting)',
+        logTitle: 'Log', logMenu: 'Log (troubleshooting)', perfMenu: 'Performance', perfLoadFail: 'Could not load the performance view.',
         logIntro: 'Technical events (playback, resume, connection, errors) are recorded here so problems can be traced. They are stored only for your account, in your display preferences on the Jellyfin server, at most 400 lines and 14 days. Passwords, access keys and server addresses are never stored. Other users cannot see your log; whoever administers the server can technically access the data, as with all settings.',
         logOn: 'Recording: on', logOff: 'Recording: off', logRefresh: 'Refresh', logCopy: 'Copy', logClear: 'Delete',
         logCopied: 'Log copied', logCleared: 'Log deleted', logEmpty: 'No entries yet.', logBusy: 'Loading …', logLoadFailed: 'The saved log could not be read. Only this session’s entries are shown.',
@@ -868,6 +868,7 @@
       if (!on || !pend.length) return Promise.resolve();
       if (busy) { schedule(5000); return Promise.resolve(); }
       if (offline() || !ML.client()) { schedule(30000); return Promise.resolve(); }
+      if (ML.perf.testing) { schedule(30000); return Promise.resolve(); }   // der Testlauf der Leistungsansicht aendert keine Daten
       busy = true;
       var batch = pend.splice(0);
       return call('GET', 'DisplayPreferences/' + ID, params()).then(function (r) {
@@ -899,7 +900,7 @@
       flush();
     }
     function add(ts, msg) {
-      if (!on) return;
+      if (!on || ML.perf.testing) return;
       if (msg === lastMsg && ts - lastTs < 5000) return;   // dieselbe Zeile in kurzer Folge nur einmal
       lastMsg = msg; lastTs = ts;
       pend.push([ts, tag(), msg]);
@@ -2828,6 +2829,7 @@
   // oft Uebersprungenes und gerade erst Gespieltes nach hinten bzw. ganz heraus; derselbe Kuenstler nicht direkt hintereinander.
   function autoStatsOn() { try { return window.localStorage.getItem('ml.autostats') !== '0'; } catch (e) { return true; } }
   function setAutoStats(on) { try { window.localStorage.setItem('ml.autostats', on ? '1' : '0'); } catch (e) { /* nur fuer diese Sitzung */ } }
+  rankByHistory = timed('rankByHistory', 'musiclookapp.js', rankByHistory);
   function rankByHistory(items, hist, now) {
     items = items || [];
     var n = items.length, dropped = 0;
@@ -4071,7 +4073,8 @@
     }
     // Lädt eine Audiodatei als Blob. Kann das Gerät das Original-Format nicht abspielen (z. B. FLAC/Opus auf älteren Geräten), wird MP3 geladen.
     function fetchAudio(id, q, signal, onBytes) {
-      return fetch(audioUrl(id, q), { signal: signal, credentials: 'omit', headers: authHeaders(ML.client()) }).then(function (res) {
+      var from = audioUrl(id, q);
+      return tracked('GET', from, fetch(from, { signal: signal, credentials: 'omit', headers: authHeaders(ML.client()) })).then(function (res) {
         if (!res.ok) throw new Error('http ' + res.status);
         var mime = String(res.headers.get('content-type') || '').split(';')[0].trim();
         if (q === 'orig' && !canPlayMime(mime)) {
@@ -4108,7 +4111,7 @@
       if (!pr) return Promise.resolve(null);
       var c = ML.client();
       var url = c.getUrl('Items/' + pr[0] + '/Images/Primary', { maxWidth: 400, quality: 85, tag: pr[1] });
-      return fetch(url, { signal: signal, credentials: 'omit', headers: authHeaders(c) }).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { return b && b.size ? { key: nid(pr[0]), blob: b } : null; }, function () { return null; });
+      return tracked('GET', url, fetch(url, { signal: signal, credentials: 'omit', headers: authHeaders(c) })).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { return b && b.size ? { key: nid(pr[0]), blob: b } : null; }, function () { return null; });
     }
     // Songtext wie ihn die Player-Ansicht braucht: { lines: [{ t, text }], synced } oder null (keiner vorhanden); undefined = nicht ermittelbar.
     function fetchLyrics(id) {
@@ -4285,7 +4288,7 @@
     };
   })();
   OFF.watch();
-  setInterval(OFF.watch, 2000);
+  setInterval(background('Konto-Wechsel prüfen', 2000, OFF.watch), 2000);
 
   /* ---------- Download ---------- */
   function startDownload(url, filename, title, itemId) {
@@ -4317,7 +4320,8 @@
   /* ---------- Cover und Details bearbeiten ---------- */
   function postText(path, text) {
     var c = ML.client();
-    return c.ajax({ type: 'POST', url: c.getUrl(path), data: text, contentType: 'text/plain' });
+    var to = c.getUrl(path);
+    return tracked('POST', to, c.ajax({ type: 'POST', url: to, data: text, contentType: 'text/plain' }));
   }
 
   // Quadratischer Ausschnitt, hoechstens 800 x 800, als JPEG (base64 ohne Praefix).
@@ -4546,6 +4550,7 @@
     return row;
   }
 
+  trackRow = timed('trackRow', 'musiclookapp.js', trackRow);
   function trackRow(track, i, ctx) {
     if (isWide() && !ctx.edit) return trackRowWide(track, i, ctx);
     var row = el('div', 'ml-track');
@@ -5418,6 +5423,7 @@
       if (crit.dur) p.push(String(Math.round((it.RunTimeTicks || 0) / 1e7)));
       return p.join('|');
     }
+    show = timed('Duplikate gruppieren', 'musiclookapp.js', show);
     function show() {
       list.textContent = '';
       var groups = {}, order = [];
@@ -5504,6 +5510,16 @@
   }
 
   /* ---------- Kopfzeile (Profil + Chips) ---------- */
+  // Leistungsansicht: liegt in einer eigenen Datei und wird erst beim ersten Oeffnen geladen
+  function openPerf() {
+    if (ML.perfView) { ML.perfView.open(); return; }
+    var c = ML.client(), sc = document.createElement('script');
+    sc.src = c.getUrl('MusicLook/perf.js', { v: ML.scriptVersion() });
+    sc.onload = function () { if (ML.perfView) ML.perfView.open(); else toast(t('perfLoadFail')); };
+    sc.onerror = function () { sc.remove(); toast(t('perfLoadFail')); };
+    document.body.appendChild(sc);
+  }
+
   function openAppMenu() {
     loadMe().then(function (me) {
       var av = avatar(me.id, me.name);
@@ -5527,7 +5543,8 @@
         { hidden: !me.admin, icon: 'info', label: t('dashboardLbl'), run: function () { go('#/dashboard'); } },
         { icon: 'person', label: t('settingsLbl'), run: function () { go('#/mypreferencesmenu'); } },
         { icon: 'info', label: ML.T('diagTitle'), run: function () { ML.showDiag(); } },
-        { icon: 'info', label: t('logMenu'), run: openLog }
+        { icon: 'info', label: t('logMenu'), run: openLog },
+        { icon: 'chart', label: t('perfMenu'), run: openPerf }
       ]);
     });
   }
@@ -5576,6 +5593,7 @@
   function qsa(sel, rootEl) { return ML.qsa(sel, rootEl); }
 
   /* ---------- Startseite ---------- */
+  renderHome = timed('renderHome', 'musiclookapp.js', renderHome);
   function renderHome(host, seq) {
     if (Net.offline()) { OFFV.renderHome(host, seq); return; }
     host.textContent = '';
@@ -6088,6 +6106,7 @@
     return ctx;
   }
 
+  renderSearch = timed('renderSearch', 'musiclookapp.js', renderSearch);
   function renderSearch(host, seq) {
     if (Net.offline()) { OFFV.renderSearch(host, seq); return; }
     host.textContent = '';
@@ -6293,6 +6312,7 @@
 
   // Liste der Bibliothek (Playlists, Alben, Kuenstler) - fuer den Reiter "Bibliothek" und die Seitenleiste am Computer.
   // alive(): false, sobald die Liste nicht mehr gebraucht wird.
+  buildLibList = timed('buildLibList', 'musiclookapp.js', buildLibList);
   function buildLibList(list, alive, retry) {
     if (Net.offline()) { OFFV.libList(list, alive); return; }
     list.textContent = '';
@@ -6303,6 +6323,7 @@
     if (sortKey === 'recent' && !Recent.order().length) { Recent.load().then(function () { if (alive()) buildLibBody(list, alive, retry, seg, sortKey); }); list.appendChild(loaderEl()); return; }
     buildLibBody(list, alive, retry, seg, sortKey);
   }
+  buildLibBody = timed('buildLibBody', 'musiclookapp.js', buildLibBody);
   function buildLibBody(list, alive, retry, seg, sortKey) {
     list.textContent = '';
     if (seg === 'playlists') {
@@ -6404,6 +6425,7 @@
     page();
   }
 
+  renderLibrary = timed('renderLibrary', 'musiclookapp.js', renderLibrary);
   function renderLibrary(host, seq) {
     host.textContent = '';
     var head = el('div', 'ml-topbar');
@@ -6433,6 +6455,7 @@
     if (img.complete && img.naturalWidth) run(); else img.addEventListener('load', run, { once: true });
   }
 
+  buildDetail = timed('buildDetail', 'musiclookapp.js', buildDetail);
   function buildDetail(host, ctx) {
     host.textContent = '';
     var edit = !!ctx.edit;
@@ -6927,6 +6950,7 @@
     ]);
   }
 
+  buildArtist = timed('buildArtist', 'musiclookapp.js', buildArtist);
   function buildArtist(host, ctx) {
     host.textContent = '';
     var a = ctx.artist;
@@ -7664,6 +7688,7 @@
      Ist die Spotify-Liste vollstaendig lesbar (hoechstens 100 Titel), werden zusaetzlich Titel erkannt, die es bei Spotify nicht mehr gibt,
      und die Reihenfolge verglichen. opts: { force (Bibliothek neu laden), extra (zusaetzliche Titel), alive, auto (nur Treffer suchen) }
      -> { doc, found: [{ i, m, have }], fresh, removed: [Index in doc.tracks], linked (nur wenn vollstaendig), moves (Anzahl Verschiebungen) } */
+  spCheck = timed('spCheck', 'musiclookapp.js', spCheck);
   function spCheck(pid, opts) {
     opts = opts || {};
     var alive = opts.alive || function () { return true; };
@@ -7962,7 +7987,8 @@
     function fetchCover(url) {
       var c = ML.client(), host = '';
       try { host = new URL(url).host; } catch (e) { host = '?'; }
-      return fetch(c.getUrl('MusicLook/Spotify/Image', { url: url }), { credentials: 'omit', headers: authHeaders(c) }).then(function (r) {
+      var from = c.getUrl('MusicLook/Spotify/Image', { url: url });
+      return tracked('GET', from, fetch(from, { credentials: 'omit', headers: authHeaders(c) })).then(function (r) {
         if (!r.ok) { ML.dlog('Spotify-Cover: Laden fehlgeschlagen (HTTP ' + r.status + ', ' + host + ')'); throw new Error('cover ' + r.status); }
         return r.blob();
       }).then(function (b) { ML.dlog('Spotify-Cover: geladen (' + host + ', ' + (b.type || '?') + ', ' + b.size + ' Bytes)'); return b; });
@@ -10043,7 +10069,7 @@
       ui.fill.style.width = (s.fraction * 100).toFixed(1) + '%';
       ui.card = card;
     }
-    function tick() { if (!timer) timer = setInterval(paint, 500); paint(); }
+    function tick() { if (!timer) timer = setInterval(background('Download-Anzeige', 500, paint), 500); paint(); }
     OFF.listen(tick);
     return { paint: paint, tick: tick };
   })();
@@ -10600,7 +10626,7 @@
         P.startPos = opts.positionSec > 0 ? opts.positionSec : 0; P.startPaused = false;
         bindKeys();
         clearInterval(progTimer);
-        progTimer = setInterval(function () { if (streaming && aud && !aud.paused) report('progress'); }, 10000);
+        progTimer = setInterval(background('Wiedergabe melden', 10000, function () { if (streaming && aud && !aud.paused) report('progress'); }), 10000);
         ML.dlog('Notweg: Wiedergabe direkt vom Server (' + list.length + ' Titel, ab ' + list[first].id + ')');
         playCurrent();
         return true;
@@ -11737,6 +11763,7 @@
       });
     }
     window.addEventListener('ml-jam', function () { if (queuePanel) renderQueue(false); });
+    renderQueue = timed('renderQueue', 'musiclookapp.js', renderQueue);
     function renderQueue(jump) {
       if (!queuePanel) return;
       var panel = queuePanel, box = panel.body;
@@ -11829,6 +11856,7 @@
       if (!L || !P.item || lyPanel) return;
       if (queuePanel) queuePanel.close();   // rechts ist immer nur eine Ansicht offen
       lyPanel = openPanel(t('lyrics'), P.item.Name);
+      ML.perf.page('lyrics', lyPanel.el);
       lyPanel.el.classList.add('ml-panel-lyrics');
       if (!L.synced) lyPanel.el.classList.add('ml-ly-plain');
       var phead = lyPanel.el.querySelector('.ml-panel-head');
@@ -11924,6 +11952,7 @@
       seek.addEventListener('change', function () { seekTo(duration() * seek.value / 1000).then(function () { sk = false; }, function () { sk = false; }); });
       lyFull = { el: layer, body: body, title: lt, artist: la, seek: seek, tp: tp, td: td, play: bPlay, seeking: function () { return sk; } };
       document.body.appendChild(layer);
+      ML.perf.page('lyrics', layer);
       lyFullEntry = OV.push(closeLyricsFull);
       lyFullFor = ''; lyFullIdx = -2; lyUserScroll = 0;
       fillLyricsFull();
@@ -12436,6 +12465,7 @@
       try { markContext(); } catch (e) { /* ignorieren */ }
     }
 
+    paint = timed('paint (Player)', 'musiclookapp.js', paint);
     function paint() {
       var has = !!P.item;
       if (!(isWide() && npRoom())) panels.filter(function (x) { return x.el.classList.contains('ml-panel-np'); }).forEach(function (x) { x.close(); });
@@ -12531,6 +12561,7 @@
       button.setAttribute('aria-label', label); button.title = label;
     }
 
+    progress = timed('progress (Player)', 'musiclookapp.js', progress);
     function progress() {
       if (!P.item) return;
       var d = duration(), p = Math.min(position(), d || position());
@@ -12732,9 +12763,10 @@
         command('Playing/NextTrack').then(function () { kick(); }, function () { gapState.trail = false; });
       }
     }
-    setInterval(function () { try { gapTick(); gapCheck(); } catch (e) { /* die Luecken sind nur eine Zugabe */ } }, 500);
+    setInterval(background('Lücken überspringen', 500, function () { try { gapTick(); gapCheck(); } catch (e) { /* die Luecken sind nur eine Zugabe */ } }), 500);
 
     var gapSince = 0;
+    applySession = timed('applySession', 'musiclookapp.js', applySession);
     function applySession(s) {
       var np = s && s.NowPlayingItem;
       P.polled = true;
@@ -12847,7 +12879,7 @@
       if (!running) return;
       var fast = Date.now() < fastUntil;
       var wait = document.hidden ? 15000 : fast ? 800 : (fullOpen ? 2500 : 4000);
-      pollTimer = setTimeout(poll, wait);
+      pollTimer = setTimeout(background('Player-Abfrage', wait, poll), wait);
     }
     function kick() { fastUntil = Date.now() + 8000; if (running) { clearTimeout(pollTimer); setTimeout(poll, 250); } }
 
@@ -12858,7 +12890,7 @@
       ensureMini();
       if (bottomBar && mini.parentNode !== bottomBar) bottomBar.insertBefore(mini, bottomBar.firstChild);
       poll();
-      tickTimer = setInterval(function () { if (!document.hidden) progress(); }, 500);
+      tickTimer = setInterval(background('Fortschrittsbalken', 500, function () { if (!document.hidden) progress(); }), 500);
       bodyCls('ml-mini-on', !!P.item);
     }
     function stop() {
@@ -12916,6 +12948,7 @@
       heroCoverId = ''; extrasFor = ''; if (ui.nextCard) ui.nextCard.__sig = '';
       ui.scroll.scrollTop = 0;
       compact = false; full.classList.remove('ml-compact');
+      if (!again) ML.perf.page('full', full);
       paint();
       kick();
     }
@@ -13202,6 +13235,7 @@
     clearTimeout(sideTimer);
     sideTimer = setTimeout(function () { if (side && isWide() && root && !root.hidden) fillSide(); }, 700);
   }
+  fillSide = timed('fillSide', 'musiclookapp.js', fillSide);
   function fillSide() {
     if (!side) return;
     var tok = ++sideTok;
@@ -13246,7 +13280,7 @@
     if (headerWatch.ro) { headerWatch.ro.disconnect(); headerWatch.ro = null; }
     headerWatch.node = node;
     if (node && window.ResizeObserver) {
-      headerWatch.ro = new ResizeObserver(function () { layout(); });
+      headerWatch.ro = new ResizeObserver(background('Kopfzeilen-Beobachter', 0, function () { layout(); }));
       headerWatch.ro.observe(node);
     }
   }
@@ -13276,6 +13310,7 @@
     rememberScroll();
     state.key = 'tab|' + state.tab;
     state.view++;
+    ML.perf.page(state.tab === 'home' ? 'start' : state.tab, content);
     renderTabInto(state.view);
   }
 
@@ -13322,6 +13357,7 @@
     try { ML.refresh(); } catch (e) { /* ignorieren */ }
   }
 
+  layout = timed('layout', 'musiclookapp.js', layout);
   function layout() {
     if (!root || root.hidden) return;
     var top = 0, left = 0, tallest = null;
@@ -13402,7 +13438,7 @@
       var spotify = cfg.spotifyHome !== false;
       var isLib = route.kind === 'library';
       var isDetail = route.kind === 'details' && route.item && (route.item.Type === 'Playlist' || route.item.Type === 'MusicAlbum' || route.item.Type === 'MusicArtist');
-      if (isDetail) Recent.note(route.item.Id);   // Grundlage fuer die Sortierung "Zuletzt" in der Bibliothek
+      if (isDetail && !ML.perf.testing) Recent.note(route.item.Id);   // Grundlage fuer die Sortierung "Zuletzt" in der Bibliothek
       if (!spotify || (!isLib && !isDetail)) { hideApp(); toggleClassicFab(false); return; }
       if (state.classic) { hideApp(); toggleClassicFab(true); return; }
 
@@ -13427,6 +13463,8 @@
       state.key = key;
       state.view++;
       var seq = state.view;
+      ML.perf.page(isDetail ? ({ Playlist: 'playlist', MusicArtist: 'artist', MusicAlbum: 'album' })[route.item.Type]
+        : key.indexOf('tab|') === 0 ? (state.tab === 'home' ? 'start' : state.tab) : 'other', content);
       if (folderId) showFolderDetail(content, seq, folderId, route.id);
       else if (dlView) showDownloadsPage(content, seq);
       else if (auxView) showAuxView(content, seq, auxView, route.params.mlk);
@@ -13480,8 +13518,37 @@
     document.addEventListener(ev, function () { document.body.classList.remove('ml-kbd'); }, true);
   });
 
+  // Fuer den Testlauf der Leistungsansicht (musiclookperf.js): nur ansehen - nichts abspielen, nichts speichern
+  function perfTargets() {
+    return ensureLibrary().then(function () {
+      var none = function () { return []; };
+      return Promise.all([
+        itemsOf({ IncludeItemTypes: 'Playlist', Recursive: true, MediaTypes: 'Audio', Fields: 'ChildCount' }).then(null, none),
+        itemsOf({ IncludeItemTypes: 'MusicAlbum', Recursive: true, SortBy: 'SortName', Limit: 1 }).then(null, none)
+      ]);
+    }).then(function (r) {
+      var pl = r[0].slice().sort(function (a, b) { return (b.ChildCount || 0) - (a.ChildCount || 0); })[0];
+      var al = r[1][0], ar = al && al.AlbumArtists && al.AlbumArtists[0];
+      var steps = [{ type: 'start', tab: 'home' }];
+      if (!isWide()) steps.push({ type: 'library', tab: 'library' });   // am Computer ist die Bibliothek die Seitenleiste
+      if (pl) steps.push({ type: 'playlist', id: pl.Id });
+      if (al) steps.push({ type: 'album', id: al.Id });
+      if (ar) steps.push({ type: 'artist', id: ar.Id });
+      steps.push({ type: 'search', tab: 'search' });
+      return steps;
+    });
+  }
+  function perfOpen(step) {
+    OV.closeAll(function () {
+      state.key = '';
+      if (step.tab) { selectTab(step.tab); return; }
+      var hash = '#/details?id=' + step.id + (serverId() ? '&serverId=' + serverId() : '');
+      if (location.hash === hash && latestRoute) onRoute(latestRoute); else location.hash = hash;
+    });
+  }
+
   ML.app = {
-    route: onRoute,
+    route: onRoute, perfTargets: perfTargets, perfOpen: perfOpen, sheet: makeSheet, menu: openPerf,
     diagExtra: function () { var L = []; try { L = Player.diag(); } catch (e) { L = ['Player: Fehler ' + e]; } try { var g = Resume.get(); L.push('Protokoll: Aufzeichnen=' + Plog.isOn() + ' ausstehend=' + Plog.pending() + ' | Weiter hoeren: ' + (g ? 'Nr. ' + (g.i + 1) + ' Fehler ' + (g.fails || 0) : 'leer')); } catch (e2) { /* Zugabe */ } return L; },
     ensure: ensureHealthy,
     jamLink: function (code) { return shareBase() + '#/home?mljam=' + code; },

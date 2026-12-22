@@ -23,6 +23,7 @@ namespace Jellyfin.Plugin.MusicLook.Api;
 /// <summary>Serves the client files and the Jam / user-list / playlist endpoints.</summary>
 [ApiController]
 [Route("MusicLook")]
+[PerfTiming]
 public class MusicLookController : ControllerBase
 {
     private const int MaxCoverBytes = 2_500_000;
@@ -57,6 +58,25 @@ public class MusicLookController : ControllerBase
     [AllowAnonymous]
     [ResponseCache(Duration = 300)]
     public IActionResult ClientJs() => Embedded("Web.musiclook.js", "application/javascript");
+
+    /// <summary>Gets the script of the performance view (loaded only when it is opened).</summary>
+    [HttpGet("perf.js")]
+    [AllowAnonymous]
+    [ResponseCache(Duration = 300)]
+    public IActionResult PerfJs() => Embedded("Web.musiclookperf.js", "application/javascript");
+
+    /// <summary>For the performance view: size of the plugin's data files (administrators only).</summary>
+    [HttpGet("Perf/Server")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult PerfServer()
+    {
+        using var part = PerfTiming.Disk();
+        var folder = Plugin.Instance?.DataFolderPath;
+        var files = string.IsNullOrEmpty(folder) || !System.IO.Directory.Exists(folder)
+            ? Array.Empty<System.IO.FileInfo>()
+            : new System.IO.DirectoryInfo(folder).GetFiles("*.json");
+        return JsonResult(new { files = files.OrderBy(f => f.Name, StringComparer.Ordinal).Select(f => new { name = f.Name, bytes = f.Length }).ToList() });
+    }
 
     /// <summary>Gets the script of the Spotify-style app view.</summary>
     [HttpGet("app.js")]
@@ -120,7 +140,7 @@ public class MusicLookController : ControllerBase
             return Unauthorized();
         }
 
-        var list = ListUsers()
+        var list = PerfTiming.Db(() => ListUsers().ToList())
             .Where(u => u.Id != me.Value)
             .OrderBy(u => u.Name, StringComparer.CurrentCultureIgnoreCase)
             .Select(u => new { id = u.Id, name = u.Name })
@@ -200,7 +220,7 @@ public class MusicLookController : ControllerBase
 
         var covers = CoverMarkers.Snapshot();
         var names = new Dictionary<Guid, string>();
-        var list = _playlists.GetPlaylists(me.Value)
+        var list = PerfTiming.Db(() => _playlists.GetPlaylists(me.Value).ToList())
             .Where(p => p.MediaType == Jellyfin.Data.Enums.MediaType.Audio)
             .Select(p => ToInfo(p, me.Value, covers, names))
             .ToList();
@@ -218,7 +238,7 @@ public class MusicLookController : ControllerBase
             return Unauthorized();
         }
 
-        var playlist = _playlists.GetPlaylistForUser(id, me.Value);
+        var playlist = PerfTiming.Db(() => _playlists.GetPlaylistForUser(id, me.Value));
         if (playlist is null)
         {
             return NotFound();
@@ -286,6 +306,7 @@ public class MusicLookController : ControllerBase
         }
 
         using var image = new MemoryStream(bytes, false);
+        using var part = PerfTiming.Disk();
         await _providers.SaveImage(playlist, image, "image/jpeg", MediaBrowser.Model.Entities.ImageType.Primary, null, CancellationToken.None).ConfigureAwait(false);
         await playlist.UpdateToRepositoryAsync(ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
         CoverMarkers.Set(id, true);
@@ -333,6 +354,7 @@ public class MusicLookController : ControllerBase
     /// <summary>Fetches a Spotify URL and follows redirects only to allowed hosts (no requests to other servers).</summary>
     private static async Task<HttpResponseMessage?> SpotifyFetch(Uri start, Func<Uri, bool> allowed, CancellationToken token)
     {
+        using var part = PerfTiming.Spotify();
         var uri = start;
         for (var hop = 0; hop < 4; hop++)
         {
@@ -504,6 +526,7 @@ public class MusicLookController : ControllerBase
     // Buffers the body, but never more than MaxSpotifyBytes (also when there is no Content-Length header).
     private static async Task<bool> FitsSpotifyLimit(HttpResponseMessage res, CancellationToken token)
     {
+        using var part = PerfTiming.Spotify();
         try
         {
             await res.Content.LoadIntoBufferAsync(MaxSpotifyBytes, token).ConfigureAwait(false);
@@ -533,7 +556,7 @@ public class MusicLookController : ControllerBase
 
         var result = new Dictionary<string, object>();
         var sources = SpotifySources.Snapshot();
-        var mine = sources.Count == 0 ? null : _playlists.GetPlaylists(me.Value).ToList();   // once, not per source
+        var mine = sources.Count == 0 ? null : PerfTiming.Db(() => _playlists.GetPlaylists(me.Value).ToList());   // once, not per source
         foreach (var entry in sources)
         {
             if (!Guid.TryParse(entry.Key, out var pid))
@@ -541,7 +564,7 @@ public class MusicLookController : ControllerBase
                 continue;
             }
 
-            if (_library.GetItemById(pid) is null)
+            if (PerfTiming.Db(() => _library.GetItemById(pid)) is null)
             {
                 SpotifySources.Remove(pid);
                 continue;
@@ -660,14 +683,18 @@ public class MusicLookController : ControllerBase
             return Unauthorized();
         }
 
-        var playlist = _playlists.GetPlaylistForUser(id, me.Value);
+        var playlist = PerfTiming.Db(() => _playlists.GetPlaylistForUser(id, me.Value));
         var share = playlist?.Shares.FirstOrDefault(s => s.UserId.Equals(me.Value));
         if (playlist is null || share is null)
         {
             return NotFound();
         }
 
-        await _playlists.RemoveUserFromShares(id, me.Value, share).ConfigureAwait(false);
+        using (PerfTiming.Db())
+        {
+            await _playlists.RemoveUserFromShares(id, me.Value, share).ConfigureAwait(false);
+        }
+
         return NoContent();
     }
 
@@ -682,14 +709,14 @@ public class MusicLookController : ControllerBase
             return Unauthorized();
         }
 
-        var playlist = _playlists.GetPlaylistForUser(id, me.Value);
-        var user = _users.GetUserById(me.Value);
+        var playlist = PerfTiming.Db(() => _playlists.GetPlaylistForUser(id, me.Value));
+        var user = PerfTiming.Db(() => _users.GetUserById(me.Value));
         if (playlist is null || user is null)
         {
             return NotFound();
         }
 
-        var tracks = playlist.GetManageableItems()
+        var tracks = PerfTiming.Db(() => playlist.GetManageableItems().ToList())
             .Select(t => t.Item2)
             .OfType<Audio>()
             .Where(a => a.IsVisible(user) && a.CanDownload(user) && !string.IsNullOrEmpty(a.Path) && System.IO.File.Exists(a.Path))
@@ -746,7 +773,7 @@ public class MusicLookController : ControllerBase
             return Unauthorized();
         }
 
-        playlist = _playlists.GetPlaylistForUser(id, me.Value);
+        playlist = PerfTiming.Db(() => _playlists.GetPlaylistForUser(id, me.Value));
         if (playlist is null)
         {
             return NotFound();
@@ -763,7 +790,7 @@ public class MusicLookController : ControllerBase
         var share = p.Shares.FirstOrDefault(s => s.UserId.Equals(me));
         if (!names.TryGetValue(p.OwnerUserId, out var ownerName))
         {
-            ownerName = p.OwnerUserId == Guid.Empty ? string.Empty : _users.GetUserById(p.OwnerUserId)?.Username ?? string.Empty;
+            ownerName = p.OwnerUserId == Guid.Empty ? string.Empty : PerfTiming.Db(() => _users.GetUserById(p.OwnerUserId))?.Username ?? string.Empty;
             names[p.OwnerUserId] = ownerName;
         }
 
@@ -854,7 +881,7 @@ public class MusicLookController : ControllerBase
                 return BadRequest();
             }
 
-            if (_library.GetItemById<Audio>(id, me) is null)
+            if (PerfTiming.Db(() => _library.GetItemById<Audio>(id, me)) is null)
             {
                 return BadRequest();
             }
@@ -1041,13 +1068,13 @@ public class MusicLookController : ControllerBase
     public IActionResult DuplicateDelete([FromQuery] Guid id)
     {
         var me = CurrentUserId();
-        var user = me is null ? null : _users.GetUserById(me.Value);
+        var user = me is null ? null : PerfTiming.Db(() => _users.GetUserById(me.Value));
         if (user is null)
         {
             return Unauthorized();
         }
 
-        var item = _library.GetItemById<Audio>(id, user);
+        var item = PerfTiming.Db(() => _library.GetItemById<Audio>(id, user));
         if (item is null)
         {
             return NotFound();
@@ -1064,6 +1091,7 @@ public class MusicLookController : ControllerBase
         var otherTracks = 0;
         try
         {
+            using var part = PerfTiming.Db();
             otherTracks = _library.GetItemList(new InternalItemsQuery
             {
                 ParentId = item.ParentId,
@@ -1077,7 +1105,11 @@ public class MusicLookController : ControllerBase
             otherTracks = 1;   // unknown: do not touch the folder
         }
 
-        _library.DeleteItem(item, new DeleteOptions { DeleteFileLocation = true }, true);
+        using (PerfTiming.Disk())
+        {
+            _library.DeleteItem(item, new DeleteOptions { DeleteFileLocation = true }, true);
+        }
+
 
         var removed = 0;
         var folderRemoved = false;
@@ -1196,7 +1228,7 @@ public class MusicLookController : ControllerBase
     {
         try
         {
-            return _users.GetUserById(id)?.Username ?? string.Empty;
+            return PerfTiming.Db(() => _users.GetUserById(id))?.Username ?? string.Empty;
         }
         catch (Exception)
         {
