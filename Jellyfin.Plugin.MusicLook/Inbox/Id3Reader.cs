@@ -37,6 +37,7 @@ public static class Id3Reader
         }
         catch (UnauthorizedAccessException)
         {
+            // no read permission: fall back to the file name
         }
 
         string? Get(string k) => tags.TryGetValue(k, out var v) && v.Length > 0 ? v : null;

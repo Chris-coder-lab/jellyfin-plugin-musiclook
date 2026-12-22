@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -7,7 +6,9 @@ using Jellyfin.Plugin.MusicLook.Gaps;
 using Jellyfin.Plugin.MusicLook.Inbox;
 using Jellyfin.Plugin.MusicLook.Jam;
 using Jellyfin.Plugin.MusicLook.Listen;
+using Jellyfin.Data;
 using Jellyfin.Data.Enums;
+using Jellyfin.Database.Implementations.Enums;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
@@ -17,6 +18,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MusicLook.Api;
 
@@ -37,6 +39,7 @@ public class MusicLookController : ControllerBase
     private readonly ILibraryManager _library;
     private readonly IPlaylistManager _playlists;
     private readonly IProviderManager _providers;
+    private readonly ILogger<MusicLookController> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="MusicLookController"/> class.</summary>
     public MusicLookController(
@@ -44,13 +47,15 @@ public class MusicLookController : ControllerBase
         IUserManager users,
         ILibraryManager library,
         IPlaylistManager playlists,
-        IProviderManager providers)
+        IProviderManager providers,
+        ILogger<MusicLookController> logger)
     {
         _jam = jam;
         _users = users;
         _library = library;
         _playlists = playlists;
         _providers = providers;
+        _logger = logger;
     }
 
     /// <summary>Gets the client script.</summary>
@@ -148,62 +153,11 @@ public class MusicLookController : ControllerBase
         return JsonResult(list);
     }
 
-    // Older Jellyfin versions expose a Users property, newer ones GetUsers(); reflection keeps the plugin
-    // independent of that difference (and of the namespace of the User entity). Hidden and disabled accounts
-    // are left out, exactly like Jellyfin's own public user list does.
-    private IEnumerable<(Guid Id, string Name)> ListUsers()
-    {
-        var type = _users.GetType();
-        var source = type.GetMethod("GetUsers", Type.EmptyTypes)?.Invoke(_users, null)
-                     ?? type.GetProperty("Users")?.GetValue(_users);
-        if (source is not System.Collections.IEnumerable items)
-        {
-            yield break;
-        }
-
-        foreach (var item in items)
-        {
-            if (item is null)
-            {
-                continue;
-            }
-
-            var itemType = item.GetType();
-            if (itemType.GetProperty("Id")?.GetValue(item) is Guid id
-                && itemType.GetProperty("Username")?.GetValue(item) is string name
-                && !HasPermission(item, "IsHidden")
-                && !HasPermission(item, "IsDisabled"))
-            {
-                yield return (id, name);
-            }
-        }
-    }
-
-    // User.Permissions is a collection of entries with a Kind (enum) and a Value (bool).
-    private static bool HasPermission(object user, string kind)
-    {
-        if (user.GetType().GetProperty("Permissions")?.GetValue(user) is not System.Collections.IEnumerable permissions)
-        {
-            return false;
-        }
-
-        foreach (var permission in permissions)
-        {
-            if (permission is null)
-            {
-                continue;
-            }
-
-            var permissionType = permission.GetType();
-            if (string.Equals(permissionType.GetProperty("Kind")?.GetValue(permission)?.ToString(), kind, StringComparison.Ordinal)
-                && permissionType.GetProperty("Value")?.GetValue(permission) is true)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    // Hidden and disabled accounts are left out, exactly like Jellyfin's own public user list does.
+    private IEnumerable<(Guid Id, string Name)> ListUsers() =>
+        _users.GetUsers()
+            .Where(u => !u.HasPermission(PermissionKind.IsHidden) && !u.HasPermission(PermissionKind.IsDisabled))
+            .Select(u => (u.Id, u.Username));
 
     // ---------- Playlists ----------
 
@@ -653,8 +607,7 @@ public class MusicLookController : ControllerBase
             return BadRequest(new { error = "json_required" });
         }
 
-        SpotifySources.Set(id, text);
-        return NoContent();
+        return SpotifySources.Set(id, text) ? NoContent() : StatusCode(StatusCodes.Status500InternalServerError, new { error = "save_failed" });
     }
 
     /// <summary>Removes the stored Spotify source of a playlist.</summary>
@@ -668,8 +621,7 @@ public class MusicLookController : ControllerBase
             return error;
         }
 
-        SpotifySources.Remove(id);
-        return NoContent();
+        return SpotifySources.Remove(id) ? NoContent() : StatusCode(StatusCodes.Status500InternalServerError, new { error = "save_failed" });
     }
 
     /// <summary>Removes the current user from the shares of a playlist (also possible without edit rights).</summary>
@@ -747,12 +699,21 @@ public class MusicLookController : ControllerBase
                 var artist = audio.Artists.Count > 0 ? audio.Artists[0] : audio.AlbumArtists.Count > 0 ? audio.AlbumArtists[0] : string.Empty;
                 var label = string.IsNullOrWhiteSpace(artist) ? audio.Name : artist + " - " + audio.Name;
                 var entryName = (i + 1).ToString("D3", System.Globalization.CultureInfo.InvariantCulture) + " - " + InboxSorter.Sanitize(label, "Titel") + Path.GetExtension(audio.Path);
-                var entry = zip.CreateEntry(entryName, CompressionLevel.NoCompression);
-                var entryStream = entry.Open();
-                await using (entryStream.ConfigureAwait(false))
+                FileStream file;
+                try
                 {
-                    var file = System.IO.File.OpenRead(audio.Path);
-                    await using (file.ConfigureAwait(false))
+                    file = System.IO.File.OpenRead(audio.Path);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogWarning(ex, "Music Look: {File} could not be read and is missing in the ZIP.", audio.Path);
+                    continue;
+                }
+
+                await using (file.ConfigureAwait(false))
+                {
+                    var entryStream = zip.CreateEntry(entryName, CompressionLevel.NoCompression).Open();
+                    await using (entryStream.ConfigureAwait(false))
                     {
                         await file.CopyToAsync(entryStream, HttpContext.RequestAborted).ConfigureAwait(false);
                     }
@@ -1100,9 +1061,10 @@ public class MusicLookController : ControllerBase
                 IsVirtualItem = false
             }).Count(x => x.Id != item.Id);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
             otherTracks = 1;   // unknown: do not touch the folder
+            _logger.LogWarning(ex, "Music Look: tracks next to {File} could not be counted, the folder stays.", file);
         }
 
         using (PerfTiming.Disk())
@@ -1134,9 +1096,10 @@ public class MusicLookController : ControllerBase
                     folderRemoved = true;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // Whatever could not be removed stays; the track itself is already deleted.
+                _logger.LogWarning(ex, "Music Look: {Folder} could not be removed completely.", folder);
             }
         }
 
@@ -1150,9 +1113,10 @@ public class MusicLookController : ControllerBase
                     _library.DeleteItem(parent, new DeleteOptions { DeleteFileLocation = false }, true);
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // The next library scan removes the empty album.
+                _logger.LogWarning(ex, "Music Look: the empty album of {File} could not be removed.", file);
             }
         }
 
@@ -1230,8 +1194,9 @@ public class MusicLookController : ControllerBase
         {
             return PerfTiming.Db(() => _users.GetUserById(id))?.Username ?? string.Empty;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Music Look: the name of user {User} could not be read.", id);
             return string.Empty;   // the client shows a placeholder
         }
     }
@@ -1375,23 +1340,20 @@ internal static class SpotifySources
         }
     }
 
-    public static void Set(Guid id, string json)
+    public static bool Set(Guid id, string json)
     {
         lock (Gate)
         {
             Load()[id.ToString("N")] = json;
-            Save();
+            return Save();
         }
     }
 
-    public static void Remove(Guid id)
+    public static bool Remove(Guid id)
     {
         lock (Gate)
         {
-            if (Load().Remove(id.ToString("N")))
-            {
-                Save();
-            }
+            return !Load().Remove(id.ToString("N")) || Save();
         }
     }
 
@@ -1415,21 +1377,22 @@ internal static class SpotifySources
         return map;
     }
 
-    private static void Save()
+    private static bool Save()
     {
         try
         {
             var path = FilePath();
             if (path is null || _map is null)
             {
-                return;
+                return false;
             }
 
             JsonFile.Save(path, _map);
+            return true;
         }
         catch (Exception)
         {
-            // logged by JsonFile
+            return false;   // logged by JsonFile
         }
     }
 }

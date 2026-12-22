@@ -86,8 +86,19 @@ public sealed class GapScanTask : IScheduledTask
                     continue;
                 }
 
-                var info = new FileInfo(path);
-                var signature = info.Length ^ info.LastWriteTimeUtc.Ticks;
+                long signature;
+                try
+                {
+                    var info = new FileInfo(path);
+                    signature = info.Length ^ info.LastWriteTimeUtc.Ticks;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // moved or deleted while the task runs: one file must not stop the whole run
+                    _logger.LogWarning(ex, "Music Look: {Path} could not be read; it is tried again on the next run.", path);
+                    continue;
+                }
+
                 var id = item.Id.ToString("N");
                 if (GapStore.IsCurrent(id, signature))
                 {

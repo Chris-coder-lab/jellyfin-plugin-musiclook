@@ -1,13 +1,13 @@
-# Music Look – Spotify-Look für Jellyfin 12
+# Music Look – Spotify-Look für Jellyfin 10.11 und 12
 
 [![Release](https://img.shields.io/github/v/release/Chris-coder-lab/jellyfin-plugin-musiclook?color=1ed760&label=Version)](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases)
 [![Downloads](https://img.shields.io/github/downloads/Chris-coder-lab/jellyfin-plugin-musiclook/total?color=1ed760&label=Downloads)](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases)
 [![Build](https://img.shields.io/github/actions/workflow/status/Chris-coder-lab/jellyfin-plugin-musiclook/build.yml?label=Build)](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/actions)
-![Jellyfin](https://img.shields.io/badge/Jellyfin-12.x-00a4dc)
+![Jellyfin](https://img.shields.io/badge/Jellyfin-10.11_%7C_12.x-00a4dc)
 
-**Music Look** ist ein Jellyfin-Plugin (nur Jellyfin 12.x), das die Musik-Bibliothek deines Servers wie **Spotify** aussehen und sich so bedienen lässt – in der Web-Oberfläche, in der offiziellen Android-App und am Computer mit Seitenleiste, Kopfleiste mit Suche und Player-Leiste. Dazu: **Spotify-Playlists nach Jellyfin importieren**, Mixe, smarte Playlists, Genres, Statistik, Songtexte, Equalizer, Offline-Downloads, Teilen, Jam und **„Weiter hören“ auf jedem Gerät**.
+**Music Look** ist ein Jellyfin-Plugin (Jellyfin 10.11.x und 12.x), das die Musik-Bibliothek deines Servers wie **Spotify** aussehen und sich so bedienen lässt – in der Web-Oberfläche, in der offiziellen Android-App und am Computer mit Seitenleiste, Kopfleiste mit Suche und Player-Leiste. Dazu: **Spotify-Playlists nach Jellyfin importieren**, Mixe, smarte Playlists, Genres, Statistik, Songtexte, Equalizer, Offline-Downloads, Teilen, Jam und **„Weiter hören“ auf jedem Gerät**.
 
-*English:* Music Look is a Jellyfin 12 plugin that turns your Jellyfin music library into a Spotify-style app (web, Android app, desktop layout). It imports Spotify playlists, builds mixes and smart playlists, shows lyrics, has an equalizer, offline downloads, playlist sharing, "Jam" sessions and a server-side "continue listening" that works across devices. Alles Weitere unten auf Deutsch.
+*English:* Music Look is a Jellyfin 10.11 and 12 plugin that turns your Jellyfin music library into a Spotify-style app (web, Android app, desktop layout). It imports Spotify playlists, builds mixes and smart playlists, shows lyrics, has an equalizer, offline downloads, playlist sharing, "Jam" sessions and a server-side "continue listening" that works across devices. Alles Weitere unten auf Deutsch.
 
 [Installieren](#installieren) · [Funktionen](#funktionen) · [Spotify-Playlist importieren](#spotify-playlist-importieren) · [Fragen und Antworten](#fragen-und-antworten) · [Änderungen](CHANGELOG.md) · [Fehler melden](https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/issues/new/choose)
 
@@ -151,16 +151,17 @@ Jellyfin-App auf dem Stick öffnen, am Handy in Music Look „Geräte wählen“
 - Auf GitHub: `Chris-coder-lab/jellyfin-plugin-musiclook`.
 
 ## Voraussetzungen
-- Jellyfin 12.0 oder neuer (getestet gegen den Quellcode von 12.0 und 12.2 und live auf einem laufenden Jellyfin-12-Server)
+- Jellyfin 10.11.x oder 12.x, nichts Älteres. 12 ist live auf einem laufenden Server erprobt; 10.11 ist bisher nur mit dem Quellcode von 10.11.11 verglichen.
+- Zu jeder Ausgabe gibt es zwei Versionen: die vierte Zahl `0` ist für 10.11, `1` für 12. Jellyfin bietet von selbst die passende an.
 - Kein weiteres Plugin nötig: Das Plugin fügt sein Script selbst in die Startseite der Web-Oberfläche ein.
 - Funktioniert in der Web-Oberfläche und in der offiziellen Android-App (Web-Wrapper). Nicht in Swiftfin, Findroid oder nativen TV-Apps: Die Oberfläche ist eine Erweiterung der Web-Oberfläche, native Apps laden sie nicht. Swiftfin selbst ist laut seiner Dokumentation ein Videoclient ohne Unterstützung für Musik und Playlists. Das Plugin verändert nichts an den API-Antworten, die Swiftfin nutzt (Filme, Serien usw.); Geräte, die laut Server keine Musik abspielen können, werden in der Geräteauswahl nicht angeboten.
 
 ## Bauen und veröffentlichen
 1. Ordner als GitHub-Repository `jellyfin-plugin-musiclook` hochladen.
 2. Neuen Tag mit **vier** Zahlen setzen und pushen, z. B. `git tag v3.0.0.1 && git push origin v3.0.0.1`.
-3. Der Workflow baut die ZIP, legt das Release an und trägt die neue Version selbst in `manifest.json` ein (Bot-Commit auf `main`). Vor dem nächsten Tag deshalb `git pull` ausführen.
+3. Der Workflow baut zwei ZIPs (10.11 und 12), legt das Release an und trägt beide Versionen selbst in `manifest.json` ein (Bot-Commit auf `main`). Vor dem nächsten Tag deshalb `git pull` ausführen.
 
-**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v3.0.0.1 && git push origin test-v3.0.0.1`, auch von einem Branch) baut dieselbe ZIP als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v3.0.0.1` auf denselben Stand setzen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
+**Test-Kanal:** Ein Tag mit `test-` davor (z. B. `git tag test-v3.1.0.0 && git push origin test-v3.1.0.0`, auch von einem Branch) baut dieselben ZIPs als Pre-Release und trägt sie nur in `manifest-test.json` ein; `manifest.json` bleibt unberührt. In Jellyfin das Test-Repository zusätzlich eintragen (siehe „Installieren“), den Testbuild installieren und prüfen. Danach den normalen Tag `v3.1.0.0` auf denselben Stand setzen. Die vierte Zahl im Tag ist immer `0`; die `.1` für Jellyfin 12 entsteht beim Bauen. Testnummern müssen höher sein als die letzte stabile Version, sonst bietet Jellyfin sie nicht an.
 
 ## Installieren
 Jellyfin → Dashboard → Plugins → Repositories → neues Repository:

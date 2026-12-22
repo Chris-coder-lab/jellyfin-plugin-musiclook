@@ -28,7 +28,17 @@ public sealed class InboxService : BackgroundService
             await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken).ConfigureAwait(false);
             while (!stoppingToken.IsCancellationRequested)
             {
-                var interval = RunOnce();
+                var interval = TimeSpan.FromSeconds(60);
+                try
+                {
+                    interval = RunOnce();
+                }
+                catch (Exception ex)
+                {
+                    // an exception leaving ExecuteAsync would stop the whole server
+                    _logger.LogError(ex, "Music Look: Sortieren fehlgeschlagen");
+                }
+
                 await Task.Delay(interval, stoppingToken).ConfigureAwait(false);
             }
         }

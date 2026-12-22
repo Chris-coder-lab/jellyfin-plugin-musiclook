@@ -78,6 +78,12 @@
         (function () {
             var pluginId = 'b1f0f4a2-6c5e-4d7a-9a3e-2f6a1c8d9e41';
             var page = document.querySelector('#MusicLookConfigPage');
+            var german = String(navigator.language || 'en').toLowerCase().indexOf('de') === 0;
+            function failed(de, en) {
+                return function () { Dashboard.hideLoadingMsg(); Dashboard.alert(german ? de : en); };
+            }
+            var loadFailed = failed('Die Einstellungen konnten nicht geladen werden. Lade die Seite neu.', 'The settings could not be loaded. Reload the page.');
+            var saveFailed = failed('Die Einstellungen konnten nicht gespeichert werden. Prüfe die Verbindung und versuche es noch einmal.', 'The settings could not be saved. Check the connection and try again.');
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (c) {
@@ -95,7 +101,7 @@
                     document.querySelector('#InboxIntervalSeconds').value = c.InboxIntervalSeconds || 60;
                     document.querySelector('#InboxMinAgeSeconds').value = c.InboxMinAgeSeconds || 30;
                     Dashboard.hideLoadingMsg();
-                });
+                }).catch(loadFailed);
             });
             document.querySelector('#MusicLookConfigForm').addEventListener('submit', function (e) {
                 e.preventDefault();
@@ -118,8 +124,8 @@
                     c.InboxIntervalSeconds = Math.min(3600, Math.max(15, isNaN(iv) ? 60 : iv));
                     var age = parseInt(document.querySelector('#InboxMinAgeSeconds').value, 10);
                     c.InboxMinAgeSeconds = Math.min(3600, Math.max(5, isNaN(age) ? 30 : age));
-                    ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
-                });
+                    return ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
+                }).catch(saveFailed);
                 return false;
             });
         })();

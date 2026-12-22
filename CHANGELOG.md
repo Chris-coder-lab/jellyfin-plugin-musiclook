@@ -1,5 +1,16 @@
 # Änderungen
 
+## 3.1.0.0
+Stabilität und Jellyfin 10.11. Version 3.1.0.0 ist für Jellyfin 10.11, 3.1.0.1 für Jellyfin 12; beide haben denselben Inhalt.
+- **Jellyfin 10.11:** Wird jetzt neben 12 unterstützt. Ältere Versionen nicht.
+- **Hängende Anfragen:** Kurze Abfragen brechen nach 20 Sekunden ab und werden höchstens zweimal wiederholt. Speichern und Löschen werden nie automatisch wiederholt.
+- **Notausgang:** Startet Music Look nicht innerhalb von 6 Sekunden oder stürzt es zweimal ab, erscheint die klassische Ansicht mit einem Hinweis.
+- **Doppelt tippen:** Legt keine zweite Playlist oder Jam an und fügt Titel nicht doppelt ein.
+- **Defekte Daten im Browser:** Blockieren die Ansicht nicht mehr.
+- **Weniger Last:** Zeitgeber ruhen, wenn die Seite verborgen ist und nichts läuft. Das Mitlesen der Verbindung ist nur noch bei eingeschaltetem Protokoll aktiv.
+- **Fehlermeldungen:** Sagen jetzt auch, was man tun kann. Auch auf der Einstellungsseite.
+- **Server:** Eine verschwundene Datei beendet „Measure gaps“ nicht mehr. Ein Fehler beim Einsortieren hält Jellyfin nicht an. Eine nicht lesbare Datei macht das Playlist-ZIP nicht mehr kaputt. Speicherfehler beim Spotify-Abgleich werden gemeldet. Bisher stille Fehler stehen im Protokoll.
+
 ## 3.0.2.0
 Nur Messen, noch nichts beschleunigt.
 - **Leistung:** Neuer Menüpunkt „Leistung“ unter „Protokoll (Fehlersuche)“. Standard ist aus; die Messung lässt sich starten, anhalten und zurücksetzen. Die Werte bleiben in diesem Browser (höchstens 2000 Einträge).

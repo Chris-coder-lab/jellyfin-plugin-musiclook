@@ -20,7 +20,7 @@ public static class IndexHtml
         + "<script>(function(){try{var h=location.hash||'',l=h.toLowerCase(),m=/^#\\/music(\\?|$)/.test(l);"
         + "if(!m&&/^#\\/details\\?/.test(l)){var i=/[?&]id=([0-9a-f-]{32,36})/i.exec(h);"
         + "if(i){var t=JSON.parse(localStorage.getItem('ml.mus1')||'{}');m=!!t[i[1].replace(/-/g,'').toLowerCase()];}}"
-        + "if(m){var e=document.documentElement;e.classList.add('ml-cloak');setTimeout(function(){e.classList.remove('ml-cloak')},6000);}}catch(x){}})();</script>";
+        + "if(m){var e=document.documentElement;e.classList.add('ml-cloak');setTimeout(function(){e.classList.remove('ml-cloak')},6000);}}catch(x){/* kein Speicher oder defekte Daten: keine Abdeckung */}})();</script>";
 
     /// <summary>Inserts the tags before the closing body tag. Returns the same instance when nothing changes.</summary>
     /// <param name="html">The original index.html.</param>

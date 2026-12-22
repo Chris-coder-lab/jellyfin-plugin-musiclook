@@ -73,7 +73,7 @@
     }
     function probe() {
       if (probing) return;
-      if (document.hidden) { schedule(8000); return; }
+      if (document.hidden) { if (!ML.asleep()) schedule(8000); return; }
       var url = probeUrl();
       if (!url || typeof fetch !== 'function') { schedule(url ? 20000 : 3000); return; }
       probing = true;
@@ -87,6 +87,7 @@
     function start() {
       if (started) return;
       started = true;
+      ML.onWake(probe);
       window.addEventListener('online', function () { fails = 0; probe(); emit(); });
       window.addEventListener('offline', function () { emit(); probe(); });
       document.addEventListener('visibilitychange', function () { if (!document.hidden) probe(); });
@@ -144,7 +145,7 @@
       greetMorning: 'Guten Morgen', greetDay: 'Guten Tag', greetEvening: 'Guten Abend',
       liked: 'Lieblingssongs', yourPlaylists: 'Deine Playlists', sharedPlaylists: 'Mit dir geteilt', recentlyPlayed: 'Zuletzt gespielt',
       recentlyAdded: 'Neu hinzugefügt', newPlaylist: 'Neue Playlist', latestEpisodes: 'Neueste Folgen', shows: 'Sendungen',
-      audiobooksShelf: 'Hörbücher', loading: 'Lade …', loadFailed: 'Fehler beim Laden.', retry: 'Erneut versuchen', nothingYet: 'Hier ist noch nichts.',
+      audiobooksShelf: 'Hörbücher', loading: 'Lade …', loadFailed: 'Laden fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.', retry: 'Erneut versuchen', nothingYet: 'Hier ist noch nichts.',
       noPodcastLib: 'Keine Podcast-Bibliothek gefunden. Bibliotheken, deren Name „{0}“ enthält, erscheinen hier (einstellbar in den Plugin-Einstellungen).',
       noAudiobookLib: 'Keine Hörbuch-Bibliothek gefunden. Bibliotheken, deren Name „{0}“ enthält, erscheinen hier (einstellbar in den Plugin-Einstellungen).',
       noPlaylistsYet: 'Du hast noch keine Playlists. Lege deine erste an.',
@@ -159,27 +160,27 @@
       mAddToPlaylist: 'Zu Playlist hinzufügen', mEditMeta: 'Metadaten bearbeiten', mDeleteFile: 'Datei löschen', delFileTitle: 'Datei löschen?', delFileText: '„{0}“ wird vom Server gelöscht, auch die Datei auf der Festplatte. Das lässt sich nicht rückgängig machen.', delAlbumText: 'Das Album „{0}“ wird mit allen Titeln vom Server gelöscht, auch die Dateien auf der Festplatte. Das lässt sich nicht rückgängig machen.', delFileDone: 'Gelöscht', delNoRight: 'Keine Berechtigung, diesen Eintrag zu löschen', editSaved: 'Gespeichert', editNoImg: 'Bild entfernen', fArtists: 'Künstler (mehrere mit ; trennen)', fAlbum: 'Album', fAlbumArtists: 'Album-Künstler (mehrere mit ; trennen)', fIndex: 'Titelnummer', fDisc: 'CD-Nummer', fYear: 'Jahr', fGenres: 'Genres (mehrere mit ; trennen)', mRemoveFromPlaylist: 'Aus dieser Playlist entfernen', mAlbum: 'Album anzeigen', mArtist: 'Künstler*in aufrufen',
       mSpeed: 'Geschwindigkeit ändern', mRadio: 'Zum Song-Radio', mInfo: 'Songinfos', mUnlike: 'Aus Lieblingssongs entfernen', mLike: 'Zu Lieblingssongs hinzufügen',
       mClassic: 'Klassische Ansicht', mSpotify: 'Spotify-Ansicht', mNewPlaylist: 'Neue Playlist erstellen',
-      copyLink: 'Link kopieren', linkCopied: 'Link kopiert', shareNative: 'Teilen …', shareQr: 'QR-Code anzeigen', shareQrHide: 'QR-Code ausblenden', shareQrHint: 'Die andere Person scannt den Code mit der Handy-Kamera. Der Link öffnet die Jellyfin-Webseite im Browser (Anmeldung nötig).', shareQrFail: 'Der Link ist für einen QR-Code zu lang.',
+      copyLink: 'Link kopieren', linkCopied: 'Link kopiert', shareNative: 'Teilen …', shareQr: 'QR-Code anzeigen', shareQrHide: 'QR-Code ausblenden', shareQrHint: 'Die andere Person scannt den Code mit der Handy-Kamera. Der Link öffnet die Jellyfin-Webseite im Browser (Anmeldung nötig).', shareQrFail: 'Der Link ist für einen QR-Code zu lang. Kopiere ihn stattdessen.',
       shareHint: 'Den Link können nur Personen öffnen, die Zugriff auf die Playlist haben. Gib den Zugriff unten frei.',
       shareLinkTrack: 'Der Link öffnet das Album des Titels.', sharePeople: 'Personen mit Zugriff',
       detailsTitle: 'Details bearbeiten', nameLabel: 'Name', descLabel: 'Beschreibung', descPh: 'Beschreibung hinzufügen',
-      chooseImage: 'Bild auswählen', removeImage: 'Bild entfernen', coverSaved: 'Cover gespeichert', coverRemoved: 'Cover entfernt', coverFailed: 'Cover konnte nicht gespeichert werden',
-      coverHint: 'Ohne eigenes Bild entsteht das Cover aus vier Alben-Covern der Titel.', detailsSaved: 'Gespeichert', detailsFailed: 'Speichern fehlgeschlagen',
-      deleteTitle: 'Playlist löschen?', deleteText: 'Die Playlist „{0}“ wird gelöscht. Die Titel selbst bleiben in deiner Bibliothek erhalten.', deleted: 'Playlist gelöscht', deleteFailed: 'Löschen fehlgeschlagen',
+      chooseImage: 'Bild auswählen', removeImage: 'Bild entfernen', coverSaved: 'Cover gespeichert', coverRemoved: 'Cover entfernt', coverFailed: 'Cover konnte nicht gespeichert werden. Versuche es mit einem anderen Bild.',
+      coverHint: 'Ohne eigenes Bild entsteht das Cover aus vier Alben-Covern der Titel.', detailsSaved: 'Gespeichert', detailsFailed: 'Speichern fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
+      deleteTitle: 'Playlist löschen?', deleteText: 'Die Playlist „{0}“ wird gelöscht. Die Titel selbst bleiben in deiner Bibliothek erhalten.', deleted: 'Playlist gelöscht', deleteFailed: 'Löschen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
       dlTitle: 'Playlist herunterladen', dlText: 'Alle Titel werden als ZIP-Datei auf dein Gerät geladen und lassen sich dort mit jeder Musik-App abspielen. Vorausgesetzt ist die Berechtigung zum Herunterladen.',
       dlStart: 'ZIP herunterladen', dlStarted: 'Download gestartet',
-      editTitle: 'Playlist bearbeiten', moveUp: 'Nach oben', moveDown: 'Nach unten', dragHandle: 'Ziehen zum Verschieben', removeTrack: 'Entfernen', editFailed: 'Änderung fehlgeschlagen',
-      addSongsTitle: 'Titel hinzufügen', searchSongsPh: 'Titel, Alben oder Künstler suchen', added: 'Hinzugefügt', addFailed: 'Hinzufügen fehlgeschlagen',
-      addToTitle: 'Zu Playlist hinzufügen', addedTo: 'Zu „{0}“ hinzugefügt', wrongName: 'Falsche Aufnahmen', mWrong: 'Falsche Aufnahme merken', wrongHave: 'Steht schon in „{0}“', playlistCreated: 'Playlist „{0}“ erstellt', createFailed: 'Erstellen fehlgeschlagen',
-      newPlaylistPh: 'Name der neuen Playlist', createPlaylist: 'Erstellen', toJam: 'Zur Jam-Warteschlange', jamUpNext: 'Als Nächstes', jamAddedBy: 'Hinzugefügt von {0}', jamViewOnly: 'Der Jam läuft auf einem anderen Gerät. Zum Mithören öffne den Jam und tippe auf „Hier mithören“.', jamAdded: 'Zur Jam hinzugefügt', jamFailed: 'Jam: Aktion fehlgeschlagen',
-      queued: 'Zur Warteschlange hinzugefügt', playFailed: 'Wiedergabe konnte nicht gestartet werden', playNoStart: 'Der Titel startet nicht. Verbindung prüfen, App neu öffnen oder Diagnose im Menü ansehen.', left: 'Aus deiner Bibliothek entfernt', leaveFailed: 'Entfernen fehlgeschlagen',
-      madePrivate: 'Playlist ist jetzt privat', madePublic: 'Playlist ist jetzt öffentlich', visibilityFailed: 'Umstellen fehlgeschlagen',
+      editTitle: 'Playlist bearbeiten', moveUp: 'Nach oben', moveDown: 'Nach unten', dragHandle: 'Ziehen zum Verschieben', removeTrack: 'Entfernen', editFailed: 'Änderung fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
+      addSongsTitle: 'Titel hinzufügen', searchSongsPh: 'Titel, Alben oder Künstler suchen', added: 'Hinzugefügt', addFailed: 'Hinzufügen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
+      addToTitle: 'Zu Playlist hinzufügen', addedTo: 'Zu „{0}“ hinzugefügt', wrongName: 'Falsche Aufnahmen', mWrong: 'Falsche Aufnahme merken', wrongHave: 'Steht schon in „{0}“', playlistCreated: 'Playlist „{0}“ erstellt', createFailed: 'Erstellen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
+      newPlaylistPh: 'Name der neuen Playlist', createPlaylist: 'Erstellen', toJam: 'Zur Jam-Warteschlange', jamUpNext: 'Als Nächstes', jamAddedBy: 'Hinzugefügt von {0}', jamViewOnly: 'Der Jam läuft auf einem anderen Gerät. Zum Mithören öffne den Jam und tippe auf „Hier mithören“.', jamAdded: 'Zur Jam hinzugefügt', jamFailed: 'Jam: Aktion fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
+      queued: 'Zur Warteschlange hinzugefügt', playFailed: 'Wiedergabe konnte nicht gestartet werden. Tippe noch einmal auf Play.', playNoStart: 'Der Titel startet nicht. Verbindung prüfen, App neu öffnen oder Diagnose im Menü ansehen.', left: 'Aus deiner Bibliothek entfernt', leaveFailed: 'Entfernen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
+      madePrivate: 'Playlist ist jetzt privat', madePublic: 'Playlist ist jetzt öffentlich', visibilityFailed: 'Umstellen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
       searchPh: 'Was möchtest du hören?', searchHint: 'Suche nach Titeln, Alben, Künstlern und Playlists.', noResults: 'Keine Treffer für „{0}“.',
       loadMore: 'Mehr laden', libSortRecent: 'Zuletzt', libSortCustom: 'Eigene Reihenfolge', libDragHint: 'Zeilen ziehen oder Alt + Pfeil hoch/runter drücken, um sie zu verschieben.', libSortAlpha: 'A–Z', libSortHint: 'Sortierung und Ansicht', libPlaylists: 'Playlists', libAlbums: 'Alben', libArtists: 'Künstler', yourLibrary: 'Deine Bibliothek',
       nowPlaying: 'Wiedergabe', queue: 'Warteschlange', queueEmpty: 'Die Warteschlange ist leer.', speedTitle: 'Geschwindigkeit', speedNormal: 'Normal',
       volume: 'Lautstärke', repeat: 'Wiederholen', repeatOne: 'Titel wiederholen', repeatOff: 'Wiederholen aus', noPlayer: 'Es läuft gerade nichts.',
       infoTitle: 'Songinfos', iTitle: 'Titel', iArtist: 'Künstler', iAlbum: 'Album', iYear: 'Jahr', iLength: 'Länge', iFormat: 'Format', iBitrate: 'Bitrate',
-      iSampleRate: 'Abtastrate', iSize: 'Größe', iGenre: 'Genre', iTrack: 'Titelnummer', radioFailed: 'Song-Radio nicht verfügbar', radioMusicOnly: 'Song-Radio gibt es nur für Musik.',
+      iSampleRate: 'Abtastrate', iSize: 'Größe', iGenre: 'Genre', iTrack: 'Titelnummer', radioFailed: 'Song-Radio nicht verfügbar. Versuche es mit einem anderen Titel.', radioMusicOnly: 'Song-Radio gibt es nur für Musik.',
       pickArtist: 'Künstler*in wählen', hours: 'Std.', minutes: 'Min.', seconds: 'Sek.', byOwner: 'von {0}'
     },
     en: {
@@ -188,7 +189,7 @@
       greetMorning: 'Good morning', greetDay: 'Good afternoon', greetEvening: 'Good evening',
       liked: 'Liked Songs', yourPlaylists: 'Your playlists', sharedPlaylists: 'Shared with you', recentlyPlayed: 'Recently played',
       recentlyAdded: 'Recently added', newPlaylist: 'New playlist', latestEpisodes: 'Latest episodes', shows: 'Shows',
-      audiobooksShelf: 'Audiobooks', loading: 'Loading …', loadFailed: 'Loading failed.', retry: 'Try again', nothingYet: 'Nothing here yet.',
+      audiobooksShelf: 'Audiobooks', loading: 'Loading …', loadFailed: 'Loading failed. Check the connection and try again.', retry: 'Try again', nothingYet: 'Nothing here yet.',
       noPodcastLib: 'No podcast library found. Libraries whose name contains "{0}" show up here (configurable in the plugin settings).',
       noAudiobookLib: 'No audiobook library found. Libraries whose name contains "{0}" show up here (configurable in the plugin settings).',
       noPlaylistsYet: 'You have no playlists yet. Create your first one.',
@@ -203,27 +204,27 @@
       mAddToPlaylist: 'Add to playlist', mEditMeta: 'Edit metadata', mDeleteFile: 'Delete file', delFileTitle: 'Delete file?', delFileText: '"{0}" will be deleted from the server, including the file on disk. This cannot be undone.', delAlbumText: 'The album "{0}" and all its tracks will be deleted from the server, including the files on disk. This cannot be undone.', delFileDone: 'Deleted', delNoRight: 'No permission to delete this item', editSaved: 'Saved', editNoImg: 'Remove image', fArtists: 'Artists (separate with ;)', fAlbum: 'Album', fAlbumArtists: 'Album artists (separate with ;)', fIndex: 'Track number', fDisc: 'Disc number', fYear: 'Year', fGenres: 'Genres (separate with ;)', mRemoveFromPlaylist: 'Remove from this playlist', mAlbum: 'Go to album', mArtist: 'Go to artist',
       mSpeed: 'Change speed', mRadio: 'Go to song radio', mInfo: 'Song info', mUnlike: 'Remove from Liked Songs', mLike: 'Add to Liked Songs',
       mClassic: 'Classic view', mSpotify: 'Spotify view', mNewPlaylist: 'Create new playlist',
-      copyLink: 'Copy link', linkCopied: 'Link copied', shareNative: 'Share …', shareQr: 'Show QR code', shareQrHide: 'Hide QR code', shareQrHint: 'The other person scans the code with their phone camera. The link opens the Jellyfin web page in the browser (sign-in required).', shareQrFail: 'The link is too long for a QR code.',
+      copyLink: 'Copy link', linkCopied: 'Link copied', shareNative: 'Share …', shareQr: 'Show QR code', shareQrHide: 'Hide QR code', shareQrHint: 'The other person scans the code with their phone camera. The link opens the Jellyfin web page in the browser (sign-in required).', shareQrFail: 'The link is too long for a QR code. Copy it instead.',
       shareHint: 'Only people with access to the playlist can open the link. Grant access below.',
       shareLinkTrack: 'The link opens the album of the track.', sharePeople: 'People with access',
       detailsTitle: 'Edit details', nameLabel: 'Name', descLabel: 'Description', descPh: 'Add a description',
-      chooseImage: 'Choose image', removeImage: 'Remove image', coverSaved: 'Cover saved', coverRemoved: 'Cover removed', coverFailed: 'Could not save the cover',
-      coverHint: 'Without your own image the cover is built from four album covers.', detailsSaved: 'Saved', detailsFailed: 'Could not save',
-      deleteTitle: 'Delete playlist?', deleteText: 'The playlist "{0}" will be deleted. The tracks themselves stay in your library.', deleted: 'Playlist deleted', deleteFailed: 'Could not delete',
+      chooseImage: 'Choose image', removeImage: 'Remove image', coverSaved: 'Cover saved', coverRemoved: 'Cover removed', coverFailed: 'Could not save the cover. Try a different picture.',
+      coverHint: 'Without your own image the cover is built from four album covers.', detailsSaved: 'Saved', detailsFailed: 'Could not save. Check the connection and try again.',
+      deleteTitle: 'Delete playlist?', deleteText: 'The playlist "{0}" will be deleted. The tracks themselves stay in your library.', deleted: 'Playlist deleted', deleteFailed: 'Could not delete. Check the connection and try again.',
       dlTitle: 'Download playlist', dlText: 'All tracks are downloaded to your device as a ZIP file and can be played there with any music app. You need the permission to download.',
       dlStart: 'Download ZIP', dlStarted: 'Download started',
-      editTitle: 'Edit playlist', moveUp: 'Move up', moveDown: 'Move down', dragHandle: 'Drag to move', removeTrack: 'Remove', editFailed: 'Change failed',
-      addSongsTitle: 'Add tracks', searchSongsPh: 'Search tracks, albums or artists', added: 'Added', addFailed: 'Could not add',
-      addToTitle: 'Add to playlist', addedTo: 'Added to "{0}"', wrongName: 'Wrong recordings', mWrong: 'Mark as wrong recording', wrongHave: 'Already in "{0}"', playlistCreated: 'Playlist "{0}" created', createFailed: 'Could not create',
-      newPlaylistPh: 'Name of the new playlist', createPlaylist: 'Create', toJam: 'Add to Jam queue', jamUpNext: 'Up next', jamAddedBy: 'Added by {0}', jamViewOnly: 'The Jam is playing on another device. To listen along, open the Jam and tap “Listen here”.', jamAdded: 'Added to the Jam', jamFailed: 'Jam: action failed',
-      queued: 'Added to queue', playFailed: 'Playback could not be started', playNoStart: 'The track does not start. Check the connection, reopen the app or see Diagnostics in the menu.', left: 'Removed from your library', leaveFailed: 'Could not remove',
-      madePrivate: 'Playlist is now private', madePublic: 'Playlist is now public', visibilityFailed: 'Could not change',
+      editTitle: 'Edit playlist', moveUp: 'Move up', moveDown: 'Move down', dragHandle: 'Drag to move', removeTrack: 'Remove', editFailed: 'Change failed. Check the connection and try again.',
+      addSongsTitle: 'Add tracks', searchSongsPh: 'Search tracks, albums or artists', added: 'Added', addFailed: 'Could not add. Check the connection and try again.',
+      addToTitle: 'Add to playlist', addedTo: 'Added to "{0}"', wrongName: 'Wrong recordings', mWrong: 'Mark as wrong recording', wrongHave: 'Already in "{0}"', playlistCreated: 'Playlist "{0}" created', createFailed: 'Could not create. Check the connection and try again.',
+      newPlaylistPh: 'Name of the new playlist', createPlaylist: 'Create', toJam: 'Add to Jam queue', jamUpNext: 'Up next', jamAddedBy: 'Added by {0}', jamViewOnly: 'The Jam is playing on another device. To listen along, open the Jam and tap “Listen here”.', jamAdded: 'Added to the Jam', jamFailed: 'Jam: action failed. Check the connection and try again.',
+      queued: 'Added to queue', playFailed: 'Playback could not be started. Tap play again.', playNoStart: 'The track does not start. Check the connection, reopen the app or see Diagnostics in the menu.', left: 'Removed from your library', leaveFailed: 'Could not remove. Check the connection and try again.',
+      madePrivate: 'Playlist is now private', madePublic: 'Playlist is now public', visibilityFailed: 'Could not change. Check the connection and try again.',
       searchPh: 'What do you want to listen to?', searchHint: 'Search for tracks, albums, artists and playlists.', noResults: 'No results for "{0}".',
       loadMore: 'Load more', libSortRecent: 'Recents', libSortCustom: 'Custom order', libDragHint: 'Drag rows or press Alt + Arrow up/down to move them.', libSortAlpha: 'A–Z', libSortHint: 'Sort order and view', libPlaylists: 'Playlists', libAlbums: 'Albums', libArtists: 'Artists', yourLibrary: 'Your library',
       nowPlaying: 'Now playing', queue: 'Queue', queueEmpty: 'The queue is empty.', speedTitle: 'Speed', speedNormal: 'Normal',
       volume: 'Volume', repeat: 'Repeat', repeatOne: 'Repeat track', repeatOff: 'Repeat off', noPlayer: 'Nothing is playing.',
       infoTitle: 'Song info', iTitle: 'Title', iArtist: 'Artist', iAlbum: 'Album', iYear: 'Year', iLength: 'Length', iFormat: 'Format', iBitrate: 'Bitrate',
-      iSampleRate: 'Sample rate', iSize: 'Size', iGenre: 'Genre', iTrack: 'Track number', radioFailed: 'Song radio not available', radioMusicOnly: 'Song radio is only available for music.',
+      iSampleRate: 'Sample rate', iSize: 'Size', iGenre: 'Genre', iTrack: 'Track number', radioFailed: 'Song radio not available. Try another track.', radioMusicOnly: 'Song radio is only available for music.',
       pickArtist: 'Choose artist', hours: 'hr', minutes: 'min', seconds: 'sec', byOwner: 'by {0}'
     }
   };
@@ -796,20 +797,20 @@
   (function () {
     var extra = {
       de: {
-        logTitle: 'Protokoll', logMenu: 'Protokoll (Fehlersuche)', perfMenu: 'Leistung', perfLoadFail: 'Die Leistungsansicht konnte nicht geladen werden.',
+        logTitle: 'Protokoll', logMenu: 'Protokoll (Fehlersuche)', perfMenu: 'Leistung', perfLoadFail: 'Die Leistungsansicht konnte nicht geladen werden. Lade die Seite neu.',
         logIntro: 'Hier werden technische Ereignisse aufgezeichnet (Abspielen, Weiter hören, Verbindung, Fehler), damit sich Probleme nachvollziehen lassen. Gespeichert wird nur für dein Konto in deinen Anzeige-Einstellungen auf dem Jellyfin-Server, höchstens 400 Zeilen und 14 Tage. Passwörter, Zugangsschlüssel und Server-Adressen werden nie gespeichert. Andere Benutzer sehen dein Protokoll nicht; wer den Server verwaltet, hat technisch wie bei allen Einstellungen Zugriff auf die Daten.',
         logOn: 'Aufzeichnen: an', logOff: 'Aufzeichnen: aus', logRefresh: 'Aktualisieren', logCopy: 'Kopieren', logClear: 'Löschen',
         logCopied: 'Protokoll kopiert', logCleared: 'Protokoll gelöscht', logEmpty: 'Noch keine Einträge.', logBusy: 'Lade …', logLoadFailed: 'Das gespeicherte Protokoll konnte nicht gelesen werden. Angezeigt werden nur die Einträge dieser Sitzung.',
-        logReset: 'Wiedergabe zurücksetzen', logResetDone: 'Wiedergabe dieses Geräts zurückgesetzt', logResetFailed: 'Zurücksetzen hat nicht geklappt',
+        logReset: 'Wiedergabe zurücksetzen', logResetDone: 'Wiedergabe dieses Geräts zurückgesetzt', logResetFailed: 'Zurücksetzen hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.',
         logForget: 'Weiter-hören-Stand löschen', logForgot: 'Weiter-hören-Stand gelöscht',
         logRecoverHint: 'Hängt ein Titel? „Wiedergabe zurücksetzen“ stoppt die Sitzung dieses Geräts; „Weiter-hören-Stand löschen“ entfernt den gemerkten Titel.'
       },
       en: {
-        logTitle: 'Log', logMenu: 'Log (troubleshooting)', perfMenu: 'Performance', perfLoadFail: 'Could not load the performance view.',
+        logTitle: 'Log', logMenu: 'Log (troubleshooting)', perfMenu: 'Performance', perfLoadFail: 'Could not load the performance view. Reload the page.',
         logIntro: 'Technical events (playback, resume, connection, errors) are recorded here so problems can be traced. They are stored only for your account, in your display preferences on the Jellyfin server, at most 400 lines and 14 days. Passwords, access keys and server addresses are never stored. Other users cannot see your log; whoever administers the server can technically access the data, as with all settings.',
         logOn: 'Recording: on', logOff: 'Recording: off', logRefresh: 'Refresh', logCopy: 'Copy', logClear: 'Delete',
         logCopied: 'Log copied', logCleared: 'Log deleted', logEmpty: 'No entries yet.', logBusy: 'Loading …', logLoadFailed: 'The saved log could not be read. Only this session’s entries are shown.',
-        logReset: 'Reset playback', logResetDone: 'Playback on this device was reset', logResetFailed: 'Reset did not work',
+        logReset: 'Reset playback', logResetDone: 'Playback on this device was reset', logResetFailed: 'Reset did not work. Check the connection and try again.',
         logForget: 'Delete resume point', logForgot: 'Resume point deleted',
         logRecoverHint: 'A track stuck? “Reset playback” stops this device’s session; “Delete resume point” removes the remembered track.'
       }
@@ -862,7 +863,7 @@
       Object.keys(cp || {}).forEach(function (k) { if (k.indexOf('ml_') === 0 && cp[k] != null) map[k] = String(cp[k]); });
       return map;
     }
-    function setOnLocal(v) { on = !!v; try { window.localStorage.setItem('ml.log.on', on ? '1' : '0'); } catch (e) { /* nur diese Sitzung */ } if (!on) pend = []; }
+    function setOnLocal(v) { on = !!v; try { window.localStorage.setItem('ml.log.on', on ? '1' : '0'); } catch (e) { /* nur diese Sitzung */ } ML.wsLog(on); if (!on) pend = []; }
     function flush() {
       clearTimeout(timer); timer = null;
       if (!on || !pend.length) return Promise.resolve();
@@ -3140,6 +3141,7 @@
     function submit() {
       var name = input.value.trim();
       if (!name) { input.focus(); return; }
+      if (make.disabled) return;   // laeuft schon (Enter oder zweites Tippen)
       make.disabled = true;
       createPlaylistWith(name, ids || []).then(function (pid) {
         ui.close(); toast(t('playlistCreated', name));
@@ -4052,11 +4054,12 @@
       loadP = Promise.all([D.allTracks(), D.allColls()]).then(function (r) {
         if (user !== D.owner()) return;   // inzwischen anderes Konto
         if (D.takeNoSpace()) toast(t('offMoveNoSpace'));
-        have = {}; single = {}; r[0].forEach(function (x) { have[x.id] = x.size || 0; if (x.explicit) single[x.id] = true; });
-        colls = {}; r[1].forEach(function (c) { colls[c.key] = c; });
+        // unvollstaendige Eintraege duerfen die Ansicht nicht stoppen
+        have = {}; single = {}; r[0].forEach(function (x) { if (!x || !x.id) return; have[x.id] = x.size || 0; if (x.explicit) single[x.id] = true; });
+        colls = {}; r[1].forEach(function (c) { if (!c || !c.key) return; if (!Array.isArray(c.ids)) c.ids = []; colls[c.key] = c; });
         emit();
         setTimeout(backfillLyrics, 4000);
-      }, function () { loadP = null; });
+      }, function (e) { loadP = null; ML.dlog('Offline-Speicher nicht lesbar: ' + (e && e.message)); });
       return loadP;
     }
     function quality() { try { return window.localStorage.getItem('ml.offq') === 'mp3' ? 'mp3' : 'orig'; } catch (e) { return 'orig'; } }
@@ -4288,7 +4291,9 @@
     };
   })();
   OFF.watch();
-  setInterval(background('Konto-Wechsel prüfen', 2000, OFF.watch), 2000);
+  ML.every(background('Konto-Wechsel prüfen', 2000, OFF.watch), 2000);
+  ML.onWake(OFF.watch);
+  ML.busy(function () { return OFFPLAY.active() && !!OFFPLAY.audio() && !OFFPLAY.audio().paused; });
 
   /* ---------- Download ---------- */
   function startDownload(url, filename, title, itemId) {
@@ -4876,7 +4881,7 @@
         aboutArtist: 'Über den Künstler', artistPage: 'Künstlerseite', albumsCount1: '1 Album', albumsCountN: '{0} Alben',
         devices: 'Geräte', thisDevice: 'Dieses Gerät', deviceIdle: 'Bereit', devicePlaying: 'Spielt: {0}', deviceActive: 'Aktives Gerät',
         devicesNone: 'Keine weiteren Geräte gefunden. Melde dich auf einem anderen Gerät mit diesem Konto an und öffne Jellyfin.',
-        deviceSwitched: 'Wiedergabe auf „{0}“', deviceFailed: 'Wechsel fehlgeschlagen', deviceSwitching: 'Wird übertragen …', remoteIdle: 'Nichts wird abgespielt', remoteIdleHint: 'Verbunden mit „{0}“ – zum Wechseln Geräte antippen', devicesLoading: 'Suche Geräte …',
+        deviceSwitched: 'Wiedergabe auf „{0}“', deviceFailed: 'Wechsel fehlgeschlagen. Prüfe, ob das Gerät eingeschaltet und verbunden ist.', deviceSwitching: 'Wird übertragen …', remoteIdle: 'Nichts wird abgespielt', remoteIdleHint: 'Verbunden mit „{0}“ – zum Wechseln Geräte antippen', devicesLoading: 'Suche Geräte …',
         deviceNote: 'Lautsprecher und Bluetooth dieses Geräts stellst du in den Systemeinstellungen des Geräts ein.',
         connectedTo: 'Auf {0}', devicePick: 'Wiedergabegerät wählen',
         lyrics: 'Songtext', lyricsNone: 'Kein Songtext vorhanden. Lege eine .lrc- oder .txt-Datei mit exakt dem gleichen Namen wie die Musikdatei in deren Ordner.',
@@ -4901,7 +4906,7 @@
         aboutArtist: 'About the artist', artistPage: 'Artist page', albumsCount1: '1 album', albumsCountN: '{0} albums',
         devices: 'Devices', thisDevice: 'This device', deviceIdle: 'Ready', devicePlaying: 'Playing: {0}', deviceActive: 'Active device',
         devicesNone: 'No other devices found. Sign in with this account on another device and open Jellyfin.',
-        deviceSwitched: 'Playing on "{0}"', deviceFailed: 'Could not switch', deviceSwitching: 'Switching …', remoteIdle: 'Nothing is playing', remoteIdleHint: 'Connected to "{0}" - tap devices to switch', devicesLoading: 'Looking for devices …',
+        deviceSwitched: 'Playing on "{0}"', deviceFailed: 'Could not switch. Check that the device is on and connected.', deviceSwitching: 'Switching …', remoteIdle: 'Nothing is playing', remoteIdleHint: 'Connected to "{0}" - tap devices to switch', devicesLoading: 'Looking for devices …',
         deviceNote: 'Speakers and Bluetooth of this device are chosen in the system settings of the device.',
         connectedTo: 'On {0}', devicePick: 'Choose playback device',
         lyrics: 'Lyrics', lyricsNone: 'No lyrics available. Put a .lrc or .txt file with exactly the same name as the music file in its folder.',
@@ -4921,7 +4926,7 @@
       de: {
         shareLinkWarn: 'Hinweis: Diese Adresse sieht nicht wie eine öffentliche Internetadresse aus. Messenger wie WhatsApp zeigen solche Links oft nicht als anklickbar an. Trage in den Plugin-Einstellungen unter „Link-Adresse“ die öffentliche Adresse deines Servers ein (z. B. https://musik.deinedomain.de).',
         copyManual: 'Kopieren nicht möglich – bitte den markierten Link von Hand kopieren',
-        likedAdded: 'Zu Lieblingssongs hinzugefügt', likedRemoved: 'Aus Lieblingssongs entfernt', likedFailed: 'Herz konnte nicht gespeichert werden',
+        likedAdded: 'Zu Lieblingssongs hinzugefügt', likedRemoved: 'Aus Lieblingssongs entfernt', likedFailed: 'Herz konnte nicht gespeichert werden. Prüfe die Verbindung und versuche es noch einmal.',
         emptyLiked: 'Tippe bei einem Titel auf das Herz, dann erscheint er hier.',
         likedHint: 'Playlist • {0}',
         colNum: '#', colTitle: 'Titel', colAlbum: 'Album', colDuration: 'Dauer', colAdded: 'Hinzugefügt am',
@@ -4936,7 +4941,7 @@
       en: {
         shareLinkWarn: 'Note: this address does not look like a public internet address. Messengers such as WhatsApp often do not make such links clickable. Enter the public address of your server under "Link address" in the plugin settings (e.g. https://music.yourdomain.com).',
         copyManual: 'Copy failed – please copy the selected link by hand',
-        likedAdded: 'Added to Liked Songs', likedRemoved: 'Removed from Liked Songs', likedFailed: 'Could not save the heart',
+        likedAdded: 'Added to Liked Songs', likedRemoved: 'Removed from Liked Songs', likedFailed: 'Could not save the heart. Check the connection and try again.',
         emptyLiked: 'Tap the heart on a track and it will show up here.',
         likedHint: 'Playlist • {0}',
         colNum: '#', colTitle: 'Title', colAlbum: 'Album', colDuration: 'Length', colAdded: 'Date added',
@@ -7400,12 +7405,12 @@
         spFailLink: 'Die Spotify-Seite konnte nicht gelesen werden ({0}). Füge stattdessen die Titel ein oder lade eine Datei.',
         spFailParse: 'In der Spotify-Seite wurden keine Titel gefunden. Füge stattdessen die Titel ein oder lade eine Datei.',
         spOnlyLinks: 'Einzelne Titel-Links kann ich nicht auflösen. Füge den Playlist-Link oder die Titel mit Namen ein.',
-        spNothing: 'Es wurden keine Titel erkannt.', spLibFail: 'Die Bibliothek konnte nicht gelesen werden.',
+        spNothing: 'Es wurden keine Titel erkannt.', spLibFail: 'Die Bibliothek konnte nicht gelesen werden. Prüfe die Verbindung und versuche es noch einmal.',
         spFound: '{0} von {1} Titeln in deiner Bibliothek gefunden', spCover: 'Cover von Spotify übernehmen',
         spSure: 'gefunden', spMaybe: 'ähnlich', spNone: 'nicht verfügbar', spDup: 'doppelt', spFoundAs: 'Gefunden als: {0}',
         spCreate: 'Playlist erstellen ({0})', spTable: 'Tabelle (CSV)', spCreated: 'Playlist „{0}“ mit {1} Titeln erstellt',
-        spCreateFail: 'Die Playlist konnte nicht erstellt werden.', spCoverFail: 'Das Cover konnte nicht übernommen werden.',
-        spDescFail: 'Die Beschreibung konnte nicht gespeichert werden.',
+        spCreateFail: 'Die Playlist konnte nicht erstellt werden. Prüfe die Verbindung und versuche es noch einmal.', spCoverFail: 'Das Cover konnte nicht übernommen werden. Du kannst es in der Playlist selbst wählen.',
+        spDescFail: 'Die Beschreibung konnte nicht gespeichert werden. Du kannst sie in der Playlist selbst eintragen.',
         spOffline: 'Der Import braucht eine Verbindung zum Server.', spBack: 'Zurück', spFile: 'Datei konnte nicht gelesen werden.',
         spSearching: 'Fehlende Titel werden gesucht …',
         spResolving: 'Titel werden bei Spotify gelesen … {0} von {1}', spResolveFail: '{0} Titel konnten bei Spotify nicht gelesen werden.',
@@ -7419,11 +7424,11 @@
         spSecNote: 'Titel aus Spotify, die (noch) nicht in deiner Bibliothek sind. Kommen sie dazu, kannst du die Playlist aktualisieren.',
         spUpd: 'Jetzt aktualisieren', spChecking: 'Bibliothek wird geprüft …', spUpdTitle: 'Neue Treffer', spUpdFound: '{0} neue Treffer in deiner Bibliothek',
         spUpdAdd: 'Hinzufügen ({0})', spUpdDone: '{0} neue Titel zur Playlist hinzugefügt', spUpdNone: 'Nichts Neues. Fehlend: {0}.',
-        spUpdNoneAll: 'Nichts Neues, die Playlist ist vollständig.', spUpdFail: 'Die Playlist konnte nicht aktualisiert werden.', spFromSpotify: '{0} neue Titel aus Spotify',
+        spUpdNoneAll: 'Nichts Neues, die Playlist ist vollständig.', spUpdFail: 'Die Playlist konnte nicht aktualisiert werden. Prüfe die Verbindung und versuche es noch einmal.', spFromSpotify: '{0} neue Titel aus Spotify',
         spAuto: 'Automatisch aktualisieren', spAutoNote: 'Beim Öffnen von Music Look wird höchstens einmal täglich geprüft, ob fehlende Titel inzwischen da sind. Sichere Treffer kommen dann von selbst in die Playlist.',
         spAutoAdded: '„{1}“: {0} neue Titel hinzugefügt', spLast: 'Zuletzt geprüft: {0}', spNever: 'noch nie',
         spLink: 'Verknüpfen', spLinkTitle: 'Titel verknüpfen', spLinkIntro: 'Suche den passenden Titel in deiner Bibliothek. Die Verknüpfung wird gemerkt und gilt für alle deine Playlists.',
-        spLinkFor: 'Spotify: {0}', spLinkDone: 'Verknüpft: {0}', spLinkFail: 'Die Verknüpfung konnte nicht gespeichert werden.', spLinkAdded: 'Verknüpft und zur Playlist hinzugefügt',
+        spLinkFor: 'Spotify: {0}', spLinkDone: 'Verknüpft: {0}', spLinkFail: 'Die Verknüpfung konnte nicht gespeichert werden. Prüfe die Verbindung und versuche es noch einmal.', spLinkAdded: 'Verknüpft und zur Playlist hinzugefügt',
         spLinkMine: 'Verknüpft', spUnlink: 'Verknüpfung lösen',
         spRemoveOpt: 'Nicht mehr bei Spotify: {0} Titel aus der Playlist entfernen', spOrderOpt: 'Reihenfolge wie bei Spotify herstellen',
         spApply: 'Übernehmen', spRemoved: '{0} Titel entfernt', spReordered: 'Reihenfolge angepasst', spOrdering: 'Reihenfolge wird angepasst … {0} von {1}',
@@ -7437,12 +7442,12 @@
         spFailLink: 'The Spotify page could not be read ({0}). Paste the tracks instead or load a file.',
         spFailParse: 'No tracks were found in the Spotify page. Paste the tracks instead or load a file.',
         spOnlyLinks: 'I cannot resolve single track links. Paste the playlist link or the tracks with their names.',
-        spNothing: 'No tracks were recognised.', spLibFail: 'The library could not be read.',
+        spNothing: 'No tracks were recognised.', spLibFail: 'The library could not be read. Check the connection and try again.',
         spFound: '{0} of {1} tracks found in your library', spCover: 'Use the Spotify cover',
         spSure: 'found', spMaybe: 'similar', spNone: 'not available', spDup: 'duplicate', spFoundAs: 'Found as: {0}',
         spCreate: 'Create playlist ({0})', spTable: 'Table (CSV)', spCreated: 'Playlist “{0}” created with {1} tracks',
-        spCreateFail: 'The playlist could not be created.', spCoverFail: 'The cover could not be applied.',
-        spDescFail: 'The description could not be saved.',
+        spCreateFail: 'The playlist could not be created. Check the connection and try again.', spCoverFail: 'The cover could not be applied. You can choose it in the playlist.',
+        spDescFail: 'The description could not be saved. You can enter it in the playlist.',
         spOffline: 'The import needs a connection to the server.', spBack: 'Back', spFile: 'The file could not be read.',
         spSearching: 'Searching for missing tracks …',
         spResolving: 'Reading tracks from Spotify … {0} of {1}', spResolveFail: '{0} tracks could not be read from Spotify.',
@@ -7456,11 +7461,11 @@
         spSecNote: 'Tracks from Spotify that are not (yet) in your library. Once they are, you can update the playlist.',
         spUpd: 'Update now', spChecking: 'Checking the library …', spUpdTitle: 'New matches', spUpdFound: '{0} new matches in your library',
         spUpdAdd: 'Add ({0})', spUpdDone: '{0} new tracks added to the playlist', spUpdNone: 'Nothing new. Missing: {0}.',
-        spUpdNoneAll: 'Nothing new, the playlist is complete.', spUpdFail: 'The playlist could not be updated.', spFromSpotify: '{0} new tracks from Spotify',
+        spUpdNoneAll: 'Nothing new, the playlist is complete.', spUpdFail: 'The playlist could not be updated. Check the connection and try again.', spFromSpotify: '{0} new tracks from Spotify',
         spAuto: 'Update automatically', spAutoNote: 'When Music Look is opened, it checks at most once a day whether missing tracks have arrived. Sure matches are added to the playlist by themselves.',
         spAutoAdded: '“{1}”: {0} new tracks added', spLast: 'Last checked: {0}', spNever: 'never',
         spLink: 'Link', spLinkTitle: 'Link track', spLinkIntro: 'Search for the matching track in your library. The link is remembered and applies to all your playlists.',
-        spLinkFor: 'Spotify: {0}', spLinkDone: 'Linked: {0}', spLinkFail: 'The link could not be saved.', spLinkAdded: 'Linked and added to the playlist',
+        spLinkFor: 'Spotify: {0}', spLinkDone: 'Linked: {0}', spLinkFail: 'The link could not be saved. Check the connection and try again.', spLinkAdded: 'Linked and added to the playlist',
         spLinkMine: 'Linked', spUnlink: 'Remove link',
         spRemoveOpt: 'No longer on Spotify: remove {0} tracks from the playlist', spOrderOpt: 'Restore the Spotify order',
         spApply: 'Apply', spRemoved: '{0} tracks removed', spReordered: 'Order adjusted', spOrdering: 'Adjusting the order … {0} of {1}',
@@ -8382,14 +8387,14 @@
         m3uMenu: 'Als M3U-Datei speichern', m3uTitle: 'Als M3U-Datei speichern',
         m3uIntro: 'Die Datei enthält die Titel der Playlist mit ihren Dateipfaden auf dem Server (für andere Player). Damit die Pfade auf deinem Gerät stimmen, kannst du den Anfang ersetzen.',
         m3uFrom: 'Pfadanfang auf dem Server', m3uTo: 'Ersetzen durch (leer = relative Pfade)', m3uSave: 'Speichern', m3uReading: 'Titel werden gelesen …',
-        m3uNoPaths: 'Der Server liefert keine Dateipfade. Die Datei enthält dann nur Künstler und Titel.', m3uSaved: 'M3U-Datei gespeichert', m3uFail: 'Die Titel konnten nicht gelesen werden.',
+        m3uNoPaths: 'Der Server liefert keine Dateipfade. Die Datei enthält dann nur Künstler und Titel.', m3uSaved: 'M3U-Datei gespeichert', m3uFail: 'Die Titel konnten nicht gelesen werden. Prüfe die Verbindung und versuche es noch einmal.',
         m3uEmpty: 'Die Playlist ist leer.'
       },
       en: {
         m3uMenu: 'Save as M3U file', m3uTitle: 'Save as M3U file',
         m3uIntro: 'The file lists the playlist tracks with their file paths on the server (for other players). To make the paths fit your device, you can replace the beginning.',
         m3uFrom: 'Path start on the server', m3uTo: 'Replace with (empty = relative paths)', m3uSave: 'Save', m3uReading: 'Reading tracks …',
-        m3uNoPaths: 'The server does not provide file paths. The file then contains only artist and title.', m3uSaved: 'M3U file saved', m3uFail: 'The tracks could not be read.',
+        m3uNoPaths: 'The server does not provide file paths. The file then contains only artist and title.', m3uSaved: 'M3U file saved', m3uFail: 'The tracks could not be read. Check the connection and try again.',
         m3uEmpty: 'The playlist is empty.'
       }
     };
@@ -8737,7 +8742,7 @@
         previewBtn: 'Reinhören', previewTip: 'Hör in die Songs dieses Künstlers rein', previewStop: 'Vorschau stoppen ({0}/{1})',
         aliasMenu: 'Such-Aliasse', aliasTitle: 'Such-Aliasse', aliasIntro: 'Begriffe, die bei der Suche dasselbe bedeuten. Pro Zeile eine Gruppe, die Begriffe durch Komma getrennt, z. B. „drei ???, drei Fragezeichen“. Die Suche findet dann beide Schreibweisen, in beide Richtungen.', aliasPh: 'drei ???, drei Fragezeichen', aliasAdd: 'Alias hinzufügen', aliasSaved: 'Such-Aliasse gespeichert',
         dupDelTitle: 'Datei wirklich löschen?', dupDelWarn: 'Achtung: Damit löschst du die Musikdatei endgültig von der Festplatte des Servers. Das lässt sich nicht rückgängig machen.', dupThis: 'Wird gelöscht', dupKeep: 'Bleibt', dupSwitchDel: 'Stattdessen löschen', dupSwitchKeep: 'Doch behalten', dupDeleteN: '{0} Dateien löschen', durH: '{0} Std.', durM: '{0} Min.', durS: '{0} Sek.', delFileFolder: 'Datei gelöscht, dazu Cover und der leere Albumordner', delFilesDone: '{0} Dateien gelöscht', dupSize: 'Größe', dupLen: 'Länge', dupBit: 'Qualität', dupFmt: 'Format', dupDiff: 'Unterschiede (Bleibt ↔ Wird gelöscht):', dupNoDiff: 'Keine Unterschiede bei Größe, Länge und Qualität.',
-        dupCapped: 'Es werden nur die ersten {0} Gruppen angezeigt. Wähle mehr Merkmale, um die Liste einzugrenzen.', follow: 'Folgen', following: 'Folge ich', followOn: 'Du folgst jetzt {0}.', followOff: 'Du folgst {0} nicht mehr.', followFail: 'Folgen ist fehlgeschlagen.', shelfGone: 'Diese Ansicht gibt es nach dem Neuladen der Seite nicht mehr. Öffne die Reihe bitte noch einmal.',
+        dupCapped: 'Es werden nur die ersten {0} Gruppen angezeigt. Wähle mehr Merkmale, um die Liste einzugrenzen.', follow: 'Folgen', following: 'Folge ich', followOn: 'Du folgst jetzt {0}.', followOff: 'Du folgst {0} nicht mehr.', followFail: 'Folgen ist fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.', shelfGone: 'Diese Ansicht gibt es nach dem Neuladen der Seite nicht mehr. Öffne die Reihe bitte noch einmal.',
         smartTitle: 'Intelligente Playlists', smartLabel: 'Intelligente Playlist', smartNew: 'Neue intelligente Playlist', smartEdit: 'Regeln bearbeiten',
         smartIntro: 'Eine intelligente Playlist hat keine festen Titel, sondern Regeln. Bei jedem Öffnen sucht sie die passenden Titel in deiner Musik.',
         smartName: 'Name', smartNamePh: 'z. B. Ungehörte Rocksongs', smartGenres: 'Genres (ein Treffer genügt, keine Auswahl = alle)', smartYears: 'Erscheinungsjahr',
@@ -8745,7 +8750,7 @@
         stAll: 'Alle', stFav: 'Lieblingssongs', stNew: 'Noch nicht gehört', stPlayed: 'Schon gehört',
         soRandom: 'Zufällig', soAdded: 'Neu hinzugefügt', soPlays: 'Meistgespielt', soRecent: 'Zuletzt gespielt', soName: 'Name', soYear: 'Jahr (neu zuerst)',
         smartSave: 'Speichern', smartDelete: 'Löschen', smartDeleteText: '„{0}“ wird gelöscht. Deine Musik bleibt unverändert.', smartRefresh: 'Neu zusammenstellen',
-        smartToPlaylist: 'Als normale Playlist speichern', smartSaved: 'Gespeichert', smartSaveFail: 'Konnte nicht gespeichert werden.', smartDeleted: 'Gelöscht',
+        smartToPlaylist: 'Als normale Playlist speichern', smartSaved: 'Gespeichert', smartSaveFail: 'Konnte nicht gespeichert werden. Prüfe die Verbindung und versuche es noch einmal.', smartDeleted: 'Gelöscht',
         smartEmpty: 'Keine Titel passen zu diesen Regeln.', smartNone: 'Noch keine intelligente Playlist.', smartNeedName: 'Bitte einen Namen eingeben.',
         smartRule: 'Genre: {0}', smartRuleYears: 'Jahre: {0}', smartRuleNew: 'ungehört', smartRuleFav: 'Lieblingssongs', smartRulePlayed: 'schon gehört', smartRuleAll: 'ganze Bibliothek',
         smartPickGenres: 'Genres werden geladen …',
@@ -8761,7 +8766,7 @@
         statSkipLine: '{0}× übersprungen, {1}× zu Ende gehört', statSkipAfter: 'meist nach {0} s', statSkipEarly: 'oft schon in den ersten 10 s',
         statSkipOthersAll: 'Auch {0} von {1} anderen Konten überspringen ihn', statSkipOnlyYou: 'Nur du überspringst diesen Titel',
         statRecTitle: 'Hörverhalten aufzeichnen', statRecSub: 'Music Look merkt sich auf deinem Server, welche Titel du zu Ende hörst oder überspringst. Die Wiedergabezahlen von Jellyfin selbst bleiben davon unberührt.',
-        statDelete: 'Meine Hördaten löschen', statDeleteText: 'Alles, was Music Look über dein Hörverhalten gespeichert hat, wird gelöscht. Das lässt sich nicht rückgängig machen.', statDeleted: 'Hördaten gelöscht', statRecFail: 'Das hat nicht geklappt',
+        statDelete: 'Meine Hördaten löschen', statDeleteText: 'Alles, was Music Look über dein Hörverhalten gespeichert hat, wird gelöscht. Das lässt sich nicht rückgängig machen.', statDeleted: 'Hördaten gelöscht', statRecFail: 'Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.',
         statSkipNoServer: 'Der Server kennt diese Funktion noch nicht (Plugin aktualisieren).', statSkipOthers: 'Andere Konten: nur als Zahl ohne Namen, und erst ab 3 Konten.',
         statTopTracks: 'Top-Titel', statTopArtists: 'Top-Künstler', statTopGenres: 'Top-Genres', statDecades: 'Jahrzehnte', statRecent: 'Zuletzt gehört',
         statPlayTop: 'Top-Titel abspielen', statEmpty: 'Noch keine gespielten Titel. Sobald du Musik gehört hast, erscheint hier deine Statistik.',
@@ -8778,7 +8783,7 @@
         previewBtn: 'Preview', previewTip: 'Listen to a short preview of this artist\'s songs', previewStop: 'Stop preview ({0}/{1})',
         aliasMenu: 'Search aliases', aliasTitle: 'Search aliases', aliasIntro: 'Terms that mean the same thing when searching. One group per line, terms separated by commas, e.g. "drei ???, drei Fragezeichen". Searching for one finds both spellings, in both directions.', aliasPh: 'drei ???, drei Fragezeichen', aliasAdd: 'Add alias', aliasSaved: 'Search aliases saved',
         dupDelTitle: 'Really delete this file?', dupDelWarn: 'Warning: this permanently deletes the music file from the server\'s hard disk. This cannot be undone.', dupThis: 'Will be deleted', dupKeep: 'Stays', dupSwitchDel: 'Delete this one instead', dupSwitchKeep: 'Keep after all', dupDeleteN: 'Delete {0} files', durH: '{0} h', durM: '{0} min', durS: '{0} s', delFileFolder: 'File deleted, along with the cover and the empty album folder', delFilesDone: '{0} files deleted', dupSize: 'Size', dupLen: 'Length', dupBit: 'Quality', dupFmt: 'Format', dupDiff: 'Differences (Stays ↔ Will be deleted):', dupNoDiff: 'No differences in size, length or quality.',
-        dupCapped: 'Only the first {0} groups are shown. Choose more properties to narrow the list.', follow: 'Follow', following: 'Following', followOn: 'You now follow {0}.', followOff: 'You no longer follow {0}.', followFail: 'Could not follow.', shelfGone: 'This view is gone after reloading the page. Please open the row again.',
+        dupCapped: 'Only the first {0} groups are shown. Choose more properties to narrow the list.', follow: 'Follow', following: 'Following', followOn: 'You now follow {0}.', followOff: 'You no longer follow {0}.', followFail: 'Could not follow. Check the connection and try again.', shelfGone: 'This view is gone after reloading the page. Please open the row again.',
         smartTitle: 'Smart playlists', smartLabel: 'Smart playlist', smartNew: 'New smart playlist', smartEdit: 'Edit rules',
         smartIntro: 'A smart playlist has no fixed tracks, only rules. Each time you open it, it looks up the matching tracks in your music.',
         smartName: 'Name', smartNamePh: 'e.g. Unheard rock songs', smartGenres: 'Genres (one match is enough, none = all)', smartYears: 'Release year',
@@ -8786,7 +8791,7 @@
         stAll: 'All', stFav: 'Liked songs', stNew: 'Not heard yet', stPlayed: 'Already heard',
         soRandom: 'Random', soAdded: 'Recently added', soPlays: 'Most played', soRecent: 'Recently played', soName: 'Name', soYear: 'Year (newest first)',
         smartSave: 'Save', smartDelete: 'Delete', smartDeleteText: '“{0}” will be deleted. Your music stays untouched.', smartRefresh: 'Refresh selection',
-        smartToPlaylist: 'Save as regular playlist', smartSaved: 'Saved', smartSaveFail: 'Could not be saved.', smartDeleted: 'Deleted',
+        smartToPlaylist: 'Save as regular playlist', smartSaved: 'Saved', smartSaveFail: 'Could not be saved. Check the connection and try again.', smartDeleted: 'Deleted',
         smartEmpty: 'No tracks match these rules.', smartNone: 'No smart playlist yet.', smartNeedName: 'Please enter a name.',
         smartRule: 'Genre: {0}', smartRuleYears: 'Years: {0}', smartRuleNew: 'unheard', smartRuleFav: 'liked songs', smartRulePlayed: 'already heard', smartRuleAll: 'whole library',
         smartPickGenres: 'Loading genres …',
@@ -8802,7 +8807,7 @@
         statSkipLine: 'skipped {0}×, finished {1}×', statSkipAfter: 'usually after {0} s', statSkipEarly: 'often within the first 10 s',
         statSkipOthersAll: '{0} of {1} other accounts skip it too', statSkipOnlyYou: 'Only you skip this track',
         statRecTitle: 'Record listening habits', statRecSub: 'Music Look remembers on your server which tracks you finish or skip. The play counts of Jellyfin itself are not affected.',
-        statDelete: 'Delete my listening data', statDeleteText: 'Everything Music Look has stored about your listening habits is deleted. This cannot be undone.', statDeleted: 'Listening data deleted', statRecFail: 'That did not work',
+        statDelete: 'Delete my listening data', statDeleteText: 'Everything Music Look has stored about your listening habits is deleted. This cannot be undone.', statDeleted: 'Listening data deleted', statRecFail: 'That did not work. Check the connection and try again.',
         statSkipNoServer: 'The server does not know this feature yet (update the plugin).', statSkipOthers: 'Other accounts: only as a number without names, and only from 3 accounts on.',
         statTopTracks: 'Top tracks', statTopArtists: 'Top artists', statTopGenres: 'Top genres', statDecades: 'Decades', statRecent: 'Recently played',
         statPlayTop: 'Play top tracks', statEmpty: 'No played tracks yet. Your statistics appear here once you have listened to music.',
@@ -10348,13 +10353,13 @@
   (function () {
     var extra = {
       de: {
-        streamFallback: 'Keine Fernsteuerung – der Titel spielt direkt auf diesem Gerät.', offPlayLocal: 'Vom Gerät abspielen', offPlayAll: 'Alle abspielen', offShuffleAll: 'Zufall', offFromDevice: 'Vom Gerät', offLocalFail: 'Titel nicht abspielbar',
+        streamFallback: 'Keine Fernsteuerung – der Titel spielt direkt auf diesem Gerät.', offPlayLocal: 'Vom Gerät abspielen', offPlayAll: 'Alle abspielen', offShuffleAll: 'Zufall', offFromDevice: 'Vom Gerät', offLocalFail: 'Titel nicht abspielbar. Lade ihn noch einmal herunter.',
         offNotAvail: 'Du bist offline. Dieser Titel ist nicht heruntergeladen.', offHandover: 'Keine Verbindung – es läuft vom Gerät an derselben Stelle weiter.',
         fromPlaylistCtx: 'Wiedergabe aus Playlist', fromAlbumCtx: 'Wiedergabe aus Album', fromLikedCtx: 'Wiedergabe aus', fromMixCtx: 'Wiedergabe aus Mix',
         fromRadioCtx: 'Wiedergabe aus Radio', fromMixtapeCtx: 'Wiedergabe aus Mixtape', lyricsBig: 'Songtext vergrößern', lyricsSmall: 'Songtext verkleinern'
       },
       en: {
-        streamFallback: 'No remote control – playing directly on this device.', offPlayLocal: 'Play from device', offPlayAll: 'Play all', offShuffleAll: 'Shuffle', offFromDevice: 'From device', offLocalFail: 'Track cannot be played',
+        streamFallback: 'No remote control – playing directly on this device.', offPlayLocal: 'Play from device', offPlayAll: 'Play all', offShuffleAll: 'Shuffle', offFromDevice: 'From device', offLocalFail: 'Track cannot be played. Download it again.',
         offNotAvail: 'You are offline. This track is not downloaded.', offHandover: 'No connection – continuing from the device at the same position.',
         fromPlaylistCtx: 'Playing from playlist', fromAlbumCtx: 'Playing from album', fromLikedCtx: 'Playing from', fromMixCtx: 'Playing from mix',
         fromRadioCtx: 'Playing from radio', fromMixtapeCtx: 'Playing from mixtape', lyricsBig: 'Enlarge lyrics', lyricsSmall: 'Shrink lyrics'
@@ -10396,6 +10401,7 @@
     function ensureAudio() {
       if (aud) return;
       aud = new Audio(); aud.preload = 'auto';
+      aud.addEventListener('playing', ML.syncTimers); aud.addEventListener('pause', ML.syncTimers);
       try { var ja = document.querySelector('audio.mediaPlayerAudio'); if (ja && isFinite(ja.volume)) aud.volume = ja.volume; } catch (e) { /* Standard */ }
       aud.addEventListener('ended', function () { if (P.repeat === 'RepeatOne') { aud.currentTime = 0; aud.play(); } else advance(1); });
       aud.addEventListener('error', function () {
@@ -12763,7 +12769,10 @@
         command('Playing/NextTrack').then(function () { kick(); }, function () { gapState.trail = false; });
       }
     }
-    setInterval(background('Lücken überspringen', 500, function () { try { gapTick(); gapCheck(); } catch (e) { /* die Luecken sind nur eine Zugabe */ } }), 500);
+    ML.busy(function () { return !!gapWatch; });   // die Luecken-Rettung arbeitet auch bei verborgener Seite
+    ML.onWake(function () { if (running) poll(); });
+    ML.onSleep(function () { clearTimeout(pollTimer); });
+    ML.every(background('Lücken überspringen', 500, function () { try { gapTick(); gapCheck(); } catch (e) { /* die Luecken sind nur eine Zugabe */ } }), 500);
 
     var gapSince = 0;
     applySession = timed('applySession', 'musiclookapp.js', applySession);
@@ -12876,7 +12885,7 @@
     }
     function schedule() {
       clearTimeout(pollTimer);
-      if (!running) return;
+      if (!running || ML.asleep()) return;
       var fast = Date.now() < fastUntil;
       var wait = document.hidden ? 15000 : fast ? 800 : (fullOpen ? 2500 : 4000);
       pollTimer = setTimeout(background('Player-Abfrage', wait, poll), wait);
@@ -12890,12 +12899,12 @@
       ensureMini();
       if (bottomBar && mini.parentNode !== bottomBar) bottomBar.insertBefore(mini, bottomBar.firstChild);
       poll();
-      tickTimer = setInterval(background('Fortschrittsbalken', 500, function () { if (!document.hidden) progress(); }), 500);
+      tickTimer = ML.every(background('Fortschrittsbalken', 500, function () { if (!document.hidden) progress(); }), 500);
       bodyCls('ml-mini-on', !!P.item);
     }
     function stop() {
       running = false;
-      clearTimeout(pollTimer); clearInterval(tickTimer);
+      clearTimeout(pollTimer); ML.stopEvery(tickTimer);
       if (fullOpen) closeFull();
       bodyCls('ml-mini-on', false);
       if (bar) bar.hidden = true;
@@ -13417,14 +13426,39 @@
     if (route && route.kind !== 'none' && !Net.offline()) loadMe();   // Rechte fuer Bearbeiten/Loeschen frueh kennen (Menues lesen sie ohne Warten)
     ML.whenConfig(function (cfg) {
       if (latestRoute !== route) return;   // inzwischen weitergewechselt
+      shownAt = Date.now();
       // Fuer Bibliotheksseiten zuerst die Bibliotheken kennen, damit Hoerbuch-/Podcast-Bibliotheken richtig erkannt werden.
       if (route.kind === 'library' && route.id && !libCache.list) {
-        var again = function () { if (latestRoute === route) applyRoute(cfg, route); };
+        var again = function () { if (latestRoute === route) show(cfg, route); };
         loadLibraries().then(again, again);
         return;
       }
-      applyRoute(cfg, route);
+      show(cfg, route);
     });
+  }
+
+  // Notbremse: ein Absturz beim Aufbau wird einmal wiederholt, beim zweiten Mal gilt die klassische Ansicht.
+  var crashes = 0, shownAt = 0;
+  function show(cfg, route) {
+    try { applyRoute(cfg, route); } catch (e) { crashed(e); }
+  }
+  function crashed(e) {
+    ML.dlog('Ansicht abgestuerzt: ' + (e && e.message));
+    if (window.console) console.error('Music Look', e);
+    state.key = '';
+    if (++crashes >= 2) { crashes = 0; ML.classicFallback('zweimal abgestuerzt'); return; }
+    setTimeout(function () { if (latestRoute && !state.classic) onRoute(latestRoute); }, 300);
+  }
+  // Programmfehler beim Nachladen einer gerade geoeffneten Ansicht zaehlen mit
+  window.addEventListener('unhandledrejection', function (ev) {
+    var e = ev && ev.reason;
+    if ((e instanceof TypeError || e instanceof ReferenceError) && /MusicLook\/app\.js/.test(String(e.stack)) && root && !root.hidden && Date.now() - shownAt < ML.limits.start) crashed(e);
+  });
+  function healthy() {
+    var r = ML.route(), cfg = ML.config();
+    if (!r || r.kind === 'none' || state.classic || (cfg && cfg.spotifyHome === false)) return true;
+    if (r.kind === 'details' && !(r.item && /^(Playlist|MusicAlbum|MusicArtist)$/.test(r.item.Type))) return true;
+    return !!(root && !root.hidden && content && content.firstChild);
   }
 
   function mediaCategoryOf(id) {
@@ -13508,7 +13542,7 @@
       layout();
       Player.mount();
       Player.repaint();
-    } catch (e) { if (window.console) console.error('Music Look ensure', e); }
+    } catch (e) { crashed(e); }
     return false;
   }
 
@@ -13550,7 +13584,7 @@
   ML.app = {
     route: onRoute, perfTargets: perfTargets, perfOpen: perfOpen, sheet: makeSheet, menu: openPerf,
     diagExtra: function () { var L = []; try { L = Player.diag(); } catch (e) { L = ['Player: Fehler ' + e]; } try { var g = Resume.get(); L.push('Protokoll: Aufzeichnen=' + Plog.isOn() + ' ausstehend=' + Plog.pending() + ' | Weiter hoeren: ' + (g ? 'Nr. ' + (g.i + 1) + ' Fehler ' + (g.fails || 0) : 'leer')); } catch (e2) { /* Zugabe */ } return L; },
-    ensure: ensureHealthy,
+    ensure: ensureHealthy, healthy: healthy, classic: setClassic,
     jamLink: function (code) { return shareBase() + '#/home?mljam=' + code; },
     qrSvg: function (url) { return QR.svg(url, { level: 'L' }); },
     layout: layout,

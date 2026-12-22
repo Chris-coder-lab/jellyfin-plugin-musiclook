@@ -38,38 +38,38 @@
     de: {
       addTitle: 'Hinzufügen zu …', loadingTracks: 'Lade Titel …', noTracks: 'Keine Titel gefunden.', tracks1: '1 Titel', tracksN: '{0} Titel',
       toJam: '➕  Zur Jam-Warteschlange', newPlaylistPh: 'Neue Playlist – Name eingeben', createPlaylist: 'Neue Playlist erstellen',
-      playlistCreated: 'Playlist „{0}“ erstellt', addedTo: 'Zu „{0}“ hinzugefügt', addFailed: 'Hinzufügen fehlgeschlagen', createFailed: 'Erstellen fehlgeschlagen',
-      loadFailed: 'Fehler beim Laden.', myPlaylists: 'Deine Playlists', noPlaylists: 'Noch keine bearbeitbaren Playlists.',
+      playlistCreated: 'Playlist „{0}“ erstellt', addedTo: 'Zu „{0}“ hinzugefügt', addFailed: 'Hinzufügen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.', createFailed: 'Erstellen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
+      loadFailed: 'Laden fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.', myPlaylists: 'Deine Playlists', noPlaylists: 'Noch keine bearbeitbaren Playlists.',
       plusTitle: 'Zu Playlist hinzufügen', share: 'Teilen', shareTitle: 'Playlist teilen',
       shareHint: 'Wähle Personen, die diese Playlist sehen dürfen. Entfernst du ein Häkchen, verliert die Person den Zugriff.',
-      canEdit: 'darf bearbeiten', save: 'Speichern', noUsers: 'Keine weiteren Benutzer vorhanden.', usersFailed: 'Benutzerliste nicht verfügbar.',
-      shareOnlyOwner: 'Nur der Besitzer kann eine Playlist teilen.', saved: 'Gespeichert', someFailed: '{0} Änderung(en) fehlgeschlagen', saveFailed: 'Speichern fehlgeschlagen',
+      canEdit: 'darf bearbeiten', save: 'Speichern', noUsers: 'Keine weiteren Benutzer vorhanden.', usersFailed: 'Benutzerliste nicht verfügbar. Prüfe die Verbindung und versuche es noch einmal.',
+      shareOnlyOwner: 'Nur der Besitzer kann eine Playlist teilen.', saved: 'Gespeichert', someFailed: '{0} Änderung(en) fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.', saveFailed: 'Speichern fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
       jam: 'Jam', jamTitle: 'Jam', jamIntro: 'Starte eine Jam: Alle in der Jam fügen Titel zur gemeinsamen Warteschlange hinzu, sie wird nacheinander abgespielt.',
       jamStart: 'Jam starten', jamCodePh: 'Code eingeben (6 Zeichen)', jamJoin: 'Beitreten', jamInvalid: 'Ungültiger Code', jamNotFound: 'Jam nicht gefunden oder voll',
-      jamStartFail: 'Jam konnte nicht gestartet werden', jamInviteHint: 'Andere scannen den QR-Code oder öffnen den Link und sind sofort in der Jam.', jamCopy: 'Link kopieren', jamCopied: 'Link kopiert', jamShare: 'Teilen …', jamJoined: 'Jam beigetreten', jamCode: 'Code: {0} · {1} Teilnehmer', jamEmpty: 'Die Warteschlange ist leer. Nutze das „+“ an Titeln und Alben.',
-      jamNow: 'Läuft gerade', jamPaused: 'Pausiert', jamNoInfo: 'Keine Live-Anzeige: Das abspielende Gerät meldet gerade nichts.', jamUpNext: 'Als Nächstes', jamViewOnly: 'Der Jam läuft auf einem anderen Gerät. Zum Mithören öffne den Jam und tippe auf „Hier mithören“.', jamListen: 'Hier mithören', jamListenFail: 'Mithören nicht möglich', jamNext: 'Nächster Titel', jamLeave: 'Jam verlassen', jamEnded: 'Jam beendet', jamNotMember: 'Du bist nicht mehr in dieser Jam', jamAdded: 'Zur Jam hinzugefügt', jamAddFail: 'Jam: Hinzufügen fehlgeschlagen',
+      jamStartFail: 'Jam konnte nicht gestartet werden. Prüfe die Verbindung und versuche es noch einmal.', jamInviteHint: 'Andere scannen den QR-Code oder öffnen den Link und sind sofort in der Jam.', jamCopy: 'Link kopieren', jamCopied: 'Link kopiert', jamShare: 'Teilen …', jamJoined: 'Jam beigetreten', jamCode: 'Code: {0} · {1} Teilnehmer', jamEmpty: 'Die Warteschlange ist leer. Nutze das „+“ an Titeln und Alben.',
+      jamNow: 'Läuft gerade', jamPaused: 'Pausiert', jamNoInfo: 'Keine Live-Anzeige: Das abspielende Gerät meldet gerade nichts.', jamUpNext: 'Als Nächstes', jamViewOnly: 'Der Jam läuft auf einem anderen Gerät. Zum Mithören öffne den Jam und tippe auf „Hier mithören“.', jamListen: 'Hier mithören', jamListenFail: 'Mithören nicht möglich. Tippe noch einmal auf „Hier mithören“.', jamNext: 'Nächster Titel', jamLeave: 'Jam verlassen', jamEnded: 'Jam beendet', jamNotMember: 'Du bist nicht mehr in dieser Jam', jamAdded: 'Zur Jam hinzugefügt', jamAddFail: 'Jam: Hinzufügen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
       jamOwnOnly: 'Nur eigene Titel entfernbar', jamPeople: 'Wer ist dabei', jamHost: 'Gastgeber', jamYou: 'du', jamAddedN: '{0} Titel hinzugefügt', jamAdded1: '1 Titel hinzugefügt', jamAddedNone: 'noch nichts hinzugefügt',
       jamFacts: 'Fun Facts', jamFactRunning: 'Die Jam läuft seit {0}', jamFactPlayed: '{0} Titel schon gespielt', jamFactTop: 'Die meisten Titel hat {0} hinzugefügt ({1})', jamFactLeft: 'Noch {0} Musik in der Warteschlange',
       jamFactArtist: 'Lieblingskünstler der Jam: {0}', jamAutoClose: 'Jam beenden, wenn nur noch eine Person übrig ist', jamAutoCloseHost: 'Nur der Gastgeber kann das ändern.', jamEndedAlone: 'Die Jam wurde beendet, weil alle anderen gegangen sind.',
-      jamPauseFail: 'Pause/Weiter hat nicht geklappt', jamPauseAll: 'Pause für alle', jamPlayAll: 'Weiter für alle', jamMin: '{0} Min.', jamHrMin: '{0} Std. {1} Min.', jamUnknown: 'Unbekannt', diagTitle: 'Diagnose', diagCopy: 'Kopieren', diagCopied: 'Bericht kopiert', diagRefresh: 'Aktualisieren', diagBusy: 'Wird erstellt …', diagOffer: 'Music Look konnte nicht vollständig geladen werden.', jamNoSession: 'Wiedergabe konnte nicht gestartet werden', jamQueueEnd: 'Ende der Warteschlange erreicht.', track: 'Titel'
+      jamPauseFail: 'Pause/Weiter hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.', jamPauseAll: 'Pause für alle', jamPlayAll: 'Weiter für alle', jamMin: '{0} Min.', jamHrMin: '{0} Std. {1} Min.', jamUnknown: 'Unbekannt', diagTitle: 'Diagnose', diagCopy: 'Kopieren', diagCopied: 'Bericht kopiert', diagRefresh: 'Aktualisieren', diagBusy: 'Wird erstellt …', diagOffer: 'Music Look konnte nicht vollständig geladen werden.', jamNoSession: 'Wiedergabe konnte nicht gestartet werden', jamQueueEnd: 'Ende der Warteschlange erreicht.', classicNote: 'Music Look konnte nicht starten. Die klassische Jellyfin-Ansicht ist aktiv.', classicRetry: 'Erneut versuchen', jamActFail: 'Die Jam hat nicht reagiert. Prüfe die Verbindung und tippe noch einmal.', track: 'Titel'
     },
     en: {
       addTitle: 'Add to …', loadingTracks: 'Loading tracks …', noTracks: 'No tracks found.', tracks1: '1 track', tracksN: '{0} tracks',
       toJam: '➕  Add to Jam queue', newPlaylistPh: 'New playlist – enter a name', createPlaylist: 'Create new playlist',
-      playlistCreated: 'Playlist "{0}" created', addedTo: 'Added to "{0}"', addFailed: 'Could not add', createFailed: 'Could not create',
-      loadFailed: 'Loading failed.', myPlaylists: 'Your playlists', noPlaylists: 'No editable playlists yet.',
+      playlistCreated: 'Playlist "{0}" created', addedTo: 'Added to "{0}"', addFailed: 'Could not add. Check the connection and try again.', createFailed: 'Could not create. Check the connection and try again.',
+      loadFailed: 'Loading failed. Check the connection and try again.', myPlaylists: 'Your playlists', noPlaylists: 'No editable playlists yet.',
       plusTitle: 'Add to playlist', share: 'Share', shareTitle: 'Share playlist',
       shareHint: 'Choose who may see this playlist. Removing a tick removes their access.',
-      canEdit: 'can edit', save: 'Save', noUsers: 'There are no other users.', usersFailed: 'User list not available.',
-      shareOnlyOwner: 'Only the owner can share a playlist.', saved: 'Saved', someFailed: '{0} change(s) failed', saveFailed: 'Could not save',
+      canEdit: 'can edit', save: 'Save', noUsers: 'There are no other users.', usersFailed: 'User list not available. Check the connection and try again.',
+      shareOnlyOwner: 'Only the owner can share a playlist.', saved: 'Saved', someFailed: '{0} change(s) failed. Check the connection and try again.', saveFailed: 'Could not save. Check the connection and try again.',
       jam: 'Jam', jamTitle: 'Jam', jamIntro: 'Start a Jam: everyone in the Jam adds tracks to a shared queue that plays one after another.',
       jamStart: 'Start Jam', jamCodePh: 'Enter code (6 characters)', jamJoin: 'Join', jamInvalid: 'Invalid code', jamNotFound: 'Jam not found or full',
-      jamStartFail: 'Could not start the Jam', jamInviteHint: 'Others scan the QR code or open the link and are in the Jam right away.', jamCopy: 'Copy link', jamCopied: 'Link copied', jamShare: 'Share …', jamJoined: 'Joined the Jam', jamCode: 'Code: {0} · {1} members', jamEmpty: 'The queue is empty. Use the "+" on tracks and albums.',
-      jamNow: 'Now playing', jamPaused: 'Paused', jamNoInfo: 'No live display: the playing device is not reporting right now.', jamUpNext: 'Up next', jamViewOnly: 'The Jam is playing on another device. To listen along, open the Jam and tap “Listen here”.', jamListen: 'Listen here', jamListenFail: 'Could not listen along', jamNext: 'Next track', jamLeave: 'Leave Jam', jamEnded: 'Jam ended', jamNotMember: 'You are no longer in this Jam', jamAdded: 'Added to the Jam', jamAddFail: 'Jam: could not add',
+      jamStartFail: 'Could not start the Jam. Check the connection and try again.', jamInviteHint: 'Others scan the QR code or open the link and are in the Jam right away.', jamCopy: 'Copy link', jamCopied: 'Link copied', jamShare: 'Share …', jamJoined: 'Joined the Jam', jamCode: 'Code: {0} · {1} members', jamEmpty: 'The queue is empty. Use the "+" on tracks and albums.',
+      jamNow: 'Now playing', jamPaused: 'Paused', jamNoInfo: 'No live display: the playing device is not reporting right now.', jamUpNext: 'Up next', jamViewOnly: 'The Jam is playing on another device. To listen along, open the Jam and tap “Listen here”.', jamListen: 'Listen here', jamListenFail: 'Could not listen along. Tap “Listen here” again.', jamNext: 'Next track', jamLeave: 'Leave Jam', jamEnded: 'Jam ended', jamNotMember: 'You are no longer in this Jam', jamAdded: 'Added to the Jam', jamAddFail: 'Jam: could not add. Check the connection and try again.',
       jamOwnOnly: 'You can only remove your own tracks', jamPeople: 'Who is in', jamHost: 'Host', jamYou: 'you', jamAddedN: '{0} tracks added', jamAdded1: '1 track added', jamAddedNone: 'nothing added yet',
       jamFacts: 'Fun facts', jamFactRunning: 'The Jam has been running for {0}', jamFactPlayed: '{0} tracks played so far', jamFactTop: '{0} added the most tracks ({1})', jamFactLeft: '{0} of music left in the queue',
       jamFactArtist: 'Favourite artist of the Jam: {0}', jamAutoClose: 'End the Jam when only one person is left', jamAutoCloseHost: 'Only the host can change this.', jamEndedAlone: 'The Jam ended because everyone else left.',
-      jamPauseFail: 'Pause/resume did not work', jamPauseAll: 'Pause for everyone', jamPlayAll: 'Resume for everyone', jamMin: '{0} min', jamHrMin: '{0} h {1} min', jamUnknown: 'Unknown', diagTitle: 'Diagnostics', diagCopy: 'Copy', diagCopied: 'Report copied', diagRefresh: 'Refresh', diagBusy: 'Creating …', diagOffer: 'Music Look could not be loaded completely.', jamNoSession: 'Playback could not be started', jamQueueEnd: 'End of the queue reached.', track: 'Track'
+      jamPauseFail: 'Pause/resume did not work. Check the connection and try again.', jamPauseAll: 'Pause for everyone', jamPlayAll: 'Resume for everyone', jamMin: '{0} min', jamHrMin: '{0} h {1} min', jamUnknown: 'Unknown', diagTitle: 'Diagnostics', diagCopy: 'Copy', diagCopied: 'Report copied', diagRefresh: 'Refresh', diagBusy: 'Creating …', diagOffer: 'Music Look could not be loaded completely.', jamNoSession: 'Playback could not be started', jamQueueEnd: 'End of the queue reached.', classicNote: 'Music Look could not start. The classic Jellyfin view is active.', classicRetry: 'Try again', jamActFail: 'The Jam did not respond. Check the connection and tap again.', track: 'Track'
     }
   };
   var LANG = String(navigator.language || 'en').toLowerCase().indexOf('de') === 0 ? 'de' : 'en';
@@ -133,17 +133,52 @@
   function toast(msg) {
     var n = el('div', 'ml-toast', msg);
     document.body.appendChild(n);
-    setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, 2600);
+    setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, Math.max(2600, String(msg).length * 70));
   }
 
+  // Zeitlimits (ms): kurze Abfragen 20 s, grosse Listen und Spotify 60 s. rest/start: Ruhe der Zeitgeber und Notbremse der Ansicht.
+  var limits = { short: 20000, long: 60000, pause: [600, 1500], rest: 20000, start: 6000 };
+  var inFlight = {};
+  // Anlegen und Loeschen: laeuft dieselbe Anfrage schon (Doppeltippen), gibt es dieselbe Antwort statt einer zweiten Anfrage
+  var ONCE_RE = /^(Playlists(\/[^\/]+\/Items)?|MusicLook\/Jam(\/[^\/]+\/Add)?)$/;
+
   function call(type, path, params, body) {
+    var method = String(type).toUpperCase();
+    if (method === 'GET') return callGet(type, path, params);
+    var once = method === 'DELETE' ? !/FavoriteItems\//.test(path) : method === 'POST' && ONCE_RE.test(path);
+    if (!once) return send(type, path, params, body);
+    var key = method + ' ' + path + ' ' + JSON.stringify([params || null, body === undefined ? null : body]);
+    if (!inFlight[key]) {
+      var p = inFlight[key] = send(type, path, params, body);
+      var free = function () { if (inFlight[key] === p) delete inFlight[key]; };
+      p.then(free, free);
+      setTimeout(free, limits.long);   // eine haengende Anfrage sperrt nicht fuer immer
+    }
+    return inFlight[key];
+  }
+
+  function callGet(type, path, params) {
+    var spotify = path.indexOf('MusicLook/Spotify/') === 0;
+    var ms = spotify || (params && params.Recursive && !(params.Limit <= 1000)) ? limits.long : limits.short;
+    function attempt(n) {
+      return send(type, path, params, undefined, ms).then(null, function (err) {
+        var status = err && (err.status || (err.response && err.response.status));
+        var retry = !status || (!spotify && (status === 502 || status === 503 || status === 504));
+        if (!retry || n >= limits.pause.length || navigator.onLine === false) throw err;
+        return new Promise(function (r) { setTimeout(r, limits.pause[n]); }).then(function () { return attempt(n + 1); });
+      });
+    }
+    return attempt(0);
+  }
+
+  function send(type, path, params, body, ms) {
     var c = client();
     if (!c) return Promise.reject(new Error('no client'));
     var opts = { type: type, url: c.getUrl(path, params || undefined) };
     if (body !== undefined) { opts.data = JSON.stringify(body); opts.contentType = 'application/json'; }
     var done = PF ? perfRequest(type, opts.url) : null;
     if (done && path.indexOf('MusicLook/') === 0) opts.headers = { 'X-ML-Perf': '1' };   // Server schickt dann Server-Timing mit
-    return c.ajax(opts).then(function (res) {
+    var reply = c.ajax(opts).then(function (res) {
       if (!res || typeof res.status !== 'number') { if (done) done(200); return res; }   // schon geparstes JSON
       var timing = done && res.headers && res.headers.get ? res.headers.get('server-timing') : '';
       if (res.status === 204) { if (done) done(204, 0, timing); return null; }
@@ -152,6 +187,11 @@
       if (!done) return res.json();
       return res.text().then(function (text) { done(res.status, perfBytes(text), timing); return JSON.parse(text); });
     }, function (err) { if (done) done((err && err.status) || 0); throw err; });
+    if (!ms) return reply;
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error('timeout')); }, ms);
+      reply.then(function (v) { clearTimeout(timer); resolve(v); }, function (e) { clearTimeout(timer); reject(e); });
+    });
   }
 
   function chunk(arr, n) {
@@ -326,7 +366,7 @@
   function perfRead() {
     var d = null;
     try { d = JSON.parse(window.localStorage.getItem(PERF_DATA) || 'null'); } catch (e) { d = null; }
-    return d && d.e && d.a ? d : { e: [], a: {}, load: {}, ms: 0, first: 0, method: '' };
+    return d && Array.isArray(d.e) && d.a && d.load ? d : { e: [], a: {}, load: {}, ms: 0, first: 0, method: '' };
   }
   function perfSave() {
     if (!PF) return;
@@ -455,6 +495,7 @@
     if (ck !== retryKey) { retryKey = ck; retryN = 0; clearTimeout(retryTimer); }
     lastKey = ck;
     if (!client() || !uid()) { setMusic(false); emitRoute({ kind: 'none' }); return; }
+    watchRemoteStop();
     maybeResumeJam();
     maybeJoinInvite();
     var hp = hashParts();
@@ -504,6 +545,7 @@
   function emitRoute(route) {
     routeInfo = route;
     if (!route || route.kind === 'none') uncloak();
+    watchView(route);
     if (api.app && typeof api.app.route === 'function') {
       try { api.app.route(route); } catch (e) { if (window.console) console.error('Music Look app route', e); }
     }
@@ -553,7 +595,7 @@
   function finishConfig() {
     configDone = true;
     var waiters = configWaiters; configWaiters = [];
-    waiters.forEach(function (fn) { try { fn(config); } catch (e) { /* App-Fehler duerfen den Kern nicht stoeren */ } });
+    waiters.forEach(function (fn) { try { fn(config); } catch (e) { dlog('Fehler in der Ansicht: ' + (e && e.message)); } });   // der Kern laeuft weiter
   }
 
   // Ruft fn auf, sobald die Konfiguration geladen ist (sofort, wenn sie schon da ist).
@@ -1348,7 +1390,7 @@
         row.appendChild(avatarEl(q.addedBy, personName(s, q.addedBy)));
         var jump = button('ml-pill', '▶');
         jump.addEventListener('click', function () {
-          call('POST', 'MusicLook/Jam/' + jam.code + '/Advance', { from: s.index, to: idx }).then(function (st) { applyJamState(st); });
+          call('POST', 'MusicLook/Jam/' + jam.code + '/Advance', { from: s.index, to: idx }).then(function (st) { applyJamState(st); }, function () { toast(T('jamActFail')); });
         });
         var rm = button('ml-pill', '✕');
         rm.addEventListener('click', function () {
@@ -1362,7 +1404,7 @@
       body.appendChild(list);
       var next = button('ml-pill ml-primary', T('jamNext'));
       next.addEventListener('click', function () {
-        call('POST', 'MusicLook/Jam/' + jam.code + '/Advance', { from: s.index }).then(function (st) { applyJamState(st); });
+        call('POST', 'MusicLook/Jam/' + jam.code + '/Advance', { from: s.index }).then(function (st) { applyJamState(st); }, function () { toast(T('jamActFail')); });
       });
       var leave = button('ml-pill', T('jamLeave'));
       leave.addEventListener('click', function () {
@@ -1507,27 +1549,49 @@
   } catch (e) { /* ohne Protokoll */ }
 
   // WebSocket-Ereignisse ins Protokoll (nur Pfad, Zeitpunkt und Schliess-Code; keine Adresse, kein Schluessel): zeigt, warum die Fernsteuerung fehlt.
-  try {
-    var NativeWS = window.WebSocket;
-    if (NativeWS && !NativeWS.__mlWrapped) {
-      var WrappedWS = function (url, protocols) {
+  // Der Ersatz wirkt auf ganz Jellyfin und ist deshalb nur bei eingeschaltetem Protokoll aktiv.
+  var NativeWS = window.WebSocket, WrappedWS = null, wsLogOn = false;
+  function wsNote(msg) { if (wsLogOn) dlog(msg); }
+  function wsLog(on) {
+    wsLogOn = !!on;
+    try {
+      if (!on) { if (WrappedWS && window.WebSocket === WrappedWS) window.WebSocket = NativeWS; return; }
+      if (!NativeWS || window.WebSocket.__mlWrapped) return;
+      NativeWS = window.WebSocket;
+      WrappedWS = function (url, protocols) {
         var ws = protocols !== undefined ? new NativeWS(url, protocols) : new NativeWS(url);
         var path = '?';
         try { path = new URL(String(url), location.href).pathname; } catch (e) { path = '?'; }
         var t0 = Date.now();
-        dlog('WebSocket neu: ' + path);
-        ws.addEventListener('open', function () { dlog('WebSocket offen: ' + path); });
-        ws.addEventListener('message', function (e) { var d = String(e && e.data); if (window.MusicLook && d.indexOf('"Playstate"') >= 0 && /"Command":\s*"Stop"/.test(d)) window.MusicLook.remoteStopAt = Date.now(); });
-        ws.addEventListener('error', function () { dlog('WebSocket Fehler: ' + path + ' nach ' + Math.round((Date.now() - t0) / 1000) + ' s'); });
-        ws.addEventListener('close', function (e) { dlog('WebSocket zu: ' + path + ' Code ' + (e && e.code) + (e && e.reason ? ' (' + String(e.reason).slice(0, 40) + ')' : '') + ' nach ' + Math.round((Date.now() - t0) / 1000) + ' s'); });
+        wsNote('WebSocket neu: ' + path);
+        ws.addEventListener('open', function () { wsNote('WebSocket offen: ' + path); });
+        ws.addEventListener('error', function () { wsNote('WebSocket Fehler: ' + path + ' nach ' + Math.round((Date.now() - t0) / 1000) + ' s'); });
+        ws.addEventListener('close', function (e) { wsNote('WebSocket zu: ' + path + ' Code ' + (e && e.code) + (e && e.reason ? ' (' + String(e.reason).slice(0, 40) + ')' : '') + ' nach ' + Math.round((Date.now() - t0) / 1000) + ' s'); });
         return ws;
       };
       WrappedWS.prototype = NativeWS.prototype;
-      ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(function (k) { try { WrappedWS[k] = NativeWS[k]; } catch (e) { /* egal */ } });
+      ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach(function (k) { try { WrappedWS[k] = NativeWS[k]; } catch (e) { /* nur lesbare Konstante */ } });
       WrappedWS.__mlWrapped = true;
       window.WebSocket = WrappedWS;
-    }
-  } catch (e) { /* ohne WebSocket-Protokoll */ }
+    } catch (e) { dlog('WebSocket-Protokoll nicht moeglich: ' + (e && e.message)); }
+  }
+  wsLog(safeStore('ml.log.on') !== '0');
+
+  // Stopp von einem anderen Geraet merken (sonst wuerde die Luecken-Rettung den Titel neu starten). Haengt an der Verteilung des
+  // Jellyfin-Clients: 12 bietet apiClient.subscribe, 10.11 das Ereignis "message" (Jellyfins Events legt die Liste in _callbacks an).
+  function onPlaystate(msg) { if (msg && msg.Data && msg.Data.Command === 'Stop' && window.MusicLook) window.MusicLook.remoteStopAt = Date.now(); }
+  function watchRemoteStop() {
+    var c = client();
+    if (!c) return;
+    try {
+      if (!c.__mlSub && typeof c.subscribe === 'function') { c.subscribe(['Playstate'], onPlaystate); c.__mlSub = true; }
+      if (!c.__mlMsg) {
+        c._callbacks = c._callbacks || {};
+        (c._callbacks.message = c._callbacks.message || []).push(function (e, msg) { if (msg && msg.MessageType === 'Playstate') onPlaystate(msg); });
+        c.__mlMsg = true;
+      }
+    } catch (e) { dlog('Stopp-Erkennung nicht moeglich: ' + (e && e.message)); }
+  }
 
   function scriptVersion() {
     var sc = document.querySelector('script[src*="MusicLook/client.js"]');
@@ -1668,6 +1732,83 @@
     setTimeout(chk, 8000);
   }
 
+  /* ---------- Zeitgeber ruhen, solange die Seite verborgen ist und nichts laeuft ---------- */
+  var sleepers = [], busyChecks = [], wakers = [], dozers = [], asleep = false, restTimer = null;
+  function idle() {
+    if (!document.hidden || jam.code) return false;
+    if (qsa('audio, video').some(function (m) { return !m.paused && !m.ended; })) return false;
+    return !busyChecks.some(function (f) { return f(); });
+  }
+  function every(fn, ms) {
+    var s = { fn: fn, ms: ms, id: asleep ? null : setInterval(fn, ms) };
+    sleepers.push(s);
+    return s;
+  }
+  function stopEvery(s) {
+    if (!s) return;
+    clearInterval(s.id);
+    var i = sleepers.indexOf(s);
+    if (i >= 0) sleepers.splice(i, 1);
+  }
+  function wake() {
+    if (!asleep) return;
+    asleep = false;
+    sleepers.forEach(function (s) { s.id = setInterval(s.fn, s.ms); });
+    wakers.forEach(function (f) { try { f(); } catch (e) { dlog('Fehler beim Aufwachen: ' + (e && e.message)); } });
+  }
+  // Ruhe erst nach einer Schonzeit: beim Titelwechsel ist kurz nichts zu hoeren, und eine Pause soll noch gemerkt werden.
+  function syncTimers() {
+    clearTimeout(restTimer); restTimer = null;
+    if (!idle()) { wake(); return; }
+    if (asleep) return;
+    restTimer = setTimeout(function () {
+      if (!idle()) { syncTimers(); return; }
+      asleep = true;
+      sleepers.forEach(function (s) { clearInterval(s.id); s.id = null; });
+      dozers.forEach(function (f) { f(); });   // geplante Einzel-Abrufe verwerfen
+    }, limits.rest);
+  }
+  document.addEventListener('visibilitychange', syncTimers);
+  ['play', 'playing', 'pause', 'ended'].forEach(function (ev) { document.addEventListener(ev, syncTimers, true); });
+
+  /* ---------- Notbremse: faellt die Ansicht aus, bleibt Jellyfin benutzbar ---------- */
+  var viewTimer = null, viewKey = '', noteShown = false;
+  // Nach dem Oeffnen einer Musik-Seite muss die Ansicht innerhalb von 6 s stehen.
+  function watchView(route) {
+    if (!route || route.kind === 'none') { clearTimeout(viewTimer); viewKey = ''; return; }
+    if (viewKey === contextKey()) return;
+    viewKey = contextKey();
+    clearTimeout(viewTimer);
+    viewTimer = setTimeout(function check() {
+      if (document.hidden) { viewTimer = setTimeout(check, limits.start); return; }
+      if (config.spotifyHome === false || (api.app && api.app.healthy && api.app.healthy())) return;
+      classicFallback('Ansicht nicht innerhalb von 6 s gestartet');
+    }, limits.start);
+  }
+  function classicFallback(why) {
+    dlog('Klassische Ansicht: ' + why);
+    try { window.sessionStorage.setItem('ml.classic', '1'); } catch (e) { /* gilt dann nur bis zum Neuladen */ }
+    try { if (api.app && api.app.classic) api.app.classic(true); } catch (e) { dlog('Umschalten: ' + (e && e.message)); }
+    ['ml-app-on', 'ml-app-wide', 'ml-mini-on', 'ml-full-on'].forEach(function (c) { document.body.classList.remove(c); });
+    var root = document.getElementById('ml-app');
+    if (root) root.hidden = true;
+    uncloak();
+    if (noteShown) return;
+    noteShown = offerShown = true;
+    qsa('.ml-offer').forEach(function (n) { n.remove(); });
+    var b = el('div', 'ml-offer');
+    b.appendChild(el('span', null, T('classicNote')));
+    var again = button('ml-pill ml-primary', T('classicRetry')), diag = button('ml-pill', T('diagTitle')), x = button('ml-pill', '×');
+    again.addEventListener('click', function () {
+      try { window.sessionStorage.removeItem('ml.classic'); } catch (e) { /* ohne Speicher nichts zu entfernen */ }
+      location.reload();
+    });
+    diag.addEventListener('click', function () { b.remove(); showDiag(); });
+    x.addEventListener('click', function () { b.remove(); });
+    b.appendChild(again); b.appendChild(diag); b.appendChild(x);
+    document.body.appendChild(b);
+  }
+
   decorate = timed('decorate', 'musiclook.js', decorate);
 
   /* ---------- Schnittstelle fuer musiclookapp.js ---------- */
@@ -1688,6 +1829,8 @@
     forceMusic: function (on) { musicOn = null; setMusic(!!on); },
     uncloak: uncloak,
     perf: perf, timed: timed, background: background, tracked: tracked,
+    limits: limits, every: every, stopEvery: stopEvery, syncTimers: syncTimers, busy: function (fn) { busyChecks.push(fn); }, onWake: function (fn) { wakers.push(fn); }, onSleep: function (fn) { dozers.push(fn); },
+    asleep: function () { return asleep; }, wsLog: wsLog, classicFallback: classicFallback,
     dlog: dlog, dlogSink: dlogSink, dlogClean: dlogClean, copyPlain: copyPlain, idTag: idTag, showDiag: showDiag, diagReport: diagReport, scriptVersion: scriptVersion
   };
   window.MusicLook = api;
@@ -1727,7 +1870,7 @@
         if (api.app && typeof api.app.ensure === 'function') api.app.ensure();
       } catch (e) { /* naechster Durchlauf */ }
     }
-    setInterval(background('Waechter', 2000, function () { if (!document.hidden) guard(); }), 2000);
+    every(background('Waechter', 2000, function () { if (!document.hidden) { watchRemoteStop(); guard(); } }), 2000);
     ['visibilitychange', 'focus', 'pageshow', 'online', 'resume'].forEach(function (ev) {
       (ev === 'visibilitychange' ? document : window).addEventListener(ev, function () { setTimeout(guard, 150); });
     });
