@@ -1,0 +1,21 @@
+[
+  {
+    "guid": "b1f0f4a2-6c5e-4d7a-9a3e-2f6a1c8d9e41",
+    "name": "Music Look",
+    "description": "Spotify-Look fuer Jellyfin 10.11 und 12: Musik-Bibliothek als Spotify-aehnliche App (Web, Android, Computer), Spotify-Playlist-Import, Mixe, smarte Playlists, Songtexte, Equalizer, Offline-Downloads, Weiterhoeren auf allen Geraeten.",
+    "overview": "Music Look macht aus der Musik-Bibliothek deines Jellyfin-Servers eine Spotify-aehnliche Oberflaeche: Startseite mit Playlists und Mixen, Spotify-Playlists importieren, Playlists teilen, Jam, Songtexte, Equalizer, Offline-Downloads, Statistik und Weiterhoeren auf jedem Geraet. Fuer Jellyfin 10.11 und 12.",
+    "owner": "Chris-coder-lab",
+    "category": "General",
+    "imageUrl": "",
+    "versions": [
+      {
+        "version": "3.2.2.0",
+        "changelog": "Jeder Server sieht im Katalog nur noch Versionen, die zu ihm passen.\n- **Getrennte Repository-Adressen:** Jellyfin 12 benutzt weiter `manifest.json`, Jellyfin 10.11 die neue Adresse `manifest-10.11.json` (Test-Kanal: `manifest-test-10.11.json`). Wer Jellyfin 10.11 hat, trägt die neue Adresse einmal ein.\n- **Eine Versionsnummer für beide:** Die zusätzliche `.1` für Jellyfin 12 entfällt.\n- **Technik:** Die Läufe in GitHub Actions tragen wieder die Commit-Nachricht als Titel.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.2.2.0/musiclook_3.2.2.0_jellyfin-10.11.zip",
+        "checksum": "665958AD6BEA1E5EAA459D03D1969A8A",
+        "timestamp": "2026-12-23T15:43:58Z"
+      }
+    ]
+  }
+]
