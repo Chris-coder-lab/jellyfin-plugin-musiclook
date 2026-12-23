@@ -9,6 +9,22 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.2.1.1",
+        "changelog": "Weniger Anfragen beim Öffnen einer Seite. Version 3.2.1.0 ist für Jellyfin 10.11, 3.2.1.1 für Jellyfin 12.\n- Beim ersten Öffnen von Album, Künstler oder Playlist wurde dieselbe Nachschlage-Anfrage zweimal gleichzeitig geschickt. Jetzt geht sie einmal raus.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.2.1.0/musiclook_3.2.1.1.zip",
+        "checksum": "4054BF7F23CDBB36D8469A760DFBE615",
+        "timestamp": "2026-12-23T15:32:06Z"
+      },
+      {
+        "version": "3.2.1.0",
+        "changelog": "Weniger Anfragen beim Öffnen einer Seite. Version 3.2.1.0 ist für Jellyfin 10.11, 3.2.1.1 für Jellyfin 12.\n- Beim ersten Öffnen von Album, Künstler oder Playlist wurde dieselbe Nachschlage-Anfrage zweimal gleichzeitig geschickt. Jetzt geht sie einmal raus.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.2.1.0/musiclook_3.2.1.0.zip",
+        "checksum": "4362C217ECB1A19212C7F0DFF725C49D",
+        "timestamp": "2026-12-23T15:32:06Z"
+      },
+      {
         "version": "3.2.0.1",
         "changelog": "Einstellungen, Musik-Import und fünf Korrekturen. Version 3.2.0.0 ist für Jellyfin 10.11, 3.2.0.1 für Jellyfin 12.\n**Neu**\n- **Einstellungsseite** „Music Look Einstellungen“ mit über 40 Einstellungen je Benutzer, Suche, Zurücksetzen, Sichern und Einlesen. Administratoren geben im Dashboard Vorgaben vor oder sperren sie.\n- **Musik importieren** (nur Administratoren): Upload in Teilen mit Fortsetzen oder Eingangsordner, Angaben aus Spotify-Link, importierten Playlists und Deezer (in der Vorgabe aus), Tags und Cover ohne Neukodierung, Ablage als Albuminterpret / Album / Titel, Originale bleiben erhalten.\n- **Lange Hörbücher aufteilen** beim Import: Teile von höchstens 5 Minuten, möglichst in Sprechpausen, mit Vorschau und privater Playlist.\n**Korrigiert**\n- Zufall neben „Play“ mischt wirklich beim Start und der Knopf leuchtet grün mit Punkt, in Playlist, Album, Künstlerseite und Player.\n- Lieblingssongs: Ein neues Herz geht nicht mehr verloren, wenn der Titel gerade läuft; zuletzt Geherztes steht oben.\n- Am Handy ist der Künstler in Titelzeilen kein Link mehr.\n- „Reinhören“ ist abschaltbar (Vorgabe: aus); der Play-Knopf behält am Handy seine Größe.\n- Wird am Handy weitergehört, während der Browser offen ist, folgt der Browser mit nutzbaren Tasten.\n**Technik**\n- Ein Push auf `main` startet keinen Build mehr.\n- Mit eingeschaltetem Online-Abgleich sortiert der Eingangsordner nicht mehr blind; unsichere Dateien warten im Import-Fenster.",
         "targetAbi": "12.0.0.0",
