@@ -452,10 +452,12 @@
     return id && ID_RE.test(id) ? id : null;
   }
 
+  var looking = {};   // laufendes Nachschlagen je ID: popstate und hashchange fragen gleichzeitig, es geht nur eine Anfrage raus
   function resolveItem(id) {
     id = String(id).replace(/-/g, '').toLowerCase();
     if (typeCache[id]) return Promise.resolve(typeCache[id]);
-    return call('GET', 'Items', { Ids: id, UserId: uid(), Fields: 'ParentId', EnableImages: false, EnableUserData: false })
+    if (looking[id]) return looking[id];
+    var p = looking[id] = call('GET', 'Items', { Ids: id, UserId: uid(), Fields: 'ParentId', EnableImages: false, EnableUserData: false })
       .then(function (r) {
         var item = r && r.Items && r.Items[0];
         if (item) { typeCache[id] = item; if (isMusicItem(item)) rememberMusic(item); }
@@ -466,6 +468,9 @@
         if (off) return off;
         throw err;
       });
+    var free = function () { delete looking[id]; };
+    p.then(free, free);
+    return p;
   }
 
   function isMusicItem(item) {

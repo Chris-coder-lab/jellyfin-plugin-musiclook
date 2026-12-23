@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.2.1.0
+Weniger Anfragen beim Öffnen einer Seite. Version 3.2.1.0 ist für Jellyfin 10.11, 3.2.1.1 für Jellyfin 12.
+
+- Beim ersten Öffnen von Album, Künstler oder Playlist wurde dieselbe Nachschlage-Anfrage zweimal gleichzeitig geschickt. Jetzt geht sie einmal raus.
+
 ## 3.2.0.0
 Einstellungen, Musik-Import und fünf Korrekturen. Version 3.2.0.0 ist für Jellyfin 10.11, 3.2.0.1 für Jellyfin 12.
 
