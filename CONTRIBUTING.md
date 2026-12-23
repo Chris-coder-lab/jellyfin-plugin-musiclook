@@ -10,7 +10,7 @@ Danke, dass du helfen möchtest! Music Look ist ein Plugin für Jellyfin 10.11.x
 - Eine Änderung sollte klein und nachvollziehbar sein, ein Pull Request möglichst nur ein Thema behandeln.
 - Unterstützt werden **Jellyfin 10.11.x und 12.x**, nichts Älteres. Beide bauen aus demselben Code (`net9.0` und `net10.0`); `#if` nur, wo es nicht anders geht.
 - Der Sortierer für den Eingangsordner (`tools/sort_inbox.py`) hat Tests: `cd tools && python3 -m unittest test_sort_inbox` (braucht `ffmpeg`).
-- Releases entstehen durch einen Tag mit **vier** Zahlen (z. B. `v3.1.0.0`, die letzte Zahl ist immer `0`); der Workflow `.github/workflows/build.yml` baut, veröffentlicht und trägt die Version in `manifest.json` ein.
+- Releases entstehen durch einen Tag mit **vier** Zahlen (z. B. `v3.1.0.0`); der Workflow `.github/workflows/build.yml` baut, veröffentlicht und trägt die Version in `manifest.json` (Jellyfin 12) und `manifest-10.11.json` (Jellyfin 10.11) ein.
 
 ## Ton
 Freundlich bleiben. Das Plugin ist nicht von Spotify; bitte keine Spotify-Inhalte (Cover, Logos, Texte) in Pull Requests übernehmen.

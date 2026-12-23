@@ -1,5 +1,12 @@
 # Änderungen
 
+## 3.2.2.0
+Jeder Server sieht im Katalog nur noch Versionen, die zu ihm passen.
+
+- **Getrennte Repository-Adressen:** Jellyfin 12 benutzt weiter `manifest.json`, Jellyfin 10.11 die neue Adresse `manifest-10.11.json` (Test-Kanal: `manifest-test-10.11.json`). Wer Jellyfin 10.11 hat, trägt die neue Adresse einmal ein.
+- **Eine Versionsnummer für beide:** Die zusätzliche `.1` für Jellyfin 12 entfällt.
+- **Technik:** Die Läufe in GitHub Actions tragen wieder die Commit-Nachricht als Titel.
+
 ## 3.2.1.0
 Weniger Anfragen beim Öffnen einer Seite. Version 3.2.1.0 ist für Jellyfin 10.11, 3.2.1.1 für Jellyfin 12.
 

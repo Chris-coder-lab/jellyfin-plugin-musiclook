@@ -5,8 +5,9 @@ Aufruf: TARGET_ABI=<abi> python3 scripts/update_manifest.py <zip-datei> <github-
 
 TARGET_ABI ist Pflicht: die kleinste Jellyfin-Version, fuer die die ZIP gebaut ist (10.11.0.0 oder 12.0.0.0).
 
-Test-Kanal: MANIFEST_FILE=manifest-test.json (Pfad ab dem Arbeitsordner) und RELEASE_TAG=test-v<version>.
-Fehlt die Testdatei, wird sie aus manifest.json angelegt (ohne deren Versionen); manifest.json bleibt unberuehrt.
+MANIFEST_FILE waehlt die Datei (Pfad ab dem Arbeitsordner): manifest.json fuer Jellyfin 12, manifest-10.11.json fuer 10.11,
+im Test-Kanal manifest-test.json und manifest-test-10.11.json mit RELEASE_TAG=test-v<version>.
+Fehlt die Datei, wird sie aus manifest.json angelegt (ohne deren Versionen); manifest.json bleibt unberuehrt.
 """
 import hashlib
 import json
@@ -26,16 +27,11 @@ changelog_path = Path(os.environ["CHANGELOG_FILE"]) if os.environ.get("CHANGELOG
 
 
 def changelog_for(ver):
-    """Liest den Abschnitt '## <ver>' aus CHANGELOG.md; ohne Abschnitt bleibt ein neutraler Text.
-
-    3.1.0.1 (Jellyfin 12) hat keinen eigenen Abschnitt und nimmt den von 3.1.0.0.
-    """
+    """Liest den Abschnitt '## <ver>' aus CHANGELOG.md; ohne Abschnitt bleibt ein neutraler Text."""
     try:
         text = changelog_path.read_text(encoding="utf-8")
     except OSError:
         return f"Music Look {ver}"
-    if "## " + ver not in text.splitlines():
-        ver = ver.rsplit(".", 1)[0] + ".0"
     lines, take = [], False
     for line in text.splitlines():
         if line.startswith("## "):
