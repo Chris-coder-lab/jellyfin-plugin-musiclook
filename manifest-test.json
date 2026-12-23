@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.2.3.0",
+        "changelog": "Playlist-Seiten sind schneller fertig geladen.\n- Die Titelliste einer Playlist wird beim Öffnen nur noch einmal vom Server geladen statt zweimal. Der Bereich „Spotify-Abgleich“ unter den Titeln erscheint dadurch gleich mit der Liste.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.2.3.0/musiclook_3.2.3.0.zip",
+        "checksum": "F6D440E8C7A6C57F8C69D0A171B5A462",
+        "timestamp": "2026-12-23T16:26:00Z"
+      },
+      {
         "version": "3.2.2.0",
         "changelog": "Jeder Server sieht im Katalog nur noch Versionen, die zu ihm passen.\n- **Getrennte Repository-Adressen:** Jellyfin 12 benutzt weiter `manifest.json`, Jellyfin 10.11 die neue Adresse `manifest-10.11.json` (Test-Kanal: `manifest-test-10.11.json`). Wer Jellyfin 10.11 hat, trägt die neue Adresse einmal ein.\n- **Eine Versionsnummer für beide:** Die zusätzliche `.1` für Jellyfin 12 entfällt.\n- **Technik:** Die Läufe in GitHub Actions tragen wieder die Commit-Nachricht als Titel.",
         "targetAbi": "12.0.0.0",
