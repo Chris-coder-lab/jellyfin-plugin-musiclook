@@ -6855,7 +6855,9 @@
     host.appendChild(list);
     ctx.listEl = list;
     ctx.renderTracks();
-    if (ctx.kind === 'playlist' && ctx.pl && !edit) spMissingSection(host, ctx.pl.id, ctx);
+    var spDoc = ctx.spDoc;
+    ctx.spDoc = null;   // gilt nur direkt nach dem Laden; spaeter (z. B. nach dem Bearbeiten) wird frisch gefragt
+    if (ctx.kind === 'playlist' && ctx.pl && !edit) spMissingSection(host, ctx.pl.id, ctx, spDoc);
   }
 
   // Alles abspielen (bei Ordnern mit Unterordnern werden zuerst alle Titel darunter eingesammelt).
@@ -7027,6 +7029,7 @@
     if (Net.offline()) { OFFV.showDetail(host, seq, 'playlist', id); return; }
     renderDetailLoading(host);
     function load() {
+      var spDoc = spLoadDoc(id);   // gleichzeitig mit den Titeln; die Liste wartet nicht darauf
       return Promise.all([
         loadItem(id, 'Overview,ChildCount,DateCreated'),
         call('GET', 'MusicLook/Playlist/' + id),
@@ -7035,18 +7038,19 @@
         if (seq !== state.view) return null;
         var item = res[0], info = res[1];
         if (!item || !info) throw new Error('missing');
-        return { id: item.Id, item: item, info: info, tracks: res[2] };
+        return { id: item.Id, item: item, info: info, tracks: res[2], spDoc: spDoc };
       });
     }
     function start() {
       load().then(function (data) {
         if (!data) return;
         var ctx = makeDetailCtx(host, { kind: 'playlist', pl: { id: data.id, item: data.item, info: data.info }, tracks: data.tracks, canEdit: !!data.info.canEdit });
+        ctx.spDoc = data.spDoc;
         ctx.reload = function () {
           invalidatePlaylists();
           load().then(function (d) {
             if (!d) return;
-            ctx.pl = { id: d.id, item: d.item, info: d.info }; ctx.tracks = d.tracks; ctx.canEdit = !!d.info.canEdit;
+            ctx.pl = { id: d.id, item: d.item, info: d.info }; ctx.tracks = d.tracks; ctx.spDoc = d.spDoc; ctx.canEdit = !!d.info.canEdit;
             ctx.renderAll();
           }, function () { toast(t('loadFailed')); });
         };
@@ -8472,9 +8476,11 @@
   }
 
   /* ---------- Unter den Titeln einer importierten Playlist: Abgleich, Aktualisieren, Automatik ---------- */
-  function spSection(host, pid, ctx) {
+  function spSection(host, pid, ctx, spDoc) {
     if (Net.offline()) return;
-    spLoadDocNow(pid).then(function (doc) {
+    // Titel sind gerade geladen: nicht noch einmal abfragen (ab 5000 ist die Liste der Ansicht unvollstaendig)
+    var ids = spDoc && ctx.tracks.length < 5000 ? idsOf(ctx.tracks) : null;
+    (ids ? spDoc.then(function (d) { return spReconcile(d, ids); }) : spLoadDocNow(pid)).then(function (doc) {
       if (!doc || !host.isConnected) return;
       var miss = doc.tracks.filter(spIsMissing);
       var have = doc.tracks.filter(function (d) { return d.id; }).length;
@@ -8529,7 +8535,7 @@
       host.appendChild(box);
     });
   }
-  function spMissingSection(host, pid, ctx) { spSection(host, pid, ctx); }
+  function spMissingSection(host, pid, ctx, spDoc) { spSection(host, pid, ctx, spDoc); }
 
   // Manuell aktualisieren: Treffer anzeigen, auswaehlen, hinzufuegen; auf Wunsch entfernte Titel loeschen und die Reihenfolge angleichen
   function spUpdateSheet(pid, extraTracks, done) {

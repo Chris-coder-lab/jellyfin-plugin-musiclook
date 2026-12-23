@@ -1,5 +1,10 @@
 # Änderungen
 
+## 3.2.3.0
+Playlist-Seiten sind schneller fertig geladen.
+
+- Die Titelliste einer Playlist wird beim Öffnen nur noch einmal vom Server geladen statt zweimal. Der Bereich „Spotify-Abgleich“ unter den Titeln erscheint dadurch gleich mit der Liste.
+
 ## 3.2.2.0
 Jeder Server sieht im Katalog nur noch Versionen, die zu ihm passen.
 
