@@ -1,5 +1,17 @@
 # Änderungen
 
+## 3.8.0.0
+Die Jam ist neu aufgebaut: Musik läuft auf genau einem Gerät, alle steuern mit, und Befehle kommen sofort an.
+
+- **Behoben: Musik auf mehreren Geräten gleichzeitig.** Es spielt nur noch das gewählte Gerät, am Anfang das der Person, die die Jam gestartet hat.
+- **Behoben: verzögertes Pausieren.** Pause, Weiter, Zurück und Spulen wirken sofort, egal wer tippt. Vorher fragte jedes Gerät nur alle 1,5 Sekunden nach.
+- **Gleiche Rechte:** Alle fügen Titel hinzu, springen vor und zurück, spulen und pausieren. Ein angetippter Titel läuft in der Jam statt auf dem eigenen Gerät.
+- **Gerät wählen:** Unter „Geräte“ stehen die Geräte der Jam. Gehört das Gerät jemand anderem, muss diese Person zustimmen. Lehnt sie ab oder antwortet 30 Sekunden nicht, erfährst du es.
+- **Einladungen:** Wer die Jam gestartet hat, lädt Konten direkt ein und kann Personen entfernen.
+- **Leichter beitreten:** Ein vollständiger Code oder ein eingefügter Link genügt, ohne Knopf.
+- **Laufende Musik geht mit:** Startest du eine Jam, während Musik läuft, spielt sie ohne Pause in der Jam weiter.
+- **Jam-Rechte je Konto (Administrator):** starten und beitreten, nur beitreten oder keine Jams. Einstellbar im Profil des Kontos im Dashboard und in den Plugin-Einstellungen.
+
 ## 3.7.0.0
 Der Musik-Import erkennt viel mehr Dateien selbst, auch bei mehreren Hundert auf einmal.
 

@@ -16,6 +16,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
         serviceCollection.AddSingleton<JamService>();
+        serviceCollection.AddSingleton(new JamRights(() => DataFile("jamrights.json")));
         serviceCollection.AddTransient<IStartupFilter, IndexInjectionStartupFilter>();
         serviceCollection.AddSingleton(Import.ImportService.CreateEngine);
         serviceCollection.AddHostedService<Import.ImportService>();

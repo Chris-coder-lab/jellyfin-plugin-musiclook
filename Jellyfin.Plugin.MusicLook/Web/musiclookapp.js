@@ -373,7 +373,7 @@
       editTitle: 'Playlist bearbeiten', moveUp: 'Nach oben', moveDown: 'Nach unten', dragHandle: 'Ziehen zum Verschieben', removeTrack: 'Entfernen', editFailed: 'Änderung fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
       addSongsTitle: 'Titel hinzufügen', searchSongsPh: 'Titel, Alben oder Künstler suchen', added: 'Hinzugefügt', addFailed: 'Hinzufügen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
       addToTitle: 'Zu Playlist hinzufügen', addedTo: 'Zu „{0}“ hinzugefügt', wrongName: 'Falsche Aufnahmen', mWrong: 'Falsche Aufnahme merken', wrongHave: 'Steht schon in „{0}“', playlistCreated: 'Playlist „{0}“ erstellt', createFailed: 'Erstellen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
-      newPlaylistPh: 'Name der neuen Playlist', createPlaylist: 'Erstellen', toJam: 'Zur Jam-Warteschlange', jamUpNext: 'Als Nächstes', jamAddedBy: 'Hinzugefügt von {0}', jamViewOnly: 'Der Jam läuft auf einem anderen Gerät. Zum Mithören öffne den Jam und tippe auf „Hier mithören“.', jamAdded: 'Zur Jam hinzugefügt', jamFailed: 'Jam: Aktion fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
+      newPlaylistPh: 'Name der neuen Playlist', createPlaylist: 'Erstellen', toJam: 'Zur Jam-Warteschlange', jamUpNext: 'Als Nächstes', jamAddedBy: 'Hinzugefügt von {0}', jamPlayed: 'Läuft jetzt in der Jam', jamDevNote: 'Tippst du auf das Gerät einer anderen Person, muss sie erst zustimmen.', jamDevAsked: 'wartet auf Antwort', jamAdded: 'Zur Jam hinzugefügt', jamFailed: 'Jam: Aktion fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
       queued: 'Zur Warteschlange hinzugefügt', playFailed: 'Wiedergabe konnte nicht gestartet werden. Tippe noch einmal auf Play.', playNoStart: 'Der Titel startet nicht. Verbindung prüfen, App neu öffnen oder Diagnose im Menü ansehen.', left: 'Aus deiner Bibliothek entfernt', leaveFailed: 'Entfernen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
       madePrivate: 'Playlist ist jetzt privat', madePublic: 'Playlist ist jetzt öffentlich', visibilityFailed: 'Umstellen fehlgeschlagen. Prüfe die Verbindung und versuche es noch einmal.',
       searchPh: 'Was möchtest du hören?', searchHint: 'Suche nach Titeln, Alben, Künstlern und Playlists.', noResults: 'Keine Treffer für „{0}“.',
@@ -417,7 +417,7 @@
       editTitle: 'Edit playlist', moveUp: 'Move up', moveDown: 'Move down', dragHandle: 'Drag to move', removeTrack: 'Remove', editFailed: 'Change failed. Check the connection and try again.',
       addSongsTitle: 'Add tracks', searchSongsPh: 'Search tracks, albums or artists', added: 'Added', addFailed: 'Could not add. Check the connection and try again.',
       addToTitle: 'Add to playlist', addedTo: 'Added to "{0}"', wrongName: 'Wrong recordings', mWrong: 'Mark as wrong recording', wrongHave: 'Already in "{0}"', playlistCreated: 'Playlist "{0}" created', createFailed: 'Could not create. Check the connection and try again.',
-      newPlaylistPh: 'Name of the new playlist', createPlaylist: 'Create', toJam: 'Add to Jam queue', jamUpNext: 'Up next', jamAddedBy: 'Added by {0}', jamViewOnly: 'The Jam is playing on another device. To listen along, open the Jam and tap “Listen here”.', jamAdded: 'Added to the Jam', jamFailed: 'Jam: action failed. Check the connection and try again.',
+      newPlaylistPh: 'Name of the new playlist', createPlaylist: 'Create', toJam: 'Add to Jam queue', jamUpNext: 'Up next', jamAddedBy: 'Added by {0}', jamPlayed: 'Now playing in the Jam', jamDevNote: 'If you tap the device of somebody else, that person has to agree first.', jamDevAsked: 'waiting for an answer', jamAdded: 'Added to the Jam', jamFailed: 'Jam: action failed. Check the connection and try again.',
       queued: 'Added to queue', playFailed: 'Playback could not be started. Tap play again.', playNoStart: 'The track does not start. Check the connection, reopen the app or see Diagnostics in the menu.', left: 'Removed from your library', leaveFailed: 'Could not remove. Check the connection and try again.',
       madePrivate: 'Playlist is now private', madePublic: 'Playlist is now public', visibilityFailed: 'Could not change. Check the connection and try again.',
       searchPh: 'What do you want to listen to?', searchHint: 'Search for tracks, albums, artists and playlists.', noResults: 'No results for "{0}".',
@@ -2465,6 +2465,11 @@
     opts = opts || {};
     if (!ids.length) return Promise.resolve();
     start = clamp(start || 0, 0, ids.length - 1);
+    // In einer Jam (auch in einer noch leeren) spielt nur ein Geraet: angetippte Titel kommen als Naechstes in die Jam und laufen dort sofort.
+    if (!opts.jam && ML.jamState().code && !Net.offline()) {
+      if (opts.shuffle) { ids = shuffled(ids); start = 0; }
+      return ML.jamPlay(ids, start).then(function () { toast(t('jamPlayed')); return true; }, function () { toast(t('playFailed')); return false; });
+    }
     // opts.more: die restlichen Titel laden noch. Zufall braucht die ganze Liste, sonst geht es sofort los und der Rest wird angehaengt.
     if (opts.more && (opts.shuffle || Player.shuffleOn())) {
       var gen0 = playGen, all = Object.assign({}, opts, { more: null });
@@ -2610,6 +2615,7 @@
   function queueIds(ids) {
     ids = (ids || []).filter(function (id) { return ID_RE.test(id); });
     if (!ids.length) return Promise.resolve();
+    if (ML.jamState().code) return jamWith(ids);
     if (typeof OFFPLAY !== 'undefined' && OFFPLAY.streaming && OFFPLAY.streaming()) return OFFPLAY.addIds(ids, false).then(function () { toast(t('queued')); Player.kick(); });
     return withSession(function (s) {
       return sendChunks(ids).reduce(function (p, part) {
@@ -4016,7 +4022,7 @@
       { hidden: !(track.ArtistItems && track.ArtistItems.length), icon: 'person', label: t('mArtist'), run: function () { openArtist(track.ArtistItems); } },
       { icon: 'speed', label: t('mSpeed'), run: openSpeed },
       { icon: 'moon', label: t('sleepMenu'), run: function () { Sleep.open(); } },
-      { hidden: !ML.config().jamEnabled, icon: 'group', label: jamLabel(), run: function () { jamWith([track.Id]); } },
+      { hidden: !ML.jamCan(), icon: 'group', label: jamLabel(), run: function () { jamWith([track.Id]); } },
       { hidden: !isMusicCat(catMemo[nid(track.Id)]), icon: 'radio', label: t('mRadio'), run: function () { songRadio(track); } },
       { icon: 'info', label: t('mInfo'), run: function () { openSongInfo(track); } },
       editEntry(track, function () { if (ctx.reload) ctx.reload(); }),
@@ -4314,7 +4320,7 @@
     var title = ctx.kind === 'liked' ? t('liked') : ctx.kind === 'album' ? ctx.album.Name : ctx.kind === 'mix' ? ctx.mix.title : pl.item.Name;
     var sub = ctx.kind === 'playlist' ? t('ownerLine', info.ownerName || '') : ctx.kind === 'album' ? t('albumLine', albumArtistLine(ctx.album)) : ctx.kind === 'mix' ? ctx.mix.label : t('playlist');
     var entries = [];
-    var jamOk = ML.config().jamEnabled;
+    var jamOk = ML.jamCan();
 
     if (ctx.offline) {   // ohne Server: nur Abspielen und Entfernen des Downloads
       var mk = offMetaOf(ctx);
@@ -6670,7 +6676,7 @@
       { icon: 'share', label: t('mShare'), run: function () { openShare({ url: linkFor(a.Id), title: a.Name, subtitle: t('artist'), cover: itemImg(a, 120), note: '' }); } },
       { hidden: !ids.length, icon: 'queue', label: t('mQueue'), run: function () { queueIds(ids); } },
       { hidden: !ids.length, icon: 'playlist_add', label: t('mAddToPlaylist'), run: function () { addToPlaylist(ids); } },
-      { hidden: !ids.length || !ML.config().jamEnabled, icon: 'group', label: jamLabel(), run: function () { jamWith(ids); } },
+      { hidden: !ids.length || !ML.jamCan(), icon: 'group', label: jamLabel(), run: function () { jamWith(ids); } },
       editEntry(a, function () { if (ctx.reload) ctx.reload(); })
     ]);
   }
@@ -9540,9 +9546,9 @@
     } catch (e) { /* kein Speicher */ }
 
     function audioEl() {
+      if (P.session && P.session.jam) return null;   // Anzeige der Jam, die ein anderes Geraet spielt
       if (OFFPLAY.active()) return OFFPLAY.audio();   // Wiedergabe vom Geraet (heruntergeladene Titel)
       if (P.targetId) return null;   // laeuft auf einem anderen Geraet
-      if (P.session && P.session.jam) return null;   // Anzeige des Jams, den ein anderes Geraet spielt
       var a = document.querySelector('audio.mediaPlayerAudio');
       return a && P.item && nid(a.currentSrc || a.src || '').indexOf(nid(P.item.Id)) >= 0 ? a : null;
     }
@@ -9649,6 +9655,11 @@
     // Spielt dieses Geraet nichts, wird ein anderes Geraet desselben Benutzers, auf dem Musik laeuft, automatisch angezeigt
     // (wie bei Spotify: auf dem Handy hoeren, im Browser sehen und steuern).
     function fetchState() {
+      var jv = jamView();
+      if (jv) return jv.then(function (js) { return js || fetchOwn(); });
+      return fetchOwn();
+    }
+    function fetchOwn() {
       if (OFFPLAY.active()) { var ls = OFFPLAY.session(); if (ls) return Promise.resolve(ls); }
       if (Net.offline()) return Promise.reject(offlineError());
       if (P.targetId && !P.auto) {
@@ -9683,21 +9694,19 @@
         }
         return mine || mySession().then(function (m) { return m && m.OwnId ? m : null; }, function () { return null; });   // Schwester-Sitzung: Server blendet die eigene Sitzung aus
         }
-        var jv = jamView(mine);
-        return jv ? jv.then(function (js) { if (js) { if (P.auto) setTarget(null); autoOff = false; return js; } return rest(); }) : rest();
+        return rest();
       });
     }
-    // Laeuft die Jam auf einem anderen Geraet und hier nichts, zeigt die Leiste den Stand der Jam (Titel, Position, Pause), statt hier "pausiert" zu zeigen.
+    // Laeuft die Jam auf einem anderen Geraet, zeigt und steuert die Leiste die Jam (Titel, Position, Pause).
     var jamItems = {};
-    function jamView(mine) {
+    function jamView() {
       var lv = ML.jamLive();
       if (!lv) return null;
-      var ps = mine && mine.PlayState;
-      if (mine && mine.NowPlayingItem && ps && !ps.IsPaused) return null;   // dieses Geraet spielt selbst
       var id = nid(lv.itemId);
       var have = jamItems[id] ? Promise.resolve(jamItems[id]) : itemsOf({ Ids: id, Fields: '' }).then(function (it) { return (jamItems[id] = it[0] || null); });
       return have.then(function (it) {
-        if (!it) return null;
+        lv = ML.jamLive();   // waehrend des Ladens weitergelaufen
+        if (!it || !lv) return null;
         return { Id: 'jam', jam: true, UserId: uid(), DeviceId: thisDeviceId(), DeviceName: 'Jam', Client: 'Jam', SupportsRemoteControl: false, NowPlayingItem: it,
           PlayState: { PositionTicks: Math.round(lv.posMs * 1e4), IsPaused: lv.paused, RepeatMode: 'RepeatNone' }, NowPlayingQueue: [{ Id: it.Id }] };
       }, function () { return null; });
@@ -9791,6 +9800,7 @@
     }
 
     function openDevices() {
+      if (ML.jamRuns()) { openJamDevices(); return; }
       var timer = null;
       var ui2 = makeSheet({ cls: 'ml-menu ml-devices', title: t('devices'), onClose: function () { clearInterval(timer); } });
       var head = el('div', 'ml-menu-head');
@@ -9852,6 +9862,32 @@
       }
       refresh();
       timer = setInterval(refresh, 4000);
+    }
+
+    // In einer Jam: die Geraete der Gruppe. Wer ein fremdes antippt, fragt dessen Besitzer (musiclook.js, jamAsk).
+    function openJamDevices() {
+      var ui2 = makeSheet({ cls: 'ml-menu ml-devices', title: t('devices'), onClose: function () { window.removeEventListener('ml-jam', fill); } });
+      var head = el('div', 'ml-menu-head'), txt = el('div', 'ml-menu-text');
+      txt.appendChild(el('div', 'ml-menu-title', t('devicePick')));
+      add(head, icon('devices'), txt);
+      var box = el('div', 'ml-dev-list');
+      add(ui2.sheet, head, box, el('div', 'ml-sheet-note ml-dev-note', t('jamDevNote')));
+      function fill() {
+        if (!ML.jamRuns()) { ui2.close(); return; }
+        box.textContent = '';
+        ML.jamDevices().forEach(function (d) {
+          var row = btn('ml-menu-item ml-dev-row' + (d.active ? ' ml-on' : ''));
+          row.appendChild(icon(d.active ? 'volume' : 'devices'));
+          var tx = el('div', 'ml-dev-text');
+          tx.appendChild(el('div', 'ml-dev-name', d.name));
+          tx.appendChild(el('div', 'ml-dev-sub', [d.userName, d.here ? t('thisDevice') : '', d.active ? t('deviceActive') : d.asked ? t('jamDevAsked') : ''].filter(Boolean).join(' • ')));
+          row.appendChild(tx);
+          row.addEventListener('click', function () { if (d.active) ui2.close(); else ML.jamChoose(d); });
+          box.appendChild(row);
+        });
+      }
+      window.addEventListener('ml-jam', fill);
+      fill();
     }
 
     /* ---------- Mini-Player ---------- */
@@ -10204,15 +10240,16 @@
     /* Befehle an die gesteuerte Sitzung (der jeweilige Web-Client fuehrt sie selbst aus). */
     function command(path, params, body) {
       if (path === 'Playing/Pause' || path === 'Playing/Stop') gapCancel();
-      if (OFFPLAY.active()) return Promise.reject(new Error('local'));
-      if (P.session && P.session.jam) {   // Jam-Anzeige: Weiter schaltet die gemeinsame Warteschlange weiter, Pause/Weiter gilt fuer alle (das spielende Geraet fuehrt es aus), der Rest gehoert dem abspielenden Geraet
+      if (ML.jamRuns()) {   // Weiter, Zurueck, Pause und Spulen gelten fuer die ganze Jam
         if (path === 'Playing/NextTrack') return ML.jamNext();
+        if (path === 'Playing/PreviousTrack') return ML.jamPrev();
         if (path === 'Playing/Pause') return ML.jamPause(true);
         if (path === 'Playing/Unpause') return ML.jamPause(false);
         if (path === 'Playing/PlayPause') return ML.jamPause(!P.paused);
-        if (path === 'Playing/PreviousTrack' || path === 'Playing/Seek') toast(t('jamViewOnly'));
-        return Promise.resolve();
+        if (path === 'Playing/Seek' && !ML.jamIsPlayer()) return ML.jamSeek(params.seekPositionTicks / 1e4);
       }
+      if (OFFPLAY.active()) return Promise.reject(new Error('local'));
+      if (P.session && P.session.jam) return Promise.resolve();   // Lautstaerke usw. gehoeren dem spielenden Geraet
       return withSession(function (s) { return call('POST', 'Sessions/' + s.Id + '/' + path, params || null, body); });
     }
     // Laeuft die Musik auf diesem Geraet, steuern Pause, Spulen und Lautstaerke das Audio-Element des Web-Clients direkt.
@@ -10314,7 +10351,7 @@
       skipDir = cmd === 'PreviousTrack' ? -1 : 1; skipAt = Date.now();
       // Wie bei Spotify: "Zurueck" springt nach ein paar Sekunden zuerst an den Anfang des Titels.
       if (cmd === 'PreviousTrack' && a && a.currentTime > 3 && canSeekLocal(a, 0)) { seekTo(0); return; }
-      if (OFFPLAY.active()) { if (cmd === 'NextTrack') OFFPLAY.next(); else OFFPLAY.prev(); return; }
+      if (OFFPLAY.active() && !ML.jamRuns()) { if (cmd === 'NextTrack') OFFPLAY.next(); else OFFPLAY.prev(); return; }
       command('Playing/' + cmd).then(function () { kick(); }, function () { toast(t('playFailed')); });
     }
 
@@ -10377,7 +10414,7 @@
       var st = null;
       function hasNext() {
         if (!P.item) return false;
-        if (P.repeat === 'RepeatAll') return true;
+        if (P.repeat === 'RepeatAll' || ML.jamRuns()) return true;
         var i = -1;
         for (var k = 0; k < P.queue.length; k++) if (nid(P.queue[k].Id) === nid(P.item.Id)) { i = k; break; }
         return i < 0 ? true : i < P.queue.length - 1;
@@ -10678,7 +10715,16 @@
         box.appendChild(sec);
       });
     }
-    window.addEventListener('ml-jam', function () { if (queuePanel) renderQueue(false); });
+    window.addEventListener('ml-jam', function () { if (queuePanel) renderQueue(false); kick(); });
+    // Pause, Weiter und Spulen der anderen sofort zeigen, ohne auf die naechste Abfrage zu warten
+    window.addEventListener('ml-jamplay', function () {
+      var lv = ML.jamLive(), shown = !!(P.session && P.session.jam);
+      if (!lv && !shown) return;
+      if (!lv || !shown || !P.item || nid(P.item.Id) !== nid(lv.itemId)) { kick(); return; }
+      var flip = P.paused !== lv.paused;
+      P.paused = lv.paused; P.pos = lv.posMs / 1000; P.at = Date.now();
+      if (flip) { paint(); markContext(); }
+    });
     renderQueue = timed('renderQueue', 'musiclookapp.js', renderQueue);
     function renderQueue(jump) {
       if (!queuePanel) return;
@@ -12003,7 +12049,15 @@
       if (P.item && P.item.__pv) { P.item = null; P.full = null; paint(); markPlaying(); }
     }
     return {
-      preview: preview, dropPreview: dropPreview, wantOpen: wantOpen,
+      preview: preview, dropPreview: dropPreview, wantOpen: wantOpen, seek: seekNow,
+      here: function () { if (P.targetId) setTarget(null); },
+      // Was auf diesem Geraet gerade laeuft, fuer eine neue Jam (ab dem aktuellen Titel)
+      jamNow: function () {
+        var a = audioEl();
+        if (!a || P.targetId || !P.item) return null;
+        var ids = (P.queue || []).map(function (x) { return x.Id; }), i = ids.map(nid).indexOf(nid(P.item.Id));
+        return { ids: i < 0 ? [P.item.Id] : ids.slice(i), posMs: a.currentTime * 1000, paused: !!a.paused };
+      },
       syncLocal: syncLocal, dropLocal: dropLocal, adoptLocal: adoptLocal,
       start: start, stop: stop, kick: kick, heartbeat: heartbeat, releaseAuto: releaseAuto, finishRelease: finishRelease, toggle: toggle, diag: diagLines, verifyStarted: verifyStarted,
       contextId: function (forMark) {
@@ -12558,6 +12612,12 @@
   ML.app = {
     route: onRoute, define: function (name, make) { if (!parts[name]) parts[name] = make(shared()); },
     perfTargets: perfTargets, perfOpen: perfOpen, sheet: makeSheet, menu: openPerf,
+    // Fuer die Jam (musiclook.js): Titel auf diesem Geraet spielen, spulen, still sein
+    jamPlayHere: function (id, ms) { Player.here(); return playIds([nid(id)], 0, { jam: true, quiet: true, positionTicks: ms > 1000 ? ms * 1e4 : 0 }).then(function (ok) { if (ok === false) throw new Error('play'); }); },
+    jamSeekHere: function (sec) { return Player.seek(sec); },
+    jamHush: function () { Player.here(); if (OFFPLAY.active()) OFFPLAY.stop(); },
+    jamLocalAudio: function (id) { var a = OFFPLAY.active() ? OFFPLAY.audio() : null; return a && (nid(Player.currentId() || '') === id || nid(a.currentSrc || a.src || '').indexOf(id) >= 0) ? a : null; },
+    jamNow: function () { return Player.jamNow(); },
     importTools: { sheet: makeSheet, confirm: confirmSheet, icon: icon, sp: null, headers: authHeaders, lang: function () { return LANG; } },
     diagExtra: function () { var L = []; try { L = Player.diag(); } catch (e) { L = ['Player: Fehler ' + e]; } try { var g = Resume.get(); L.push('Protokoll: Aufzeichnen=' + Plog.isOn() + ' ausstehend=' + Plog.pending() + ' | Weiter hoeren: ' + (g ? 'Nr. ' + (g.i + 1) + ' Fehler ' + (g.fails || 0) : 'leer')); } catch (e2) { /* Zugabe */ } return L; },
     ensure: ensureHealthy, healthy: healthy, classic: setClassic, prefs: function () { if (root && !root.hidden) applyPrefs(); },

@@ -51,6 +51,7 @@ public class MusicLookController : ControllerBase
     private readonly Settings.SettingsStore _settings;
     private readonly ListenStore _listen;
     private readonly GapStore _gaps;
+    private readonly JamRights _jamRights;
 
     /// <summary>Initializes a new instance of the <see cref="MusicLookController"/> class.</summary>
     public MusicLookController(
@@ -64,7 +65,8 @@ public class MusicLookController : ControllerBase
         Liked.LikedStore liked,
         Settings.SettingsStore settings,
         ListenStore listen,
-        GapStore gaps)
+        GapStore gaps,
+        JamRights jamRights)
     {
         _jam = jam;
         _users = users;
@@ -77,6 +79,7 @@ public class MusicLookController : ControllerBase
         _settings = settings;
         _listen = listen;
         _gaps = gaps;
+        _jamRights = jamRights;
     }
 
     /// <summary>Gets the client script.</summary>
@@ -156,7 +159,8 @@ public class MusicLookController : ControllerBase
         return JsonResult(new
         {
             accentColor = c?.AccentColor ?? "#1ed760",
-            jamEnabled = c?.JamEnabled ?? true,
+            jamEnabled = JamAllowed(out var me),
+            jamCreate = me != Guid.Empty && _jamRights.Get(me) == JamRights.Full,
             spotifyHome = c?.SpotifyHome ?? true,
             podcastKeywords = Keywords(c?.PodcastKeywords),
             audiobookKeywords = Keywords(c?.AudiobookKeywords),
@@ -947,11 +951,16 @@ public class MusicLookController : ControllerBase
     /// <summary>Creates a Jam.</summary>
     [HttpPost("Jam")]
     [Authorize]
-    public IActionResult JamCreate()
+    public IActionResult JamCreate([FromQuery] string? device = null, [FromQuery] string? name = null)
     {
         if (!JamAllowed(out var me))
         {
             return NotFound();
+        }
+
+        if (_jamRights.Get(me) != JamRights.Full)
+        {
+            return Forbid();
         }
 
         var c = Plugin.Instance?.Configuration;
@@ -960,20 +969,20 @@ public class MusicLookController : ControllerBase
             c?.JamAutoClose ?? true,
             _settings.Effective(me, "jamMax", c?.UserDefaults, c?.LockedSettings),
             _settings.Effective(me, "jamAutoClose", c?.UserDefaults, c?.LockedSettings));
-        return ToResponse(_jam.Create(me, max, autoClose));
+        return ToResponse(_jam.Create(me, max, autoClose, device, name));
     }
 
     /// <summary>Joins a Jam.</summary>
     [HttpPost("Jam/{code}/Join")]
     [Authorize]
-    public IActionResult JamJoin([FromRoute] string code)
+    public IActionResult JamJoin([FromRoute] string code, [FromQuery] string? device = null, [FromQuery] string? name = null)
     {
         if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
         {
             return NotFound();
         }
 
-        return ToResponse(_jam.Join(code, me));
+        return ToResponse(_jam.Join(code, me, device, name));
     }
 
     /// <summary>Leaves a Jam.</summary>
@@ -990,17 +999,26 @@ public class MusicLookController : ControllerBase
         return r.Error is null ? NoContent() : ToResponse(r);
     }
 
-    /// <summary>Gets the Jam state; returns 204 when unchanged since <paramref name="since"/>.</summary>
+    /// <summary>Gets the Jam state; returns 204 when unchanged since <paramref name="since"/>. With <paramref name="wait"/> (seconds) the answer comes as soon as something changes.</summary>
     [HttpGet("Jam/{code}")]
     [Authorize]
-    public IActionResult JamGet([FromRoute] string code, [FromQuery] long since = 0)
+    public async Task<IActionResult> JamGet([FromRoute] string code, [FromQuery] long since = 0, [FromQuery] int wait = 0, [FromQuery] string? device = null, [FromQuery] string? name = null)
     {
         if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
         {
             return NotFound();
         }
 
-        var r = _jam.Get(code, me, since);
+        JamResult r;
+        try
+        {
+            r = await _jam.Wait(code, me, since, TimeSpan.FromSeconds(Math.Clamp(wait, 0, 25)), device, name, HttpContext.RequestAborted).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return NoContent();   // nobody listens any more
+        }
+
         return r.Error is null && r.State is null ? NoContent() : ToResponse(r);
     }
 
@@ -1014,23 +1032,135 @@ public class MusicLookController : ControllerBase
             return NotFound();
         }
 
+        return JamItems(ids, me) is { } parsed ? ToResponse(_jam.Add(code, me, parsed)) : BadRequest();
+    }
+
+    /// <summary>Plays these tracks now in the Jam (every member may do that).</summary>
+    [HttpPost("Jam/{code}/Play")]
+    [Authorize]
+    public IActionResult JamPlay([FromRoute] string code, [FromQuery] string ids, [FromQuery] long position = 0, [FromQuery] bool paused = false)
+    {
+        if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
+        {
+            return NotFound();
+        }
+
+        return JamItems(ids, me) is { } parsed ? ToResponse(_jam.Play(code, me, parsed, position, paused)) : BadRequest();
+    }
+
+    /// <summary>Chooses the device that plays the Jam; the owner of another device is asked first.</summary>
+    [HttpPost("Jam/{code}/Player")]
+    [Authorize]
+    public IActionResult JamPlayer([FromRoute] string code, [FromQuery] string device) =>
+        !JamAllowed(out var me) || !JamService.IsValidCode(code) ? NotFound() : ToResponse(_jam.Choose(code, me, device ?? string.Empty));
+
+    /// <summary>Answers the question whether the own device may play the Jam.</summary>
+    [HttpPost("Jam/{code}/Reply")]
+    [Authorize]
+    public IActionResult JamReply([FromRoute] string code, [FromQuery] long id, [FromQuery] bool accept) =>
+        !JamAllowed(out var me) || !JamService.IsValidCode(code) ? NotFound() : ToResponse(_jam.Reply(code, me, id, accept));
+
+    /// <summary>Host only: removes a member.</summary>
+    [HttpPost("Jam/{code}/Kick")]
+    [Authorize]
+    public IActionResult JamKick([FromRoute] string code, [FromQuery] Guid user) =>
+        !JamAllowed(out var me) || !JamService.IsValidCode(code) ? NotFound() : ToResponse(_jam.Kick(code, me, user));
+
+    /// <summary>Host only: invites an account.</summary>
+    [HttpPost("Jam/{code}/Invite")]
+    [Authorize]
+    public IActionResult JamInvite([FromRoute] string code, [FromQuery] Guid user)
+    {
+        if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
+        {
+            return NotFound();
+        }
+
+        return PerfTiming.Db(() => ListUsers().Any(u => u.Id == user)) && _jamRights.Get(user) != JamRights.Off ? ToResponse(_jam.Invite(code, me, user)) : BadRequest();
+    }
+
+    /// <summary>The accounts that can be invited.</summary>
+    [HttpGet("Jam/Guests")]
+    [Authorize]
+    public IActionResult JamGuests()
+    {
+        if (!JamAllowed(out var me))
+        {
+            return NotFound();
+        }
+
+        return JsonResult(PerfTiming.Db(() => ListUsers().ToList()).Where(u => u.Id != me && _jamRights.Get(u.Id) != JamRights.Off)
+            .OrderBy(u => u.Name, StringComparer.CurrentCultureIgnoreCase).Select(u => new { id = u.Id, name = u.Name }).ToList());
+    }
+
+    /// <summary>The open invitations of the caller.</summary>
+    [HttpGet("Jam/Invites")]
+    [Authorize]
+    public IActionResult JamInvites() =>
+        !JamAllowed(out var me) ? NotFound() : JsonResult(_jam.Invitations(me).Select(i => new { code = i.Code, by = i.By, name = NameOfUser(i.By) }).ToList());
+
+    /// <summary>Declines an invitation.</summary>
+    [HttpPost("Jam/{code}/Decline")]
+    [Authorize]
+    public IActionResult JamDecline([FromRoute] string code)
+    {
+        if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
+        {
+            return NotFound();
+        }
+
+        _jam.Decline(code, me);
+        return NoContent();
+    }
+
+    /// <summary>Administrator: what every account may do with the Jam.</summary>
+    [HttpGet("Jam/Rights")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult JamRightsGet() =>
+        JsonResult(PerfTiming.Db(() => AllUsers().ToList()).OrderBy(u => u.Username, StringComparer.CurrentCultureIgnoreCase)
+            .Select(u => new { id = u.Id, name = u.Username, right = _jamRights.Get(u.Id) }).ToList());
+
+    /// <summary>Administrator: sets the right of one account (full, join or off).</summary>
+    [HttpPost("Jam/Rights/{user}")]
+    [Authorize(Policy = "RequiresElevation")]
+    public IActionResult JamRightsSet([FromRoute] Guid user, [FromQuery] string right)
+    {
+        if (PerfTiming.Db(() => _users.GetUserById(user)) is null)
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            return _jamRights.Set(user, right) ? NoContent() : BadRequest();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Music Look: jamrights.json could not be written.");
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = "save_failed" });
+        }
+    }
+
+    // The ids of a request, only tracks this user may see; null for anything else.
+    private List<Guid>? JamItems(string? ids, Guid me)
+    {
         var parsed = new List<Guid>();
         foreach (var part in (ids ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!Guid.TryParse(part, out var id) || id == Guid.Empty || parsed.Count >= 200)
             {
-                return BadRequest();
+                return null;
             }
 
             if (PerfTiming.Db(() => _library.GetItemById<Audio>(id, me)) is null)
             {
-                return BadRequest();
+                return null;
             }
 
             parsed.Add(id);
         }
 
-        return ToResponse(_jam.Add(code, me, parsed));
+        return parsed;
     }
 
     /// <summary>Removes a queue entry.</summary>
@@ -1072,17 +1202,17 @@ public class MusicLookController : ControllerBase
         return ToResponse(_jam.Report(code, me, seq, position, paused, device, ack ?? long.MaxValue));
     }
 
-    /// <summary>Pauses or resumes the Jam for everyone (the device that plays it carries the command out).</summary>
+    /// <summary>Pauses, resumes or seeks (milliseconds) the Jam for everyone (the device that plays it carries the command out).</summary>
     [HttpPost("Jam/{code}/Pause")]
     [Authorize]
-    public IActionResult JamPause([FromRoute] string code, [FromQuery] bool paused, [FromQuery] string? device = null)
+    public IActionResult JamPause([FromRoute] string code, [FromQuery] bool? paused = null, [FromQuery] string? device = null, [FromQuery] long? seek = null)
     {
         if (!JamAllowed(out var me) || !JamService.IsValidCode(code))
         {
             return NotFound();
         }
 
-        return ToResponse(_jam.Pause(code, me, paused, device));
+        return ToResponse(_jam.Pause(code, me, paused, device, seek));
     }
 
     /// <summary>Host only: whether the Jam ends automatically when only one member is left.</summary>
@@ -1113,7 +1243,7 @@ public class MusicLookController : ControllerBase
         }
 
         user = id.Value;
-        return true;
+        return _jamRights.Get(user) != JamRights.Off;
     }
 
     /// <summary>Takes the plays and early leaves the client collected (used for the statistics and for the autoplay choice).</summary>

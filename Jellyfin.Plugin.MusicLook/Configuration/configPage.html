@@ -56,6 +56,9 @@
                     <input id="JamAutoClose" name="JamAutoClose" type="checkbox" is="emby-checkbox" />
                     <span>Jam automatisch beenden, wenn nur noch eine Person übrig ist (Vorgabe für neue Jams; der Gastgeber kann es pro Jam ändern)</span>
                 </label>
+                <h3 id="MlJamTitle">Jam-Rechte der Konten</h3>
+                <div class="fieldDescription" id="MlJamHelp">Gilt sofort, ohne „Speichern“. Dieselbe Einstellung steht unter Dashboard, Benutzer, im Profil des Kontos.</div>
+                <div id="MlJamRights"></div>
                 <br />
                 <h3 id="MlSortTitle">Automatisch einsortieren</h3>
                 <label class="checkboxContainer">
@@ -300,6 +303,29 @@
             });
             byId('MlImpCheck').addEventListener('click', function () { ['InboxPath'].concat(TARGETS).forEach(function (id) { checkFolder(id, true); }); });
 
+            // Jam-Rechte: jede Aenderung geht sofort an den Server
+            function jamRights() {
+                var host = byId('MlJamRights'), names = german ? { full: 'Darf Jams starten und beitreten', join: 'Darf nur beitreten', off: 'Keine Jams' } : { full: 'May start and join Jams', join: 'May only join', off: 'No Jams' };
+                if (!german) { byId('MlJamTitle').textContent = 'Jam rights of the accounts'; byId('MlJamHelp').textContent = 'Takes effect at once, without "Save". The same setting is in the dashboard under Users, in the profile of the account.'; }
+                ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('MusicLook/Jam/Rights'), dataType: 'json' }).then(function (list) {
+                    host.textContent = '';
+                    list.forEach(function (u) {
+                        var row = document.createElement('div'), name = document.createElement('label'), sel = document.createElement('select'), note = document.createElement('span');
+                        row.style.cssText = 'display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:8px 0';
+                        name.style.cssText = 'flex:0 0 180px'; name.textContent = u.name; name.htmlFor = sel.id = 'MlJam' + u.id;
+                        sel.className = 'emby-select-withcolor emby-select'; sel.style.width = 'auto';
+                        Object.keys(names).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = names[k]; sel.appendChild(o); });
+                        sel.value = u.right;
+                        sel.addEventListener('change', function () {
+                            note.className = ''; note.textContent = '…';
+                            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('MusicLook/Jam/Rights/' + u.id, { right: sel.value }) }).then(function () { u.right = sel.value; note.className = 'ml-ok'; note.textContent = '✓'; },
+                                function () { sel.value = u.right; note.className = 'ml-bad'; note.textContent = german ? 'Speichern hat nicht geklappt.' : 'Saving did not work.'; });
+                        });
+                        row.appendChild(name); row.appendChild(sel); row.appendChild(note); host.appendChild(row);
+                    });
+                }, function () { host.textContent = german ? 'Die Konten konnten nicht geladen werden. Lade die Seite neu.' : 'The accounts could not be loaded. Reload the page.'; });
+            }
+
             // Kleines "i" mit Erklaerung: Maus darueber, Tastatur oder Tipp
             function info(host, text) {
                 var box = document.createElement('span'), b = document.createElement('button'), tip = document.createElement('span');
@@ -368,6 +394,7 @@
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (c) {
                     document.querySelector('#AccentColor').value = c.AccentColor || '#1ed760';
+                    jamRights();
                     document.querySelector('#JamMaxMembers').value = c.JamMaxMembers || 8;
                     document.querySelector('#JamEnabled').checked = c.JamEnabled !== false;
                     document.querySelector('#JamAutoClose').checked = c.JamAutoClose !== false;

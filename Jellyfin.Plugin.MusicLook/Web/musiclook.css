@@ -940,8 +940,9 @@ body.ml-full-on { overflow: hidden; }
 .ml-diag-row { display: flex; gap: 10px; margin: 6px 0 2px; }
 .ml-offer { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 100001; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: #282828; color: #fff; font: 600 0.88rem system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 .ml-offer > span { flex: 1 1 180px; }
-.ml-invite .ml-pill { display: inline-flex; background: #3e3e3e; }
-.ml-invite > span { flex-basis: 100%; }
+.ml-invite .ml-pill, .ml-ask .ml-pill { display: inline-flex; background: #3e3e3e; }
+.ml-ask .ml-pill.ml-primary { background: var(--ml-accent, #1ed760); }
+.ml-invite > span, .ml-ask > span { flex-basis: 100%; }
 .ml-invite { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); max-width: 560px; margin: 0 auto; }
 .ml-invite-app { margin-top: 4px; font-weight: 400; color: #b3b3b3; }
 .ml-plog-intro { font-size: 0.82rem; line-height: 1.45; color: var(--ml-muted, #b3b3b3); margin: 4px 0 10px; }
@@ -1810,6 +1811,7 @@ body.ml-full-on .ml-sleep-chip { bottom: auto; top: 14px; right: 62px; }
 
 /* Jam: Einladung mit QR-Code und Link */
 .ml-jam-invite { margin: 6px 0 14px; }
+.ml-jam-code { margin: 8px 0; text-align: center; font-size: 1.7rem; font-weight: 800; letter-spacing: 0.18em; user-select: all; }
 .ml-jam-invite-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
 
 /* Jam: Laeuft gerade, Als Naechstes */
@@ -1818,7 +1820,12 @@ body.ml-full-on .ml-sleep-chip { bottom: auto; top: 14px; right: 62px; }
 .ml-jam-bar { height: 4px; border-radius: 2px; background: rgba(127, 127, 127, 0.3); overflow: hidden; }
 .ml-jam-bar i { display: block; height: 100%; width: 0; background: #1ed760; transition: width 0.9s linear; }
 .ml-jam-now-state { margin-top: 6px; font-size: 0.85rem; }
-.ml-jam-listen { margin-top: 8px; }
+.ml-jam-ctl { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+.ml-jam-sec { margin: 6px 0 14px; }
+.ml-jam-dev { width: 100%; text-align: left; }
+.ml-jam-kick { flex: 0 0 auto; }
+.ml-account { margin-top: 2em; }
+.ml-account select { padding: 0.6em; font: inherit; background: #292929; color: #fff; border: 1px solid #666; border-radius: 4px; }
 .ml-jam-sub { margin: 10px 0 2px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
 .ml-row-item.ml-played { opacity: 0.55; }
 .ml-jam-up { padding-bottom: 12px; }
@@ -1932,14 +1939,13 @@ body.ml-app-on .ml-np, body.ml-app-on .ml-np *, body.ml-app-on .ml-shelf-row, bo
 .ml-jam-people { margin: 6px 0 12px; }
 .ml-jam-person { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .ml-jam-person .ml-jam-avatar { width: 36px; height: 36px; font-size: 0.95rem; }
-.ml-jam-person-text { min-width: 0; }
+.ml-jam-person-text { min-width: 0; flex: 1 1 auto; }
 .ml-jam-person-name { font-weight: 700; word-break: break-word; }
 .ml-jam-person-sub { font-size: 0.8rem; }
 .ml-jam-badge { margin-left: 8px; padding: 1px 7px; border-radius: 10px; font-size: 0.68rem; font-weight: 800; background: var(--ml-accent, #1ed760); color: #000; vertical-align: middle; }
 .ml-jam-fact-list { margin: 2px 0 6px; padding-left: 18px; font-size: 0.88rem; }
 .ml-jam-auto { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.9rem; cursor: pointer; }
 .ml-jam-auto-note { font-size: 0.78rem; margin-left: 26px; }
-.ml-jam-all { margin: 8px 8px 0 0; }
 .ml-jam-thumb { flex: 0 0 auto; position: relative; width: 36px; height: 36px; border-radius: 4px; overflow: hidden; background: rgba(127, 127, 127, 0.25); margin-right: 8px; }
 .ml-jam-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ml-jam-strip { display: flex; gap: 6px; padding: 4px 16px 8px; flex-wrap: wrap; }
