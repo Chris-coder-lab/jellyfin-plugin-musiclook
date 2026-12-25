@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.5.0.0
+Einladungen zur Jam führen direkt in die Jam, und der Server-Teil ist besser abgesichert.
+
+- **Behoben: Einladungslink zur Jam.** Nach dem Beitritt öffnet sich Music Look mit der Jam. Vorher blieb die Startseite von Jellyfin stehen.
+- **Neu: Hinweis auf der Anmeldeseite.** Er zeigt, zu welcher Jam du eingeladen bist, und kopiert den Code für die Jellyfin-App. Auf iPhone und iPad öffnet er sie auch.
+- **Behoben:** Ist der Server kurz nicht erreichbar, geht die Einladung nicht mehr verloren.
+- **Einstellungen des Plugins werden geprüft:** Zahlen bleiben in sinnvollen Grenzen, ungültige Farben, Adressen und Pfade werden nicht übernommen.
+- **Import:** Jeder Auftrag hat feste Zustände, und nur sinnvolle Wechsel sind möglich. Vorhandene Aufträge bleiben lesbar.
+- **Für Entwickler:** Lieblingssongs, Einstellungen, Hörzähler und Lücken-Daten nutzen dieselbe Logik zum Laden, Sperren und Speichern (`JsonStore`). Das Format der Dateien ist gleich geblieben.
+
 ## 3.4.0.0
 Music Look zeigt beim Öffnen sofort etwas an, und die Lieblingssongs sind gleich bedienbar.
 

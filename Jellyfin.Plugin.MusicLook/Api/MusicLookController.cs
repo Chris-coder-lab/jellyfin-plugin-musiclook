@@ -49,6 +49,8 @@ public class MusicLookController : ControllerBase
     private readonly ILogger<MusicLookController> _logger;
     private readonly Liked.LikedStore _liked;
     private readonly Settings.SettingsStore _settings;
+    private readonly ListenStore _listen;
+    private readonly GapStore _gaps;
 
     /// <summary>Initializes a new instance of the <see cref="MusicLookController"/> class.</summary>
     public MusicLookController(
@@ -60,7 +62,9 @@ public class MusicLookController : ControllerBase
         IDtoService dto,
         ILogger<MusicLookController> logger,
         Liked.LikedStore liked,
-        Settings.SettingsStore settings)
+        Settings.SettingsStore settings,
+        ListenStore listen,
+        GapStore gaps)
     {
         _jam = jam;
         _users = users;
@@ -71,6 +75,8 @@ public class MusicLookController : ControllerBase
         _logger = logger;
         _liked = liked;
         _settings = settings;
+        _listen = listen;
+        _gaps = gaps;
     }
 
     /// <summary>Gets the client script.</summary>
@@ -1122,10 +1128,10 @@ public class MusicLookController : ControllerBase
             return Unauthorized();
         }
 
-        var events = (body?.Events ?? new List<ListenEvent>()).Take(200).ToList();
+        var events = (body?.Events ?? Array.Empty<ListenEvent>()).Take(200).ToList();
         if (events.Count > 0)
         {
-            ListenStore.Add(me.Value, events);
+            _listen.Add(me.Value, events);
         }
 
         return NoContent();
@@ -1142,7 +1148,7 @@ public class MusicLookController : ControllerBase
             return Unauthorized();
         }
 
-        return JsonResult(ListenStore.Summary(me.Value));
+        return JsonResult(_listen.Summary(me.Value));
     }
 
     /// <summary>Deletes the listening counters of the current account.</summary>
@@ -1156,7 +1162,7 @@ public class MusicLookController : ControllerBase
             return Unauthorized();
         }
 
-        ListenStore.Delete(me.Value);
+        _listen.Delete(me.Value);
         return NoContent();
     }
 
@@ -1171,7 +1177,7 @@ public class MusicLookController : ControllerBase
             return Unauthorized();
         }
 
-        ListenStore.SetRecording(me.Value, on);
+        _listen.SetRecording(me.Value, on);
         return NoContent();
     }
 
@@ -1226,7 +1232,7 @@ public class MusicLookController : ControllerBase
             .Select(x => x!)
             .Take(100)
             .ToList();
-        return JsonResult(new { gaps = GapStore.Lookup(list), analyzed = GapStore.Count });
+        return JsonResult(new { gaps = _gaps.Lookup(list), analyzed = _gaps.Count });
     }
 
     private static readonly string[] CoverExtensions = { ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tbn" };

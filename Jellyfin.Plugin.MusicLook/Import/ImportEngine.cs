@@ -83,9 +83,9 @@ public sealed class ImportEngine
             var path = _file();
             _data = (path is null ? null : JsonFile.Load<ImportData>(path)) ?? new ImportData();
             // the server stopped in the middle: start these again
-            foreach (var j in _data.Jobs.Where(j => j.State == "writing"))
+            foreach (var j in _data.Jobs.Where(j => j.State == ImportState.Writing).ToList())
             {
-                j.State = "queued";
+                j.MoveTo(ImportState.Queued);
             }
         }
 
@@ -250,7 +250,7 @@ public sealed class ImportEngine
         RequireTarget(o, kind);
         return Change(d =>
         {
-            var old = d.Jobs.FirstOrDefault(j => j.State == "upload" && j.Kind == kind && j.Name == display && j.Size == size);
+            var old = d.Jobs.FirstOrDefault(j => j.State == ImportState.Upload && j.Kind == kind && j.Name == display && j.Size == size);
             if (old is not null)
             {
                 old.Batch = batch;
@@ -262,14 +262,14 @@ public sealed class ImportEngine
                 throw new ImportException("full");
             }
 
-            var running = d.Jobs.Where(j => j.State == "upload").Sum(j => j.Size - (File.Exists(j.Source) ? new FileInfo(j.Source).Length : 0));
+            var running = d.Jobs.Where(j => j.State == ImportState.Upload).Sum(j => j.Size - (File.Exists(j.Source) ? new FileInfo(j.Source).Length : 0));
             RequireSpace(new[] { (o.Inbox, running + (2 * size)), (Root(o, kind), size) });
             var id = NewId();
             var folder = Path.Combine(o.Inbox, WorkDir);
             Directory.CreateDirectory(folder);
             d.Jobs.Add(new ImportJob
             {
-                Id = id, Kind = kind, Name = display, Size = size, Batch = batch, User = user, State = "upload",
+                Id = id, Kind = kind, Name = display, Size = size, Batch = batch, User = user, State = ImportState.Upload,
                 Source = Path.Combine(folder, id + ext), Token = NewId(), Changed = DateTime.UtcNow,
             });
             return (id, 0L);
@@ -313,7 +313,7 @@ public sealed class ImportEngine
             path = Path.ChangeExtension(path, sidecar);
             size = 1 << 20;
         }
-        else if (state != "upload")
+        else if (state != ImportState.Upload)
         {
             throw new ImportException("state");
         }
@@ -349,7 +349,7 @@ public sealed class ImportEngine
                 j.Changed = DateTime.UtcNow;
                 if (length == j.Size)
                 {
-                    j.State = "new";
+                    j.MoveTo(ImportState.New);
                 }
 
                 return true;
@@ -363,7 +363,7 @@ public sealed class ImportEngine
     public void Remove(string id) => Change(d =>
     {
         var j = Find(d, id);
-        if (j.State == "writing")
+        if (j.State == ImportState.Writing)
         {
             throw new ImportException("busy");
         }
@@ -391,14 +391,14 @@ public sealed class ImportEngine
     /// <summary>Removes uploads that were given up and old entries of the list.</summary>
     public void Cleanup(DateTime now) => Change(d =>
     {
-        foreach (var j in d.Jobs.Where(j => j.State == "upload" && now - j.Changed > TimeSpan.FromHours(24)).ToList())
+        foreach (var j in d.Jobs.Where(j => j.State == ImportState.Upload && now - j.Changed > TimeSpan.FromHours(24)).ToList())
         {
             DeleteUpload(j);
             d.Jobs.Remove(j);
         }
 
-        d.Jobs.RemoveAll(j => j.State is "done" or "duplicate" && now - j.Changed > TimeSpan.FromDays(7));
-        d.Jobs.RemoveAll(j => j.State is not "upload" && !File.Exists(j.Source) && j.Targets.Count == 0 && now - j.Changed > TimeSpan.FromMinutes(1) && j.State is not ("done" or "duplicate"));
+        d.Jobs.RemoveAll(j => j.State is ImportState.Done or ImportState.Duplicate && now - j.Changed > TimeSpan.FromDays(7));
+        d.Jobs.RemoveAll(j => j.State is not ImportState.Upload && !File.Exists(j.Source) && j.Targets.Count == 0 && now - j.Changed > TimeSpan.FromMinutes(1) && j.State is not (ImportState.Done or ImportState.Duplicate));
         return true;
     });
 
@@ -410,7 +410,7 @@ public sealed class ImportEngine
         RequireTarget(o, "music");
         return Change(d =>
         {
-            var known = d.Jobs.Where(j => j.State is not ("done" or "duplicate")).Select(j => j.Source).ToHashSet(StringComparer.Ordinal);
+            var known = d.Jobs.Where(j => j.State is not (ImportState.Done or ImportState.Duplicate)).Select(j => j.Source).ToHashSet(StringComparer.Ordinal);
             var batch = NewId();
             var added = 0;
             var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden };
@@ -426,7 +426,7 @@ public sealed class ImportEngine
                 d.Jobs.Add(new ImportJob
                 {
                     Id = NewId(), Kind = "music", Name = Path.GetFileName(path), Size = new FileInfo(path).Length, Source = path,
-                    Batch = batch, User = user, State = "match", Online = o.Online, Auto = auto && o.Auto, Token = NewId(), Changed = DateTime.UtcNow,
+                    Batch = batch, User = user, State = ImportState.Match, Online = o.Online, Auto = auto && o.Auto, Token = NewId(), Changed = DateTime.UtcNow,
                 });
                 added++;
             }
@@ -442,11 +442,11 @@ public sealed class ImportEngine
         var batch = NewId();
         return Change(d =>
         {
-            var jobs = d.Jobs.Where(j => ids.Contains(j.Id) && j.State is "new" or "ask" or "failed" or "duplicate").ToList();
+            var jobs = d.Jobs.Where(j => ids.Contains(j.Id) && j.State is ImportState.New or ImportState.Ask or ImportState.Failed or ImportState.Duplicate).ToList();
             foreach (var j in jobs)
             {
                 j.Batch = batch;
-                j.State = "match";
+                j.MoveTo(ImportState.Match);
                 j.Message = string.Empty;
                 j.Online = o.Online;
                 j.Auto = o.Auto;
@@ -465,7 +465,7 @@ public sealed class ImportEngine
         Change(d =>
         {
             var j = Find(d, id);
-            if (j.State is not ("ask" or "failed" or "waiting" or "new"))
+            if (j.State is not (ImportState.Ask or ImportState.Failed or ImportState.Waiting or ImportState.New))
             {
                 throw new ImportException("state");
             }
@@ -479,7 +479,7 @@ public sealed class ImportEngine
             j.Proposal = wanted;
             j.Split = split && j.Kind == "book";
             j.Online = o.Online && wanted.Source is "spotify" or "playlist";
-            j.State = "queued";
+            j.MoveTo(ImportState.Queued);
             j.Message = string.Empty;
             j.Changed = DateTime.UtcNow;
             return true;
@@ -494,21 +494,21 @@ public sealed class ImportEngine
         var now = DateTime.UtcNow;
         var next = Change(d =>
         {
-            foreach (var j in d.Jobs.Where(j => j.State == "waiting" && j.NotBefore <= now))
+            foreach (var j in d.Jobs.Where(j => j.State == ImportState.Waiting && j.NotBefore <= now).ToList())
             {
-                j.State = "match";
+                j.MoveTo(ImportState.Match);
             }
 
-            var match = d.Jobs.FirstOrDefault(j => j.State == "match");
+            var match = d.Jobs.FirstOrDefault(j => j.State == ImportState.Match);
             if (match is not null)
             {
-                return d.Jobs.Where(j => j.State == "match" && j.Batch == match.Batch).ToList();
+                return d.Jobs.Where(j => j.State == ImportState.Match && j.Batch == match.Batch).ToList();
             }
 
-            var queued = d.Jobs.Where(j => j.State == "queued" && j.NotBefore <= now).OrderBy(j => j.Changed).ThenBy(j => j.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+            var queued = d.Jobs.Where(j => j.State == ImportState.Queued && j.NotBefore <= now).OrderBy(j => j.Changed).ThenBy(j => j.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
             if (queued is not null)
             {
-                queued.State = "writing";
+                queued.MoveTo(ImportState.Writing);
                 return new List<ImportJob> { queued };
             }
 
@@ -519,7 +519,7 @@ public sealed class ImportEngine
             return false;
         }
 
-        if (next[0].State == "match")
+        if (next[0].State == ImportState.Match)
         {
             await MatchBatch(next, token).ConfigureAwait(false);
         }
@@ -535,7 +535,12 @@ public sealed class ImportEngine
     {
         Change(_ =>
         {
-            j.State = state;
+            if (!j.MoveTo(state))
+            {
+                _log?.LogError("Music Look: Import: Wechsel von {From} nach {To} ist nicht erlaubt ({Name})", j.State, state, j.Name);
+                return false;
+            }
+
             j.Message = message;
             j.Changed = DateTime.UtcNow;
             return true;
@@ -559,7 +564,7 @@ public sealed class ImportEngine
             InboxSorter.MoveSidecars(j.Source, kept, _log);
         }
 
-        Set(j, "duplicate", existing is null ? "duplicate" : "duplicate|" + Path.GetFileName(existing));
+        Set(j, ImportState.Duplicate, existing is null ? "duplicate" : "duplicate|" + Path.GetFileName(existing));
     }
 
     private static async Task<string> Sha(string path, CancellationToken token)
@@ -594,14 +599,14 @@ public sealed class ImportEngine
                 var probe = await _media.Probe(j.Source, token).ConfigureAwait(false);
                 if (probe is null)
                 {
-                    Set(j, "failed", "notaudio");
+                    Set(j, ImportState.Failed, "notaudio");
                     continue;
                 }
 
                 var sha = await Sha(j.Source, token).ConfigureAwait(false);
                 var duplicate = Read(d => d.Done.TryGetValue(sha, out var done) && File.Exists(done.Target) ? done.Target : null);
                 if (duplicate is not null || !seen.Add(sha)
-                    || Read(d => d.Jobs.Any(x => x != j && x.Sha == sha && x.Batch != j.Batch && x.State is "ask" or "queued" or "writing")))
+                    || Read(d => d.Jobs.Any(x => x != j && x.Sha == sha && x.Batch != j.Batch && x.State is ImportState.Ask or ImportState.Queued or ImportState.Writing)))
                 {
                     j.Sha = sha;
                     Duplicate(j, duplicate);
@@ -616,7 +621,7 @@ public sealed class ImportEngine
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _log?.LogWarning(ex, "Music Look: Import: {Name} konnte nicht gelesen werden", j.Name);
-                Set(j, "failed", "unreadable");
+                Set(j, ImportState.Failed, "unreadable");
             }
         }
 
@@ -626,7 +631,7 @@ public sealed class ImportEngine
             // audiobooks and podcasts are never looked up: the user confirms what the file says
             job.Proposal = job.Old;
             job.Candidates = new List<Wanted>();
-            Set(job, "ask", "confirm");
+            Set(job, ImportState.Ask, "confirm");
         }
 
         if (music.Count == 0)
@@ -682,14 +687,14 @@ public sealed class ImportEngine
 
                 job.Candidates = candidates;
                 job.Proposal = candidates.FirstOrDefault() ?? job.Old;
-                Set(job, "ask", candidates.Count == 0 ? "nomatch" : "choose");
+                Set(job, ImportState.Ask, candidates.Count == 0 ? "nomatch" : "choose");
             }
             catch (SourceUnavailableException ex)
             {
                 _log?.LogWarning("Music Look: Import wartet: {Reason}", ex.Message);
                 job.Candidates = links;
                 job.NotBefore = DateTime.UtcNow.AddMinutes(1);
-                Set(job, "waiting", "offline");
+                Set(job, ImportState.Waiting, "offline");
             }
         }
 
@@ -699,7 +704,7 @@ public sealed class ImportEngine
             var job = music[sure[k].Index].Job;
             job.Proposal = all[k];
             job.Candidates = matches[sure[k].Index].Candidates.ToList();
-            Set(job, job.Auto ? "queued" : "ask", job.Auto ? string.Empty : "sure");
+            Set(job, job.Auto ? ImportState.Queued : ImportState.Ask, job.Auto ? string.Empty : "sure");
         }
     }
 
@@ -798,7 +803,7 @@ public sealed class ImportEngine
             Change(d =>
             {
                 d.Done[job.Sha] = new ImportDone(job.Targets[0], DateTime.UtcNow, job.Proposal!.SpotifyId);
-                job.State = "done";
+                job.MoveTo(ImportState.Done);
                 job.Message = job.ForcedCuts > 0 ? "forced|" + job.ForcedCuts.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 job.Changed = DateTime.UtcNow;
                 return true;
@@ -808,23 +813,23 @@ public sealed class ImportEngine
         }
         catch (OperationCanceledException)
         {
-            Set(job, "queued");
+            Set(job, ImportState.Queued);
             throw;
         }
         catch (ImportException ex)
         {
-            Set(job, "failed", ex.Message);
+            Set(job, ImportState.Failed, ex.Message);
         }
         catch (SourceUnavailableException ex)
         {
             _log?.LogWarning("Music Look: Import wartet: {Reason}", ex.Message);
             job.NotBefore = DateTime.UtcNow.AddMinutes(1);
-            Set(job, "queued", "offline");
+            Set(job, ImportState.Queued, "offline");
         }
         catch (Exception ex)
         {
             _log?.LogWarning(ex, "Music Look: Import von {Name} fehlgeschlagen", job.Name);
-            Set(job, "failed", "error|" + ex.Message);
+            Set(job, ImportState.Failed, "error|" + ex.Message);
         }
     }
 
@@ -836,7 +841,7 @@ public sealed class ImportEngine
             return w;
         }
 
-        var first = Read(d => d.Jobs.FirstOrDefault(x => x != job && x.Batch == job.Batch && x.State == "done"
+        var first = Read(d => d.Jobs.FirstOrDefault(x => x != job && x.Batch == job.Batch && x.State == ImportState.Done
             && x.Proposal is { } p && Matcher.Words(p.Album) == Matcher.Words(w.Album))?.Proposal);
         return first is null ? w : w with { Album = first.Album, AlbumArtist = first.AlbumArtist, Cover = first.Cover };
     }

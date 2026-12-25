@@ -75,7 +75,7 @@ public class ImportController : ControllerBase
         var jobs = _engine.Read(d => d.Jobs.Select(j => new
         {
             j.Id, j.Kind, j.Name, j.State, j.Message, j.Size, j.Seconds, j.Proposal, j.Old, j.Split, j.Token,
-            candidates = j.State is "ask" or "failed" ? j.Candidates.Take(8).ToList() : new List<Wanted>(),
+            candidates = j.State is ImportState.Ask or ImportState.Failed ? j.Candidates.Take(8).ToList() : new List<Wanted>(),
         }).ToList());
         return Reply(new { online = c?.ImportOnline ?? false, auto = c?.ImportAuto ?? true, jobs, originals = new { files, bytes } });
     });
@@ -157,7 +157,7 @@ public class ImportController : ControllerBase
     public IActionResult Audio([FromRoute] string id, [FromQuery] string token)
     {
         var job = ByToken(id, token);
-        if (job is null || job.State == "upload" || !System.IO.File.Exists(job.Source))
+        if (job is null || job.State == ImportState.Upload || !System.IO.File.Exists(job.Source))
         {
             return NotFound();
         }

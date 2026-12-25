@@ -51,6 +51,7 @@
       jamOwnOnly: 'Nur eigene Titel entfernbar', jamPeople: 'Wer ist dabei', jamHost: 'Gastgeber', jamYou: 'du', jamAddedN: '{0} Titel hinzugefügt', jamAdded1: '1 Titel hinzugefügt', jamAddedNone: 'noch nichts hinzugefügt',
       jamFacts: 'Fun Facts', jamFactRunning: 'Die Jam läuft seit {0}', jamFactPlayed: '{0} Titel schon gespielt', jamFactTop: 'Die meisten Titel hat {0} hinzugefügt ({1})', jamFactLeft: 'Noch {0} Musik in der Warteschlange',
       jamFactArtist: 'Lieblingskünstler der Jam: {0}', jamAutoClose: 'Jam beenden, wenn nur noch eine Person übrig ist', jamAutoCloseHost: 'Nur der Gastgeber kann das ändern.', jamEndedAlone: 'Die Jam wurde beendet, weil alle anderen gegangen sind.',
+      jamInvTitle: 'Einladung zur Jam {0}. Melde dich an, dann trittst du automatisch bei.', jamInvApp: 'Lieber mit der Jellyfin-App? Kopiere den Code, öffne dort Music Look, dann Jam, und gib ihn ein.', jamInvCopy: 'Code kopieren', jamInvCopyOpen: 'Code kopieren und App öffnen', jamInvCopied: 'Code kopiert', jamInvNet: 'Der Server antwortet nicht. Der Beitritt zur Jam wird gleich noch einmal versucht.',
       jamPauseFail: 'Pause/Weiter hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.', jamPauseAll: 'Pause für alle', jamPlayAll: 'Weiter für alle', jamMin: '{0} Min.', jamHrMin: '{0} Std. {1} Min.', jamUnknown: 'Unbekannt', diagTitle: 'Diagnose', diagCopy: 'Kopieren', diagCopied: 'Bericht kopiert', diagRefresh: 'Aktualisieren', diagBusy: 'Wird erstellt …', diagOffer: 'Music Look konnte nicht vollständig geladen werden.', jamNoSession: 'Wiedergabe konnte nicht gestartet werden', jamQueueEnd: 'Ende der Warteschlange erreicht.', classicNote: 'Music Look konnte nicht starten. Die klassische Jellyfin-Ansicht ist aktiv.', classicRetry: 'Erneut versuchen', jamActFail: 'Die Jam hat nicht reagiert. Prüfe die Verbindung und tippe noch einmal.', track: 'Titel'
     },
     en: {
@@ -69,6 +70,7 @@
       jamOwnOnly: 'You can only remove your own tracks', jamPeople: 'Who is in', jamHost: 'Host', jamYou: 'you', jamAddedN: '{0} tracks added', jamAdded1: '1 track added', jamAddedNone: 'nothing added yet',
       jamFacts: 'Fun facts', jamFactRunning: 'The Jam has been running for {0}', jamFactPlayed: '{0} tracks played so far', jamFactTop: '{0} added the most tracks ({1})', jamFactLeft: '{0} of music left in the queue',
       jamFactArtist: 'Favourite artist of the Jam: {0}', jamAutoClose: 'End the Jam when only one person is left', jamAutoCloseHost: 'Only the host can change this.', jamEndedAlone: 'The Jam ended because everyone else left.',
+      jamInvTitle: 'Invitation to Jam {0}. Sign in and you will join automatically.', jamInvApp: 'Prefer the Jellyfin app? Copy the code, open Music Look there, then Jam, and enter it.', jamInvCopy: 'Copy code', jamInvCopyOpen: 'Copy code and open app', jamInvCopied: 'Code copied', jamInvNet: 'The server is not responding. Joining the Jam will be tried again shortly.',
       jamPauseFail: 'Pause/resume did not work. Check the connection and try again.', jamPauseAll: 'Pause for everyone', jamPlayAll: 'Resume for everyone', jamMin: '{0} min', jamHrMin: '{0} h {1} min', jamUnknown: 'Unknown', diagTitle: 'Diagnostics', diagCopy: 'Copy', diagCopied: 'Report copied', diagRefresh: 'Refresh', diagBusy: 'Creating …', diagOffer: 'Music Look could not be loaded completely.', jamNoSession: 'Playback could not be started', jamQueueEnd: 'End of the queue reached.', classicNote: 'Music Look could not start. The classic Jellyfin view is active.', classicRetry: 'Try again', jamActFail: 'The Jam did not respond. Check the connection and tap again.', track: 'Track'
     }
   };
@@ -512,6 +514,7 @@
     var ck = contextKey();
     if (ck !== retryKey) { retryKey = ck; retryN = 0; clearTimeout(retryTimer); }
     lastKey = ck;
+    inviteCard();
     if (!client() || !uid()) {
       setMusic(false);
       // Beim Start ist die Anmeldung noch nicht bereit: abgedeckt warten, statt kurz die klassische Ansicht zu zeigen
@@ -1488,23 +1491,76 @@
   }
 
   // Einladungslink (#/home?mljam=CODE): der Code wird gemerkt (auch wenn erst die Anmeldung kommt), aus der Adresse genommen und nach der Anmeldung beigetreten.
-  var INVITE_RE = /[?&]mljam=([A-Za-z0-9]{6})(?:&|$)/;
+  // Nach der Umleitung zur Anmeldung steht er verschluesselt in deren Adresse (#/login?url=%2Fhome%3Fmljam%3DCODE).
+  var INVITE_RE = /(?:[?&]|%3F|%26)mljam(?:=|%3D)([A-Za-z0-9]{6})(?![A-Za-z0-9])/i;
   function captureInvite() {
     var m = INVITE_RE.exec(location.hash || '');
     if (!m) return;
     var code = m[1].toUpperCase();
     if (CODE_RE.test(code)) safeStore('ml.jamInvite', code + '|' + Date.now());
-    try { history.replaceState(null, '', location.href.replace(/([?&])mljam=[^&]*&?/, '$1').replace(/[?&]$/, '')); } catch (e) { /* Code bleibt sichtbar */ }
+    try { history.replaceState(null, '', location.href.replace(/([?&])mljam=[^&]*&?/, '$1').replace(/(?:%3F|%26)mljam%3D[A-Za-z0-9]{6}/i, '').replace(/[?&]$/, '')); } catch (e) { /* Code bleibt sichtbar */ }
   }
-  function maybeJoinInvite() {
-    if (!uid()) return;
+  // Gueltige Einladung oder ''
+  function pendingInvite() {
     var raw = safeStore('ml.jamInvite');
-    if (!raw) return;
+    if (!raw) return '';
+    var parts = String(raw).split('|');
+    if (CODE_RE.test(parts[0]) && Date.now() - (+parts[1] || 0) < 3600000) return parts[0];
     safeStore('ml.jamInvite', null);
-    var parts = String(raw).split('|'), code = parts[0];
-    if (!CODE_RE.test(code) || Date.now() - (+parts[1] || 0) > 3600000) return;
+    return '';
+  }
+  var inviteBusy = false;
+  function maybeJoinInvite() {
+    if (!uid() || inviteBusy) return;
+    var code = pendingInvite();
+    if (!code) return;
+    inviteBusy = true;
+    inviteCard();
     jam.startedSeq = null;   // beim Beitritt den laufenden Titel direkt mithoeren
-    call('POST', 'MusicLook/Jam/' + code + '/Join').then(function (st) { applyJamState(st); toast(T('jamJoined')); openJamSheet(); }, function () { toast(T('jamNotFound')); });
+    call('POST', 'MusicLook/Jam/' + code + '/Join').then(function (st) {
+      safeStore('ml.jamInvite', null); inviteBusy = false;
+      applyJamState(st); toast(T('jamJoined'));
+      showMusic(20).then(openJamSheet);
+    }, function (err) {
+      if (err && (err.status || err.response)) { safeStore('ml.jamInvite', null); inviteBusy = false; toast(T('jamNotFound')); return; }
+      toast(T('jamInvNet'));   // Server nicht erreicht: der Code bleibt, naechster Versuch in 15 s oder beim naechsten Laden
+      setTimeout(function () { inviteBusy = false; maybeJoinInvite(); }, 15000);
+    });
+  }
+  // Von der Jellyfin-Startseite in die Musik wechseln (die App-Ansicht laedt evtl. noch)
+  function showMusic(tries) {
+    if (appOn() || config.spotifyHome === false || classicChosen()) return Promise.resolve();
+    if (api.app && api.app.openStart) return api.app.openStart().then(function () { return new Promise(function (r) { setTimeout(r, 600); }); });
+    if (tries <= 0) return Promise.resolve();
+    return new Promise(function (r) { setTimeout(r, 500); }).then(function () { return showMusic(tries - 1); });
+  }
+  /* Hinweis auf der Anmeldeseite. Ein Browser kann nicht pruefen, ob die Jellyfin-App installiert ist, und die Apps uebernehmen keinen Code aus
+     einem Link (Stand 12/2026). Darum geht es im Browser automatisch weiter, und fuer die App gibt es den Code zum Kopieren. */
+  function inviteCard() {
+    var old = document.querySelector('.ml-invite'), code = uid() ? '' : pendingInvite();
+    var show = code && /^#\/(login|selectserver|addserver)/i.test(hashParts().path);
+    if (old && show && old.dataset.code === code) return;
+    if (old) old.remove();
+    if (!show || !document.body) return;
+    var b = el('div', 'ml-offer ml-invite');
+    b.dataset.code = code;
+    var txt = el('span');
+    txt.appendChild(el('strong', null, T('jamInvTitle', code)));
+    b.appendChild(txt);
+    if (!window.NativeShell) {
+      txt.appendChild(el('div', 'ml-invite-app', T('jamInvApp')));
+      var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+      var c = button('ml-pill', T(ios ? 'jamInvCopyOpen' : 'jamInvCopy'));
+      c.addEventListener('click', function () {
+        copyPlain(code).then(function () { toast(T('jamInvCopied')); }, function () { toast(code); });
+        if (ios) location.href = 'org.jellyfin.expo://';   // oeffnet die Jellyfin-App; ist sie nicht installiert, bleibt die Seite stehen
+      });
+      b.appendChild(c);
+    }
+    var x = button('ml-pill', '×');
+    x.addEventListener('click', function () { safeStore('ml.jamInvite', null); b.remove(); });
+    b.appendChild(x);
+    document.body.appendChild(b);
   }
 
   function openJamSheet() {

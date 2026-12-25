@@ -4,16 +4,16 @@ namespace Jellyfin.Plugin.MusicLook.Liked;
 /// Remembers per account when a title was marked as favorite (Jellyfin stores no date) and which value the user chose last,
 /// so that a playback report with outdated data can be corrected.
 /// </summary>
-public sealed class LikedStore
+public sealed class LikedStore : JsonStore<Dictionary<string, Dictionary<string, long>>>
 {
-    private readonly object _gate = new();
-    private readonly Func<string?> _path;
     private readonly Dictionary<(Guid User, Guid Item), bool> _chosen = new();
-    private Dictionary<string, Dictionary<string, long>>? _data;
 
     /// <summary>Initializes a new instance of the <see cref="LikedStore"/> class.</summary>
     /// <param name="path">Returns the file of the store, or null while the plugin is not loaded.</param>
-    public LikedStore(Func<string?> path) => _path = path;
+    public LikedStore(Func<string?> path)
+        : base(path)
+    {
+    }
 
     /// <summary>Is called for every saved user data of a title.</summary>
     /// <param name="user">Account.</param>
@@ -24,7 +24,7 @@ public sealed class LikedStore
     /// <returns>The value to restore, or null if the saved value is fine.</returns>
     public bool? Saved(Guid user, Guid item, bool favorite, bool byUser, long now)
     {
-        lock (_gate)
+        lock (Gate)
         {
             if (!byUser)
             {
@@ -32,7 +32,7 @@ public sealed class LikedStore
             }
 
             _chosen[(user, item)] = favorite;
-            var data = Load();
+            var data = Data;
             var key = user.ToString("N");
             if (!data.TryGetValue(key, out var mine))
             {
@@ -44,7 +44,7 @@ public sealed class LikedStore
             var changed = favorite ? mine.TryAdd(id, now) : mine.Remove(id);
             if (changed)
             {
-                Save();
+                TrySave();
             }
 
             return null;
@@ -52,58 +52,23 @@ public sealed class LikedStore
     }
 
     /// <summary>Gets the times of one account: title id (N format) to Unix milliseconds.</summary>
-    public Dictionary<string, long> Times(Guid user)
+    public IReadOnlyDictionary<string, long> Times(Guid user)
     {
-        lock (_gate)
+        lock (Gate)
         {
-            return Load().TryGetValue(user.ToString("N"), out var mine) ? new Dictionary<string, long>(mine) : new Dictionary<string, long>();
+            return Data.TryGetValue(user.ToString("N"), out var mine) ? new Dictionary<string, long>(mine) : new Dictionary<string, long>();
         }
     }
 
     /// <summary>Forgets a deleted account.</summary>
     public void Remove(Guid user)
     {
-        lock (_gate)
+        lock (Gate)
         {
-            if (Load().Remove(user.ToString("N")))
+            if (Data.Remove(user.ToString("N")))
             {
-                Save();
+                TrySave();
             }
-        }
-    }
-
-    private Dictionary<string, Dictionary<string, long>> Load()
-    {
-        if (_data is not null)
-        {
-            return _data;
-        }
-
-        var path = _path();
-        if (path is null)
-        {
-            return new Dictionary<string, Dictionary<string, long>>();
-        }
-
-        // An I/O error is thrown: we must not overwrite the file with empty data.
-        return _data = JsonFile.Load<Dictionary<string, Dictionary<string, long>>>(path) ?? new Dictionary<string, Dictionary<string, long>>();
-    }
-
-    private void Save()
-    {
-        var path = _path();
-        if (path is null || _data is null)
-        {
-            return;
-        }
-
-        try
-        {
-            JsonFile.Save(path, _data);
-        }
-        catch (Exception)
-        {
-            // already logged by JsonFile; the order stays in memory until the next change
         }
     }
 }

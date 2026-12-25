@@ -9,7 +9,7 @@ public sealed record ListenEvent(string? Id, bool Done, int Seconds, int Hour);
 
 /// <summary>Request body of the listen endpoint.</summary>
 /// <param name="Events">The reported plays (at most 200 are used).</param>
-public sealed record ListenRequest(List<ListenEvent>? Events);
+public sealed record ListenRequest(IReadOnlyList<ListenEvent>? Events);
 
 /// <summary>One row of the summary: a track the user skipped at least once.</summary>
 /// <param name="Id">Track id (N format).</param>
@@ -29,26 +29,31 @@ public sealed record ListenTrack(string Id, int Plays, int Done, int Skips, int 
 /// <param name="OtherAccounts">Number of other accounts with data (no names are ever returned).</param>
 /// <param name="Tracks">The most skipped tracks of the account.</param>
 /// <param name="Recording">False when the account has switched the recording off.</param>
-public sealed record ListenSummary(int Plays, int Skips, int[] Hours, int OtherAccounts, List<ListenTrack> Tracks, bool Recording);
+public sealed record ListenSummary(int Plays, int Skips, IReadOnlyList<int> Hours, int OtherAccounts, IReadOnlyList<ListenTrack> Tracks, bool Recording);
 
 /// <summary>Counts, per account and track, how often a track is played to the end or left early. Other accounts only ever show up as numbers.</summary>
-internal static class ListenStore
+public sealed class ListenStore : JsonStore<Dictionary<string, UserListen>>, IDisposable
 {
     private const int MaxTracksPerUser = 20000;
     private const int MaxRows = 300;
     private const int MinOtherUsers = 3;   // below this a number would tell too much about single accounts
 
-    private static readonly object Gate = new();
-    private static Dictionary<string, UserListen>? _data;
-    private static bool _dirty;
-    private static Timer? _timer;
+    private bool _dirty;
+    private Timer? _timer;
+
+    /// <summary>Initializes a new instance of the <see cref="ListenStore"/> class.</summary>
+    /// <param name="path">Returns the file of the store, or null while the plugin is not loaded.</param>
+    public ListenStore(Func<string?> path)
+        : base(path)
+    {
+    }
 
     /// <summary>Adds reported plays for one account.</summary>
-    public static void Add(Guid user, IEnumerable<ListenEvent> events)
+    public void Add(Guid user, IEnumerable<ListenEvent> events)
     {
         lock (Gate)
         {
-            var data = Load();
+            var data = Data;
             var key = user.ToString("N");
             if (!data.TryGetValue(key, out var mine))
             {
@@ -105,11 +110,11 @@ internal static class ListenStore
     }
 
     /// <summary>Switches the recording for one account on or off (saved at once).</summary>
-    public static void SetRecording(Guid user, bool on)
+    public void SetRecording(Guid user, bool on)
     {
         lock (Gate)
         {
-            var data = Load();
+            var data = Data;
             var key = user.ToString("N");
             if (!data.TryGetValue(key, out var mine))
             {
@@ -123,11 +128,11 @@ internal static class ListenStore
     }
 
     /// <summary>Deletes what was counted for one account; whether it is recording stays as it is.</summary>
-    public static void Delete(Guid user)
+    public void Delete(Guid user)
     {
         lock (Gate)
         {
-            var data = Load();
+            var data = Data;
             var key = user.ToString("N");
             if (data.TryGetValue(key, out var mine) && mine.Off)
             {
@@ -143,11 +148,11 @@ internal static class ListenStore
     }
 
     /// <summary>Removes everything about a deleted account.</summary>
-    public static void Remove(Guid user)
+    public void Remove(Guid user)
     {
         lock (Gate)
         {
-            if (Load().Remove(user.ToString("N")))
+            if (Data.Remove(user.ToString("N")))
             {
                 SaveNow();
             }
@@ -155,11 +160,11 @@ internal static class ListenStore
     }
 
     /// <summary>Builds the summary for one account.</summary>
-    public static ListenSummary Summary(Guid user)
+    public ListenSummary Summary(Guid user)
     {
         lock (Gate)
         {
-            var data = Load();
+            var data = Data;
             var key = user.ToString("N");
             var others = data.Where(kv => kv.Key != key && kv.Value.Tracks.Count > 0).Select(kv => kv.Value).ToList();
             if (!data.TryGetValue(key, out var mine))
@@ -206,21 +211,24 @@ internal static class ListenStore
         }
     }
 
-    private static string? FilePath()
+    /// <summary>Writes counters that are not on disk yet.</summary>
+    public void SaveIfDirty()
     {
-        var folder = Plugin.Instance?.DataFolderPath;
-        return string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, "listen.json");
+        lock (Gate)
+        {
+            if (_dirty && TrySave())
+            {
+                _dirty = false;   // after a failure the timer tries again
+            }
+        }
     }
 
-    private static Dictionary<string, UserListen> Load()
-    {
-        if (_data is not null)
-        {
-            return _data;
-        }
+    /// <inheritdoc />
+    public void Dispose() => _timer?.Dispose();
 
-        var path = FilePath();
-        var data = (path is null ? null : JsonFile.Load<Dictionary<string, UserListen>>(path)) ?? new Dictionary<string, UserListen>();
+    /// <inheritdoc />
+    protected override void Repair(Dictionary<string, UserListen> data)
+    {
         foreach (var u in data.Values)
         {
             u.Tracks ??= new Dictionary<string, int[]>();
@@ -229,61 +237,28 @@ internal static class ListenStore
                 u.Hours = new int[48];
             }
         }
-
-        _data = data;
-        return data;
     }
 
     // Caller holds the lock.
-    private static void MarkDirty()
+    private void MarkDirty()
     {
         _dirty = true;
         _timer ??= new Timer(_ => SaveIfDirty(), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
     }
 
     // Caller holds the lock. For changes the user asked for: a failure is reported, and the timer tries again.
-    private static void SaveNow()
+    private void SaveNow()
     {
         MarkDirty();
-        var path = FilePath();
-        if (path is not null)
+        if (Save())
         {
-            JsonFile.Save(path, _data);
             _dirty = false;
-        }
-    }
-
-    /// <summary>Writes counters that are not on disk yet.</summary>
-    public static void SaveIfDirty()
-    {
-        lock (Gate)
-        {
-            if (!_dirty || _data is null)
-            {
-                return;
-            }
-
-            try
-            {
-                var path = FilePath();
-                if (path is null)
-                {
-                    return;
-                }
-
-                JsonFile.Save(path, _data);
-                _dirty = false;
-            }
-            catch (Exception)
-            {
-                // logged by JsonFile; try again with the next tick
-            }
         }
     }
 }
 
 /// <summary>Counters of one account (stored in listen.json).</summary>
-internal sealed class UserListen
+public sealed class UserListen
 {
     /// <summary>Gets or sets per track: plays, done, skips, early skips, seconds heard before skipping.</summary>
     public Dictionary<string, int[]> Tracks { get; set; } = new();

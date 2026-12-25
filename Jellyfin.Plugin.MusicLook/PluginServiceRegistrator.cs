@@ -20,8 +20,10 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton(Import.ImportService.CreateEngine);
         serviceCollection.AddHostedService<Import.ImportService>();
         serviceCollection.AddHostedService<Inbox.InboxService>();
+        serviceCollection.AddSingleton(_ => new Listen.ListenStore(() => DataFile("listen.json")));   // as a factory, so that it is disposed
         serviceCollection.AddHostedService<Listen.ListenFlushService>();
         serviceCollection.AddScoped<IEventConsumer<UserDeletedEventArgs>, Listen.ListenUserDeleted>();
+        serviceCollection.AddSingleton(new Gaps.GapStore(() => DataFile("gaps.json")));
         serviceCollection.AddSingleton<IScheduledTask, Gaps.GapScanTask>();
         serviceCollection.AddSingleton(new Liked.LikedStore(() => DataFile("liked.json")));
         serviceCollection.AddHostedService<Liked.LikedService>();

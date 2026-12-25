@@ -1,51 +1,55 @@
 namespace Jellyfin.Plugin.MusicLook.Gaps;
 
 /// <summary>Silence found at the start and at the end of one track (centiseconds) and a signature of the file it was measured on.</summary>
-internal sealed class GapEntry
+public sealed class GapEntry
 {
-    /// <summary>Gets or sets the silence at the start in centiseconds.</summary>
-    public int L { get; set; }
+    /// <summary>Gets the silence at the start in centiseconds.</summary>
+    public int L { get; init; }
 
-    /// <summary>Gets or sets the silence at the end in centiseconds.</summary>
-    public int T { get; set; }
+    /// <summary>Gets the silence at the end in centiseconds.</summary>
+    public int T { get; init; }
 
-    /// <summary>Gets or sets the file signature (length xor last write ticks) the values belong to.</summary>
-    public long S { get; set; }
+    /// <summary>Gets the file signature (length xor last write ticks) the values belong to.</summary>
+    public long S { get; init; }
 }
 
 /// <summary>Remembers the silence at the start and end of tracks (gaps.json in the plugin data folder).</summary>
-internal static class GapStore
+public sealed class GapStore : JsonStore<Dictionary<string, GapEntry>>
 {
-    private static readonly object Gate = new();
-    private static Dictionary<string, GapEntry>? _data;
+    /// <summary>Initializes a new instance of the <see cref="GapStore"/> class.</summary>
+    /// <param name="path">Returns the file of the store, or null while the plugin is not loaded.</param>
+    public GapStore(Func<string?> path)
+        : base(path)
+    {
+    }
 
     /// <summary>Gets the number of analyzed tracks.</summary>
-    public static int Count
+    public int Count
     {
         get
         {
             lock (Gate)
             {
-                return Load().Count;
+                return Data.Count;
             }
         }
     }
 
     /// <summary>Tells whether the track was measured on exactly this version of the file.</summary>
-    public static bool IsCurrent(string id, long signature)
+    public bool IsCurrent(string id, long signature)
     {
         lock (Gate)
         {
-            return Load().TryGetValue(id, out var e) && e.S == signature;
+            return Data.TryGetValue(id, out var e) && e.S == signature;
         }
     }
 
     /// <summary>Stores a measurement.</summary>
-    public static void Set(string id, double lead, double trail, long signature)
+    public void Set(string id, double lead, double trail, long signature)
     {
         lock (Gate)
         {
-            Load()[id] = new GapEntry
+            Data[id] = new GapEntry
             {
                 L = (int)Math.Round(Math.Max(0, lead) * 100),
                 T = (int)Math.Round(Math.Max(0, trail) * 100),
@@ -55,12 +59,12 @@ internal static class GapStore
     }
 
     /// <summary>Gets lead and trail in seconds for the given track ids (only tracks with a measurement).</summary>
-    public static Dictionary<string, double[]> Lookup(IEnumerable<string> ids)
+    public IReadOnlyDictionary<string, double[]> Lookup(IEnumerable<string> ids)
     {
         var result = new Dictionary<string, double[]>();
         lock (Gate)
         {
-            var data = Load();
+            var data = Data;
             foreach (var id in ids)
             {
                 if (data.TryGetValue(id, out var e))
@@ -74,11 +78,11 @@ internal static class GapStore
     }
 
     /// <summary>Drops the measurements of all tracks that are not in the given set.</summary>
-    public static void Keep(IReadOnlySet<string> ids)
+    public void Keep(IReadOnlySet<string> ids)
     {
         lock (Gate)
         {
-            var data = Load();
+            var data = Data;
             foreach (var id in data.Keys.Where(k => !ids.Contains(k)).ToList())
             {
                 data.Remove(id);
@@ -86,46 +90,12 @@ internal static class GapStore
         }
     }
 
-    /// <summary>Writes the measurements to disk.</summary>
-    public static void Save()
+    /// <summary>Writes the measurements to disk; after a failure the next run writes again.</summary>
+    public void Write()
     {
         lock (Gate)
         {
-            if (_data is null)
-            {
-                return;
-            }
-
-            try
-            {
-                var path = FilePath();
-                if (path is not null)
-                {
-                    JsonFile.Save(path, _data);
-                }
-            }
-            catch (Exception)
-            {
-                // logged by JsonFile; the next run writes again
-            }
+            TrySave();
         }
-    }
-
-    private static string? FilePath()
-    {
-        var folder = Plugin.Instance?.DataFolderPath;
-        return string.IsNullOrEmpty(folder) ? null : Path.Combine(folder, "gaps.json");
-    }
-
-    private static Dictionary<string, GapEntry> Load()
-    {
-        if (_data is not null)
-        {
-            return _data;
-        }
-
-        var path = FilePath();
-        _data = (path is null ? null : JsonFile.Load<Dictionary<string, GapEntry>>(path)) ?? new Dictionary<string, GapEntry>();
-        return _data;
     }
 }

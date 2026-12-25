@@ -8,7 +8,7 @@ namespace Jellyfin.Plugin.MusicLook.Settings;
 /// The settings of the accounts (settings.json). The server does not know what a key means: the client checks every value
 /// against its table. Here only the shape and the size are limited, and locked keys are never stored.
 /// </summary>
-public sealed class SettingsStore
+public sealed class SettingsStore : JsonStore<Dictionary<string, Dictionary<string, JsonElement>>>
 {
     /// <summary>Most keys one account can have.</summary>
     public const int MaxKeys = 200;
@@ -17,21 +17,20 @@ public sealed class SettingsStore
 
     private static readonly Regex KeyRule = new("^[a-z][a-zA-Z0-9]{0,40}\\z", RegexOptions.CultureInvariant);
 
-    private readonly object _gate = new();
-    private readonly Func<string?> _path;
-    private Dictionary<string, Dictionary<string, JsonElement>>? _data;
-
     /// <summary>Initializes a new instance of the <see cref="SettingsStore"/> class.</summary>
     /// <param name="path">Returns the file of the store, or null while the plugin is not loaded.</param>
-    public SettingsStore(Func<string?> path) => _path = path;
+    public SettingsStore(Func<string?> path)
+        : base(path)
+    {
+    }
 
     /// <summary>Reads the comma separated list of locked keys of the plugin configuration.</summary>
-    public static string[] Locked(string? raw) =>
+    public static IReadOnlyList<string> Locked(string? raw) =>
         (raw ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(k => KeyRule.IsMatch(k)).Distinct().Take(MaxKeys).ToArray();
 
     /// <summary>Reads the administrator's defaults of the plugin configuration; broken text means none.</summary>
-    public static Dictionary<string, JsonElement> Defaults(string? raw)
+    public static IReadOnlyDictionary<string, JsonElement> Defaults(string? raw)
     {
         var result = new Dictionary<string, JsonElement>();
         try
@@ -77,20 +76,20 @@ public sealed class SettingsStore
     }
 
     /// <summary>Gets the values of one account.</summary>
-    public Dictionary<string, JsonElement> Get(Guid user)
+    public IReadOnlyDictionary<string, JsonElement> Get(Guid user)
     {
-        lock (_gate)
+        lock (Gate)
         {
-            return Load().TryGetValue(user.ToString("N"), out var mine) ? new Dictionary<string, JsonElement>(mine) : new Dictionary<string, JsonElement>();
+            return Data.TryGetValue(user.ToString("N"), out var mine) ? new Dictionary<string, JsonElement>(mine) : new Dictionary<string, JsonElement>();
         }
     }
 
     /// <summary>Changes values of one account (null removes one) and returns all of them.</summary>
-    public Dictionary<string, JsonElement> Update(Guid user, IReadOnlyDictionary<string, JsonElement> values, IReadOnlyCollection<string> locked)
+    public IReadOnlyDictionary<string, JsonElement> Update(Guid user, IReadOnlyDictionary<string, JsonElement> values, IReadOnlyCollection<string> locked)
     {
-        lock (_gate)
+        lock (Gate)
         {
-            var data = Load();
+            var data = Data;
             var key = user.ToString("N");
             var mine = data.TryGetValue(key, out var stored) ? new Dictionary<string, JsonElement>(stored) : new Dictionary<string, JsonElement>();
             var changed = false;
@@ -115,7 +114,7 @@ public sealed class SettingsStore
             if (changed)
             {
                 data[key] = mine;
-                Save();
+                Save();   // a failed write is reported to the caller: the browser sends the values again later
             }
 
             return new Dictionary<string, JsonElement>(mine);
@@ -125,9 +124,9 @@ public sealed class SettingsStore
     /// <summary>Forgets a deleted account.</summary>
     public void Remove(Guid user)
     {
-        lock (_gate)
+        lock (Gate)
         {
-            if (Load().Remove(user.ToString("N")))
+            if (Data.Remove(user.ToString("N")))
             {
                 Save();
             }
@@ -140,31 +139,4 @@ public sealed class SettingsStore
         JsonValueKind.String => v.GetString()!.Length <= MaxText,
         _ => false
     };
-
-    private Dictionary<string, Dictionary<string, JsonElement>> Load()
-    {
-        if (_data is not null)
-        {
-            return _data;
-        }
-
-        var path = _path();
-        if (path is null)
-        {
-            return new Dictionary<string, Dictionary<string, JsonElement>>();
-        }
-
-        // An I/O error is thrown: we must not overwrite the file with empty data.
-        return _data = JsonFile.Load<Dictionary<string, Dictionary<string, JsonElement>>>(path) ?? new Dictionary<string, Dictionary<string, JsonElement>>();
-    }
-
-    private void Save()
-    {
-        var path = _path();
-        if (path is not null && _data is not null)
-        {
-            // A failed write is reported to the caller: the browser sends the values again later.
-            JsonFile.Save(path, _data);
-        }
-    }
 }

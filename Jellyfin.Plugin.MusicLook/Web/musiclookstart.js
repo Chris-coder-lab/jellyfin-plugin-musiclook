@@ -5,6 +5,16 @@
   if (window.MLShot) return;
   var KEY = 'ml.shots', MAX = 3, MAX_BYTES = 250000, html = document.documentElement, added = [];
 
+  // Einladung zur Jam (#/home?mljam=CODE) sofort merken: Jellyfin leitet zur Anmeldung um, evtl. bevor der Kern geladen ist (musiclook.js tritt bei)
+  (function () {
+    var h = location.hash || '', m = /(?:[?&]|%3F|%26)mljam(?:=|%3D)([A-Za-z0-9]{6})(?![A-Za-z0-9])/i.exec(h);
+    if (!m) return;
+    try {
+      window.localStorage.setItem('ml.jamInvite', m[1].toUpperCase() + '|' + Date.now());
+      window.history.replaceState(null, '', location.href.split('#')[0] + h.replace(/([?&])mljam=[^&]*&?/, '$1').replace(/(?:%3F|%26)mljam%3D[A-Za-z0-9]{6}/i, '').replace(/[?&]$/, ''));
+    } catch (e) { /* der Kern versucht es noch einmal */ }
+  })();
+
   function norm(id) { return String(id || '').replace(/-/g, '').toLowerCase(); }
   // Seite ohne Angaben, die den Inhalt nicht aendern
   function pageKey() {

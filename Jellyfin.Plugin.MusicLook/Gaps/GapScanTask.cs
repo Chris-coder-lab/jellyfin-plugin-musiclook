@@ -20,13 +20,15 @@ public sealed class GapScanTask : IScheduledTask
     private readonly ILogger<GapScanTask> _logger;
     private readonly ILibraryManager _library;
     private readonly IMediaEncoder _encoder;
+    private readonly GapStore _gaps;
 
     /// <summary>Initializes a new instance of the <see cref="GapScanTask"/> class.</summary>
-    public GapScanTask(ILogger<GapScanTask> logger, ILibraryManager library, IMediaEncoder encoder)
+    public GapScanTask(ILogger<GapScanTask> logger, ILibraryManager library, IMediaEncoder encoder, GapStore gaps)
     {
         _logger = logger;
         _library = library;
         _encoder = encoder;
+        _gaps = gaps;
     }
 
     /// <inheritdoc />
@@ -100,7 +102,7 @@ public sealed class GapScanTask : IScheduledTask
                 }
 
                 var id = item.Id.ToString("N");
-                if (GapStore.IsCurrent(id, signature))
+                if (_gaps.IsCurrent(id, signature))
                 {
                     continue;
                 }
@@ -113,23 +115,23 @@ public sealed class GapScanTask : IScheduledTask
                     continue;
                 }
 
-                GapStore.Set(id, found.Lead, found.Trail, signature);
+                _gaps.Set(id, found.Lead, found.Trail, signature);
                 measured++;
                 if (measured % 100 == 0)
                 {
-                    GapStore.Save();
+                    _gaps.Write();
                 }
             }
 
             // only after a complete run: forget tracks that are no longer in the library
             if (total > 0)
             {
-                GapStore.Keep(items.Select(i => i.Id.ToString("N")).ToHashSet());
+                _gaps.Keep(items.Select(i => i.Id.ToString("N")).ToHashSet());
             }
         }
         finally
         {
-            GapStore.Save();
+            _gaps.Write();
             _logger.LogInformation("Music Look: measured gaps of {Measured} tracks, {Total} tracks in total.", measured, total);
         }
     }

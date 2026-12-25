@@ -12532,6 +12532,7 @@
     diagExtra: function () { var L = []; try { L = Player.diag(); } catch (e) { L = ['Player: Fehler ' + e]; } try { var g = Resume.get(); L.push('Protokoll: Aufzeichnen=' + Plog.isOn() + ' ausstehend=' + Plog.pending() + ' | Weiter hoeren: ' + (g ? 'Nr. ' + (g.i + 1) + ' Fehler ' + (g.fails || 0) : 'leer')); } catch (e2) { /* Zugabe */ } return L; },
     ensure: ensureHealthy, healthy: healthy, classic: setClassic, prefs: function () { if (root && !root.hidden) applyPrefs(); },
     playstate: function (d) { OFFPLAY.remote(d); },
+    openStart: function () { return ensureLibrary().then(function () { go(homeHash()); }, function () { go('#/music'); }); },
     jamLink: function (code) { return shareBase() + '#/home?mljam=' + code; },
     qrSvg: function (url) { return QR.svg(url, { level: 'L' }); },
     layout: layout,
@@ -12559,7 +12560,7 @@
     if (cfg && cfg.spotifyHome === false) return;
     e.stopPropagation(); e.preventDefault();
     Player.wantOpen();
-    ensureLibrary().then(function () { go(homeHash()); }, function () { go('#/music'); });
+    ML.app.openStart();
   }, true);
   Net.start();
 

@@ -234,7 +234,7 @@ Dann im Katalog Music Look installieren, Jellyfin neu starten und die Web-Oberfl
 
 **Herunterladen:** Packt die Titel einer Playlist als ZIP und lädt sie auf das Gerät (nur Titel, die der Benutzer herunterladen darf). In der offiziellen Android-App wird dafür deren Download-Funktion genutzt, im Browser der normale Download.
 
-**Jam:** Gemeinsame Warteschlange. Jemand startet einen Jam (im Menü eines Titels, Albums oder einer Playlist: „Jam starten“) und bekommt einen QR-Code und einen Einladungslink; wer ihn scannt oder öffnet, tritt automatisch bei (der 6-stellige Code lässt sich weiter von Hand eingeben). Alle hängen Titel hinten an. Reihenfolge ist für alle gleich. Sitzungen liegen nur im Arbeitsspeicher und enden nach 6 Stunden ohne Aktivität oder beim Neustart von Jellyfin.
+**Jam:** Gemeinsame Warteschlange. Jemand startet einen Jam (im Menü eines Titels, Albums oder einer Playlist: „Jam starten“) und bekommt einen QR-Code und einen Einladungslink; wer ihn scannt oder öffnet, tritt automatisch bei, wenn nötig nach der Anmeldung, und landet in Music Look bei der Jam. Der Link öffnet immer den Browser: Ob die Jellyfin-App installiert ist, kann eine Webseite nicht prüfen. Für die App kopierst du den 6-stelligen Code und gibst ihn dort unter Jam ein. Alle hängen Titel hinten an. Reihenfolge ist für alle gleich. Sitzungen liegen nur im Arbeitsspeicher und enden nach 6 Stunden ohne Aktivität oder beim Neustart von Jellyfin.
 
 **Look in der klassischen Ansicht:** Abgerundete Karten, Reiter als Chips, Wischen zwischen Reitern, Plus-Button bei Titeln/Alben/Künstlern, Schrift Figtree (vom Plugin selbst ausgeliefert), Akzentfarbe einstellbar.
 
