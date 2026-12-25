@@ -9,11 +9,14 @@ using Jellyfin.Plugin.MusicLook.Listen;
 using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
+using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Playlists;
 using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Querying;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -31,6 +34,7 @@ public class MusicLookController : ControllerBase
     private const int MaxCoverBytes = 2_500_000;
     private const int MaxDescriptionLength = 500;
     private const int MaxZipTracks = 2000;
+    private const int MaxFirstTracks = 100;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -39,6 +43,7 @@ public class MusicLookController : ControllerBase
     private readonly ILibraryManager _library;
     private readonly IPlaylistManager _playlists;
     private readonly IProviderManager _providers;
+    private readonly IDtoService _dto;
     private readonly ILogger<MusicLookController> _logger;
     private readonly Liked.LikedStore _liked;
     private readonly Settings.SettingsStore _settings;
@@ -50,6 +55,7 @@ public class MusicLookController : ControllerBase
         ILibraryManager library,
         IPlaylistManager playlists,
         IProviderManager providers,
+        IDtoService dto,
         ILogger<MusicLookController> logger,
         Liked.LikedStore liked,
         Settings.SettingsStore settings)
@@ -59,6 +65,7 @@ public class MusicLookController : ControllerBase
         _library = library;
         _playlists = playlists;
         _providers = providers;
+        _dto = dto;
         _logger = logger;
         _liked = liked;
         _settings = settings;
@@ -225,6 +232,66 @@ public class MusicLookController : ControllerBase
         }
 
         return JsonResult(ToInfo(playlist, me.Value, CoverMarkers.Snapshot(), new Dictionary<Guid, string>()));
+    }
+
+    /// <summary>
+    /// Gets the first tracks of a playlist in the format of Jellyfin's own playlist endpoint. Jellyfin loads the whole playlist
+    /// for every request, whatever the limit; this one only looks up the tracks it returns.
+    /// </summary>
+    [HttpGet("Playlist/{id}/Tracks")]
+    [Authorize]
+    public ActionResult<QueryResult<BaseItemDto>> PlaylistFirstTracks([FromRoute] Guid id, [FromQuery] int limit = 40)
+    {
+        var me = CurrentUserId();
+        if (me is null)
+        {
+            return Unauthorized();
+        }
+
+        var playlist = PerfTiming.Db(() => _playlists.GetPlaylistForUser(id, me.Value));
+        var user = PerfTiming.Db(() => _users.GetUserById(me.Value));
+        if (playlist is null || user is null)
+        {
+            return NotFound();
+        }
+
+        // Dieselbe Pruefung wie in Jellyfins PlaylistsController
+        if (!playlist.OpenAccess && !playlist.OwnerUserId.Equals(me.Value) && !playlist.Shares.Any(s => s.UserId.Equals(me.Value)))
+        {
+            return Forbid();
+        }
+
+        limit = Math.Clamp(limit, 1, MaxFirstTracks);
+        var entries = new List<Guid?>();
+        var items = new List<BaseItem>();
+        foreach (var link in playlist.LinkedChildren)
+        {
+            if (items.Count == limit)
+            {
+                break;
+            }
+
+            // Eintraege ohne ID (nur Pfad) kann nur Jellyfin selbst aufloesen: dann nimmt die Ansicht die normale Abfrage
+            if (link.ItemId is not { } itemId || itemId.Equals(Guid.Empty))
+            {
+                return NotFound();
+            }
+
+            var item = PerfTiming.Db(() => _library.GetItemById(itemId));
+            if (item is not null && item.IsVisible(user))
+            {
+                entries.Add(link.ItemId);
+                items.Add(item);
+            }
+        }
+
+        var dtos = PerfTiming.Db(() => _dto.GetBaseItemDtos(items, new DtoOptions { Fields = Array.Empty<ItemFields>() }, user));
+        for (var i = 0; i < dtos.Count && dtos.Count == entries.Count; i++)
+        {
+            dtos[i].PlaylistItemId = entries[i]!.Value.ToString("N");
+        }
+
+        return new QueryResult<BaseItemDto>(0, dtos.Count, dtos);
     }
 
     /// <summary>Sets the description of a playlist (owner or editor).</summary>

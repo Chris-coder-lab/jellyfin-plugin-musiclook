@@ -2465,7 +2465,7 @@
 
   /* ---------- Daten ---------- */
   var libCache = { at: 0, list: null, all: [] };
-  var plCache = { at: 0, list: null };
+  var plCache = { at: 0, list: null }, plPending = null;
 
   /* Such-Aliasse (pro Konto, in den Einstellungen anlegbar): Gruppen gleichbedeutender Begriffe, z. B. "drei ???" = "drei Fragezeichen".
      Enthaelt eine Suche einen Begriff einer Gruppe, wird zusaetzlich mit jedem anderen Begriff der Gruppe gesucht und alles zusammengefuehrt;
@@ -2582,7 +2582,10 @@
   // Playlists, die der Benutzer sehen darf, samt Besitzer und Rechten (Plugin-Endpunkt) und Namen/Beschreibung (Jellyfin).
   function loadPlaylists(force) {
     if (!force && plCache.list && Date.now() - plCache.at < 30000) return Promise.resolve(plCache.list);
-    return Promise.all([
+    if (plPending && plPending.uid === uid()) return plPending.p;   // Seite und Seitenleiste fragen gleichzeitig
+    var mine = plPending = { uid: uid() };
+    function done() { if (plPending === mine) plPending = null; }
+    mine.p = Promise.all([
       call('GET', 'MusicLook/Playlists').catch(function () { return []; }),
       itemsOf({ IncludeItemTypes: 'Playlist', Recursive: true, MediaTypes: 'Audio', SortBy: 'SortName', Fields: 'Overview,ChildCount,DateCreated' })
     ]).then(function (res) {
@@ -2592,10 +2595,11 @@
         var m = meta[nid(it.Id)] || { ownerId: '', ownerName: '', isOwner: false, canEdit: false, isPublic: false, sharedWithMe: false, customCover: false };
         return { id: it.Id, item: it, info: m };
       });
-      plCache = { at: Date.now(), list: list };
-      storeLists();
+      if (plPending === mine) { plCache = { at: Date.now(), list: list }; storeLists(); }   // inzwischen geaendert: nicht als aktuell merken
       return list;
     });
+    mine.p.then(done, done);
+    return mine.p;
   }
 
   /* ---------- Sofort anzeigen, im Hintergrund auffrischen ----------
@@ -2650,12 +2654,28 @@
   function libSig(list) { return (list || []).map(function (l) { return l.id + '|' + l.name + '|' + l.cat; }).join(';'); }
   // pid: nur dieses Playlist-Cover neu bestimmen (z. B. nach dem Hinzufuegen eines Titels); ohne pid nur die Liste.
   function invalidatePlaylists(pid) {
-    plCache.at = 0;
+    plCache.at = 0; plPending = null;
     sideDirty = true;
     scheduleSide();
     if (pid) forgetCover(pid);
   }
 
+  // Die ersten Titel einer Playlist (eigene, schnelle Abfrage); null: nicht verfuegbar, dann zaehlt nur die ganze Liste
+  var FIRST_TRACKS = 40;
+  function firstTracks(id) {
+    return call('GET', 'MusicLook/Playlist/' + id + '/Tracks', { limit: FIRST_TRACKS }).then(function (r) {
+      return r && Array.isArray(r.Items) && r.Items.length ? r.Items : null;
+    }, function () { return null; });
+  }
+  // Was nach den schon gezeigten Titeln kommt (fuer die Warteschlange). all: Promise der ganzen Liste
+  function restIds(shown, all) {
+    var have = {};
+    shown.forEach(function (x) { have[nid(x.Id)] = 1; });
+    return all.then(function (list) {
+      var same = shown.every(function (x, i) { return list[i] && list[i].Id === x.Id; });
+      return idsOf(same ? list.slice(shown.length) : list.filter(function (x) { return !have[nid(x.Id)]; }));
+    });
+  }
   function loadPlaylistTracks(id) {
     var out = [];
     function page(start) {
@@ -2788,6 +2808,11 @@
     opts = opts || {};
     if (!ids.length) return Promise.resolve();
     start = clamp(start || 0, 0, ids.length - 1);
+    // opts.more: die restlichen Titel laden noch. Zufall braucht die ganze Liste, sonst geht es sofort los und der Rest wird angehaengt.
+    if (opts.more && (opts.shuffle || Player.shuffleOn())) {
+      var gen0 = playGen, all = Object.assign({}, opts, { more: null });
+      return opts.more.then(null, function () { return []; }).then(function (add) { return gen0 === playGen ? playIds(ids.concat(add), start, all) : false; });
+    }
     // Zufallswiedergabe: die Liste ab einem zufaelligen Titel senden und danach den Zufallsmodus einschalten. So leuchtet der
     // Knopf auf allen Geraeten, und "Zufall aus" spielt wieder in Listenreihenfolge weiter.
     var wasShuffle = !opts.quiet && typeof Player !== 'undefined' && !!(Player && Player.shuffleOn && Player.shuffleOn());
@@ -2846,6 +2871,20 @@
         return null;
       });
     }
+    function appendMore() {
+      opts.more.then(function (add) {
+        if (!add.length) return null;
+        return waitForPlaying(head[startIndex], 40).then(function () {
+          if (myGen !== playGen) return null;   // inzwischen laeuft etwas anderes
+          if (playIntent) playIntent.ids = playIntent.ids.concat(add);
+          if (streamed) return OFFPLAY.addIds(add, false);
+          sentAppend(add);
+          return ML.chunk(add, PLAY_CHUNK).reduce(function (p, part) {
+            return p.then(function () { return myGen === playGen ? sessionCall(used, 'Playing', { playCommand: 'PlayLast', itemIds: part.join(',') }) : null; });
+          }, Promise.resolve());
+        });
+      }).then(function () { Player.kick(); }, function (e) { ML.dlog('Restliche Titel nicht angehaengt: ' + (e && (e.message || e.status))); });
+    }
     return withSession(function (s) {
       // Ohne Fernsteuerung kommt der Befehl nie an: dann spielt das Plugin den Titel selbst (direkt vom Server, auf diesem Geraet).
       if (!s.remote && s.SupportsRemoteControl === false && canStream()) return streamIt('Sitzung ' + String(s.Id || '').slice(0, 6) + ' ohne Fernsteuerung');
@@ -2862,6 +2901,7 @@
       throw e;
     }).then(function () {
       Player.kick();
+      if (opts.more) appendMore();
       if (shuffle && !opts.quiet) {
         if (streamed) OFFPLAY.setShuffle(true);
         else if (used && myGen === playGen) {
@@ -3343,7 +3383,7 @@
   function addToPlaylistIds(pid, ids) {
     return ML.chunk(ids, 80).reduce(function (p, part) {
       return p.then(function () { return call('POST', 'Playlists/' + pid + '/Items', { Ids: part.join(','), UserId: uid() }); });
-    }, Promise.resolve()).then(function (r) { forgetCover(pid); plCache.at = 0; return r; });
+    }, Promise.resolve()).then(function (r) { forgetCover(pid); plCache.at = 0; plPending = null; return r; });
   }
 
   function playlistRow(label, sub, img, onClick, coverEl) {
@@ -4780,13 +4820,16 @@
   }
 
   // Kuenstlername in einer Titelzeile: Antippen oeffnet den Kuenstler (ohne den Titel zu starten), wie beim Album.
+  var lastPointer = '';
+  document.addEventListener('pointerdown', function (e) { lastPointer = e.pointerType || ''; }, true);
   function artistLink(track, name) {
     var ai = track.ArtistItems || [];
     var first = ai.filter(function (a) { return a && a.Name === name && ID_RE.test(String(a.Id || '')); })[0] || ai.filter(function (a) { return a && ID_RE.test(String(a.Id || '')); })[0];
     if (!first) return document.createTextNode(name);
     var a = el('span', 'ml-track-artist', name);
     a.setAttribute('role', 'link');
-    a.addEventListener('click', function (e) { e.stopPropagation(); openArtist([first]); });
+    // Mit dem Finger (Tablet) gehoert die ganze Zeile zum Titel, wie am Handy; zum Kuenstler geht es dann ueber das Menue "..."
+    a.addEventListener('click', function (e) { if (lastPointer === 'touch') return; e.stopPropagation(); openArtist([first]); });
     return a;
   }
 
@@ -4825,7 +4868,7 @@
     heart.addEventListener('click', function (e) { e.stopPropagation(); toggleLike(track, ctx, i, heart); });
     row.appendChild(heart);
     row.appendChild(iconBtn('more_v', t('more'), 'ml-track-more', function () { trackMenu(track, ctx, i); }));
-    function play() { playIds(idsOf(ctx.tracks), i, { ctx: ctxKeyOf(ctx), track: track }); }
+    function play() { playIds(idsOf(ctx.tracks), i, { ctx: ctxKeyOf(ctx), track: track, more: moreOf(ctx) }); }
     row.addEventListener('click', play);
     row.addEventListener('dblclick', play);
     row.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === row) { e.preventDefault(); play(); } });
@@ -4876,7 +4919,7 @@
     }
     var more = iconBtn('more_v', t('more'), 'ml-track-more', function () { trackMenu(track, ctx, i); });
     row.appendChild(more);
-    function play() { playIds(idsOf(ctx.tracks), i, { ctx: ctxKeyOf(ctx), track: track }); }
+    function play() { playIds(idsOf(ctx.tracks), i, { ctx: ctxKeyOf(ctx), track: track, more: moreOf(ctx) }); }
     row.addEventListener('click', play);
     row.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === row) { e.preventDefault(); play(); } });
     return row;
@@ -5039,6 +5082,7 @@
 
   /* ---------- Playlist-Menue ---------- */
   function playlistMenu(ctx) {
+    if (ctx.full) { whenFull(ctx, function () { playlistMenu(ctx); }); return; }
     var pl = ctx.pl, info = pl ? pl.info : null;
     var ids = idsOf(ctx.tracks);
     var title = ctx.kind === 'liked' ? t('liked') : ctx.kind === 'album' ? ctx.album.Name : ctx.kind === 'mix' ? ctx.mix.title : pl.item.Name;
@@ -5365,7 +5409,9 @@
     var fresh = e && n != null && e.n === n && Date.now() - (e.at || 0) < 180000;
     if (fresh) return holder;
     lazyQueue.push(function () {
-      return call('GET', 'Playlists/' + pl.id + '/Items', { UserId: uid(), Limit: 40, EnableUserData: false, Fields: '' }).then(function (r) {
+      return call('GET', 'MusicLook/Playlist/' + pl.id + '/Tracks', { limit: 40 }).then(null, function () {
+        return call('GET', 'Playlists/' + pl.id + '/Items', { UserId: uid(), Limit: 40, EnableUserData: false, Fields: '' });
+      }).then(function (r) {
         var tracks = (r && r.Items) || [];
         var pairs = pairsOf(tracks);
         if (!pairs.length) { delete st[key]; saveCovers(); return; }
@@ -5381,8 +5427,11 @@
 
   // Direkt aus einer Kachel abspielen (Computer-Ansicht: gruener Knopf beim Daruberfahren, wie bei Spotify).
   function playItemQuick(item) {
-    var p;
-    if (item.Type === 'Playlist') p = loadPlaylistTracks(item.Id);
+    var p, more = null;
+    if (item.Type === 'Playlist') {
+      var whole = loadPlaylistTracks(item.Id);
+      p = firstTracks(item.Id).then(function (f) { if (!f) return whole; more = restIds(f, whole); return f; });
+    }
     else if (item.Type === 'MusicAlbum') p = loadAlbumTracks(item.Id);
     else if (item.Type === 'MusicArtist') p = itemsOf({ ArtistIds: item.Id, IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'PlayCount,SortName', SortOrder: 'Descending,Ascending', Limit: 100 });
     else if (item.Type === 'Audio') p = Promise.resolve([item]);
@@ -5390,7 +5439,7 @@
     var key = item.Type === 'Playlist' ? nid(item.Id) : item.Type === 'MusicAlbum' ? 'album:' + nid(item.Id) : '';
     return p.then(function (tracks) {
       var ids = idsOf(tracks);
-      if (ids.length) return playIds(ids, 0, { ctx: key });
+      if (ids.length) return playIds(ids, 0, { ctx: key, more: more });
       toast(t('nothingYet')); return false;
     }, function () { toast(t('playFailed')); return false; });
   }
@@ -6754,6 +6803,42 @@
   }
 
   buildDetail = timed('buildDetail', 'musiclookapp.js', buildDetail);
+  function heroStats(ctx) {
+    var cnt = function (n) { return ctx.book ? (n === 1 ? t('chapter1') : t('chaptersN', n)) : countText(n); };
+    var stats = ctx.full ? [countText(ctx.pl.item.ChildCount || ctx.tracks.length)]   // Dauer erst, wenn alle Titel da sind
+      : ctx.tracks.length ? [fmtLong(sumTicks(ctx.tracks)), cnt(ctx.tracks.length)] : [cnt(0)];
+    if (ctx.kind === 'playlist' && !ctx.offline) stats.push(ctx.pl.info.isPublic ? t('publicBadge') : t('privateBadge'));
+    return stats.join(' • ');
+  }
+  /* Playlist-Seite in zwei Schritten: ctx.full ist gesetzt, solange erst die ersten Titel da sind (Promise der ganzen Seite, null = Seite verlassen),
+     ctx.whole ist die ganze Titelliste, unabhaengig davon, ob die Seite noch offen ist. */
+  function whenFull(ctx, fn) {
+    if (!ctx.full) { fn(); return; }
+    ctx.full.then(function (d) { if (d) fn(); }, function () { /* Hinweis kommt von der Seite */ });
+  }
+  function moreOf(ctx) { return ctx.full ? restIds(ctx.tracks, ctx.whole) : null; }
+  function completeDetail(host, ctx, data) {
+    var n = ctx.firstN;
+    ctx.full = null;
+    if (ctx.tracks.length !== n) { ctx.reload(); return; }   // inzwischen einen Titel entfernt: frisch laden
+    var same = ctx.tracks.every(function (x, i) { var y = data.tracks[i]; return y && y.Id === x.Id && y.PlaylistItemId === x.PlaylistItemId; });
+    ctx.spDoc = data.spDoc;
+    if (!same) { ctx.tracks = data.tracks; ctx.renderAll(); return; }
+    var before = mosaic(ctx.tracks, '').outerHTML;
+    ctx.tracks = ctx.tracks.concat(data.tracks.slice(n));   // die gezeigten Zeilen bleiben stehen, der Rest kommt darunter
+    var stats = host.querySelector('.ml-hero-stats'), old = host.querySelector('.ml-hero-cover');
+    if (stats) stats.textContent = heroStats(ctx);
+    if (old && !playlistCoverUrl(ctx.pl, 600) && mosaic(ctx.tracks, '').outerHTML !== before) old.parentNode.replaceChild(coverFor(ctx, 'ml-hero-cover'), old);
+    ctx.addRows(n);
+    markPlaying();
+    offSync(ctx);
+    detailFoot(host, ctx);
+  }
+  function detailFoot(host, ctx) {
+    var spDoc = ctx.spDoc;
+    ctx.spDoc = null;   // gilt nur direkt nach dem Laden; spaeter (z. B. nach dem Bearbeiten) wird frisch gefragt
+    if (ctx.kind === 'playlist' && ctx.pl && !ctx.edit) spMissingSection(host, ctx.pl.id, ctx, spDoc);
+  }
   function buildDetail(host, ctx) {
     host.textContent = '';
     var edit = !!ctx.edit;
@@ -6806,10 +6891,7 @@
       }
       info.appendChild(who);
 
-      var cnt = function (n) { return ctx.book ? (n === 1 ? t('chapter1') : t('chaptersN', n)) : countText(n); };
-      var stats = ctx.tracks.length ? [fmtLong(sumTicks(ctx.tracks)), cnt(ctx.tracks.length)] : [cnt(0)];
-      if (ctx.kind === 'playlist' && !ctx.offline) stats.push(ctx.pl.info.isPublic ? t('publicBadge') : t('privateBadge'));
-      info.appendChild(el('div', 'ml-hero-stats', stats.join(' • ')));
+      info.appendChild(el('div', 'ml-hero-stats', heroStats(ctx)));
       if (ctx.groups) info.appendChild(el('div', 'ml-mixed-note', t('mixedNote', ctx.groups.length)));
       hero.appendChild(info);
 
@@ -6840,7 +6922,7 @@
       hero.appendChild(actions);
     }
     host.appendChild(hero);
-    if (!edit) offSync(ctx);
+    if (!edit && !ctx.full) offSync(ctx);
 
     if (ctx.subs && ctx.subs.length && !edit) {
       shelf(host, t('books'), ctx.subs.map(function (sub) {
@@ -6855,9 +6937,7 @@
     host.appendChild(list);
     ctx.listEl = list;
     ctx.renderTracks();
-    var spDoc = ctx.spDoc;
-    ctx.spDoc = null;   // gilt nur direkt nach dem Laden; spaeter (z. B. nach dem Bearbeiten) wird frisch gefragt
-    if (ctx.kind === 'playlist' && ctx.pl && !edit) spMissingSection(host, ctx.pl.id, ctx, spDoc);
+    if (!ctx.full) detailFoot(host, ctx);
   }
 
   // Alles abspielen (bei Ordnern mit Unterordnern werden zuerst alle Titel darunter eingesammelt).
@@ -6881,7 +6961,7 @@
     }
     if (!ctx.tracks.length) { clearPending(key); return Promise.resolve(false); }
     var ids = idsOf(ctx.tracks);
-    return playIds(ids, 0, { ctx: key, shuffle: shuf }).then(function (ok) { if (ok === false) clearPending(key); return ok; });
+    return playIds(ids, 0, { ctx: key, shuffle: shuf, more: moreOf(ctx) }).then(function (ok) { if (ok === false) clearPending(key); return ok; });
   }
 
   // Abspielknopf (Detailseite, Kachel): laeuft diese Liste schon, pausiert/setzt er fort; sonst startet er sie.
@@ -6930,9 +7010,24 @@
         enabled: function () { return !!(ctx.edit && ctx.canEdit); },
         done: function (rows, moved) { moveTrackTo(ctx, +moved.dataset.idx, rows.indexOf(moved)); }
       });
+      ctx.addRows(0);
+      if (!ctx.tracks.length) {
+        var e = el('div', 'ml-empty');
+        e.appendChild(el('p', null, ctx.kind === 'liked' ? t('emptyLiked') : ctx.book ? t('folderEmpty') : t('emptyPlaylist')));
+        if (ctx.kind === 'liked' || (ctx.canEdit && ctx.kind === 'playlist')) {
+          var addB = btn('ml-pill ml-primary', t('addFirstSongs'));
+          addB.addEventListener('click', function () { openAddSongs(ctx.kind === 'liked' ? { liked: true } : ctx.pl, ctx.reload); });
+          e.appendChild(addB);
+        }
+        list.appendChild(e);
+      }
+      markPlaying();
+    };
+    ctx.addRows = function (from) {
+      var list = ctx.listEl, edit = ctx.edit;
       var upto = Math.min(ctx.tracks.length, edit ? ctx.tracks.length : ctx.shown);
       var gi = 0;
-      for (var i = 0; i < upto; i++) {
+      for (var i = from; i < upto; i++) {
         if (ctx.groups && ctx.groups[gi] && ctx.groups[gi].start === i) {
           var g = ctx.groups[gi++];
           var gh = el('div', 'ml-group-head');
@@ -6947,17 +7042,6 @@
         more.addEventListener('click', function () { ctx.shown += TRACK_PAGE; ctx.renderTracks(); });
         list.appendChild(more);
       }
-      if (!ctx.tracks.length) {
-        var e = el('div', 'ml-empty');
-        e.appendChild(el('p', null, ctx.kind === 'liked' ? t('emptyLiked') : ctx.book ? t('folderEmpty') : t('emptyPlaylist')));
-        if (ctx.kind === 'liked' || (ctx.canEdit && ctx.kind === 'playlist')) {
-          var addB = btn('ml-pill ml-primary', t('addFirstSongs'));
-          addB.addEventListener('click', function () { openAddSongs(ctx.kind === 'liked' ? { liked: true } : ctx.pl, ctx.reload); });
-          e.appendChild(addB);
-        }
-        list.appendChild(e);
-      }
-      markPlaying();
     };
     ctx.renderAll = function () {
       var top = scroller ? scroller.scrollTop : 0;
@@ -7030,32 +7114,47 @@
     renderDetailLoading(host);
     function load() {
       var spDoc = spLoadDoc(id);   // gleichzeitig mit den Titeln; die Liste wartet nicht darauf
-      return Promise.all([
-        loadItem(id, 'Overview,ChildCount,DateCreated'),
-        call('GET', 'MusicLook/Playlist/' + id),
-        loadPlaylistTracks(id)
-      ]).then(function (res) {
+      var whole = loadPlaylistTracks(id);
+      var head = Promise.all([loadItem(id, 'Overview,ChildCount,DateCreated'), call('GET', 'MusicLook/Playlist/' + id)]);
+      return { head: head, whole: whole, all: Promise.all([head, whole]).then(function (res) {
         if (seq !== state.view) return null;
-        var item = res[0], info = res[1];
+        var item = res[0][0], info = res[0][1];
         if (!item || !info) throw new Error('missing');
-        return { id: item.Id, item: item, info: info, tracks: res[2], spDoc: spDoc };
-      });
+        return { id: item.Id, item: item, info: info, tracks: res[1], spDoc: spDoc };
+      }) };
     }
     function start() {
-      load().then(function (data) {
-        if (!data) return;
-        var ctx = makeDetailCtx(host, { kind: 'playlist', pl: { id: data.id, item: data.item, info: data.info }, tracks: data.tracks, canEdit: !!data.info.canEdit });
-        ctx.spDoc = data.spDoc;
+      var ctx = null, req = load();
+      function make(item, info, tracks) {
+        ctx = makeDetailCtx(host, { kind: 'playlist', pl: { id: item.Id, item: item, info: info }, tracks: tracks, canEdit: !!info.canEdit });
         ctx.reload = function () {
           invalidatePlaylists();
-          load().then(function (d) {
+          ctx.full = null;
+          load().all.then(function (d) {
             if (!d) return;
             ctx.pl = { id: d.id, item: d.item, info: d.info }; ctx.tracks = d.tracks; ctx.spDoc = d.spDoc; ctx.canEdit = !!d.info.canEdit;
             ctx.renderAll();
           }, function () { toast(t('loadFailed')); });
         };
+      }
+      // Zuerst die sichtbaren Titel: sofort anklickbar und abspielbar
+      Promise.all([req.head, firstTracks(id)]).then(function (r) {
+        if (ctx || seq !== state.view || !r[0][0] || !r[0][1] || !r[1]) return;
+        make(r[0][0], r[0][1], r[1]);
+        ctx.firstN = r[1].length; ctx.full = req.all; ctx.whole = req.whole;
         buildDetail(host, ctx);
-      }, function () { if (seq === state.view) renderDetailFailed(host, function () { renderDetailLoading(host); start(); }); });
+      }).then(null, function () { /* die ganze Liste meldet den Fehler */ });
+      req.all.then(function (data) {
+        if (!data) return;
+        if (ctx) { if (ctx.full === req.all) completeDetail(host, ctx, data); return; }
+        make(data.item, data.info, data.tracks);
+        ctx.spDoc = data.spDoc;
+        buildDetail(host, ctx);
+      }).then(null, function () {
+        if (seq !== state.view) return;
+        if (ctx) { toast(t('loadFailed')); return; }
+        renderDetailFailed(host, function () { renderDetailLoading(host); start(); });
+      });
     }
     start();
   }
@@ -10333,8 +10432,10 @@
         });
         return;
       }
-      toast(t('offStarted', ctx.tracks.length));
-      OFF.downloadColl(meta, ctx.tracks);
+      whenFull(ctx, function () {
+        toast(t('offStarted', ctx.tracks.length));
+        OFF.downloadColl(meta, ctx.tracks);
+      });
     });
     return b;
   }

@@ -101,7 +101,15 @@
       window.localStorage.setItem(MUS_KEY, JSON.stringify(m));
     } catch (e) { /* ignorieren */ }
   }
-  function uncloak() { document.documentElement.classList.remove('ml-cloak'); }
+  // Abdeckung: solange sie liegt, bleibt die klassische Seite unsichtbar (Regel im Kopf der Seite, IndexInjection.cs)
+  var cloakTimer = null;
+  function cloaked() { return document.documentElement.classList.contains('ml-cloak'); }
+  function cloak() {
+    document.documentElement.classList.add('ml-cloak');
+    clearTimeout(cloakTimer);
+    cloakTimer = setTimeout(uncloak, limits.cloak);
+  }
+  function uncloak() { clearTimeout(cloakTimer); document.documentElement.classList.remove('ml-cloak'); }
   var config = { accentColor: '#1ed760', shareBaseUrl: '', jamEnabled: true, spotifyHome: true, podcastKeywords: ['podcast', 'predigt'], audiobookKeywords: ['hörbuch', 'hörbücher', 'audiobook', 'hörspiel'] };
   var configLoaded = false;
   var configDone = false;
@@ -137,7 +145,7 @@
   }
 
   // Zeitlimits (ms): kurze Abfragen 20 s, grosse Listen und Spotify 60 s. rest/start: Ruhe der Zeitgeber und Notbremse der Ansicht.
-  var limits = { short: 20000, long: 60000, pause: [600, 1500], rest: 20000, start: 6000 };
+  var limits = { short: 20000, long: 60000, pause: [600, 1500], rest: 20000, start: 6000, cloak: 15000 };
   var inFlight = {};
   // Anlegen und Loeschen: laeuft dieselbe Anfrage schon (Doppeltippen), gibt es dieselbe Antwort statt einer zweiten Anfrage
   var ONCE_RE = /^(Playlists(\/[^\/]+\/Items)?|MusicLook\/Jam(\/[^\/]+\/Add)?)$/;
@@ -219,7 +227,7 @@
   ('musiclook items users playlists playlist audio images primary backdrop thumb stream stream.mp3 universal lyrics remotesearch sessions playing command progress stopped stop '
     + 'system info public ping displaypreferences userviews views artists albumartists genres musicgenres albums similar instantmix latest resume favoriteitems userfavoriteitems '
     + 'useritems userdata rating playeditems userplayeditems library virtualfolders mediafolders refresh search hints counts scheduledtasks persons move download file playbackinfo '
-    + 'musiclooklog usersettings ancestors capabilities full songs config spotify source sources image track listen me recording jam join leave add remove advance report pause settings duplicates delete gaps cover details perf server '
+    + 'musiclooklog usersettings ancestors capabilities full songs config spotify source sources image track tracks listen me recording jam join leave add remove advance report pause settings duplicates delete gaps cover details perf server '
     + 'client.js app.js client.css perf.js eqdsp.js figtree.woff2 shares web').split(' ').forEach(function (w) { PERF_WORDS[w] = 1; });
   function perfNow() { return window.performance && window.performance.now ? window.performance.now() : Date.now(); }
   function perfBytes(text) { try { return new Blob([text]).size; } catch (e) { return text.length; } }
@@ -499,7 +507,13 @@
     var ck = contextKey();
     if (ck !== retryKey) { retryKey = ck; retryN = 0; clearTimeout(retryTimer); }
     lastKey = ck;
-    if (!client() || !uid()) { setMusic(false); emitRoute({ kind: 'none' }); return; }
+    if (!client() || !uid()) {
+      setMusic(false);
+      // Beim Start ist die Anmeldung noch nicht bereit: abgedeckt warten, statt kurz die klassische Ansicht zu zeigen
+      if (cloaked() && (isLibraryRoute() || hashParts().path === '#/details')) return;
+      emitRoute({ kind: 'none' });
+      return;
+    }
     watchRemoteStop();
     maybeResumeJam();
     maybeJoinInvite();
@@ -519,7 +533,9 @@
     var fail = function () {
       if (seq !== updateSeq) return;
       var same = routeInfo && routeInfo.kind === 'details' && nid(routeInfo.id) === nid(id);
-      if (!same) { setMusic(false); emitRoute({ kind: 'none' }); }
+      // Steht die Spotify-Ansicht schon, bleibt sie bei den ersten Versuchen stehen (kein Umspringen bei einem kurzen Aussetzer)
+      var hold = (appOn() || cloaked()) && retryN < 4;
+      if (!same && !hold) { setMusic(false); emitRoute({ kind: 'none' }); }
       retryLater();
     };
     resolveItem(id).then(function (item) {
@@ -550,6 +566,7 @@
   function emitRoute(route) {
     routeInfo = route;
     if (!route || route.kind === 'none') uncloak();
+    else if (!appOn() && config.spotifyHome !== false && !classicChosen()) cloak();   // showApp/hideApp nehmen sie wieder weg
     watchView(route);
     if (api.app && typeof api.app.route === 'function') {
       try { api.app.route(route); } catch (e) { if (window.console) console.error('Music Look app route', e); }
@@ -557,6 +574,7 @@
   }
 
   function appOn() { return document.body.classList.contains('ml-app-on'); }
+  function classicChosen() { try { return window.sessionStorage.getItem('ml.classic') === '1'; } catch (e) { return false; } }
 
   function setMusic(on) {
     if (on === musicOn) { if (on) decorate(); return; }
@@ -1785,14 +1803,20 @@
   ['play', 'playing', 'pause', 'ended'].forEach(function (ev) { document.addEventListener(ev, syncTimers, true); });
 
   /* ---------- Notbremse: faellt die Ansicht aus, bleibt Jellyfin benutzbar ---------- */
-  var viewTimer = null, viewKey = '', noteShown = false;
+  var viewTimer = null, viewKey = '', noteShown = false, appRan = false;   // appRan: app.js ist ausgefuehrt oder nicht ladbar
+  (function () {
+    var tag = document.querySelector('script[src*="MusicLook/app.js"]'), ran = function () { appRan = true; };
+    if (tag) { tag.addEventListener('load', ran); tag.addEventListener('error', ran); } else ran();
+  })();
   // Nach dem Oeffnen einer Musik-Seite muss die Ansicht innerhalb von 6 s stehen.
   function watchView(route) {
     if (!route || route.kind === 'none') { clearTimeout(viewTimer); viewKey = ''; return; }
     if (viewKey === contextKey()) return;
     viewKey = contextKey();
     clearTimeout(viewTimer);
+    var since = Date.now();
     viewTimer = setTimeout(function check() {
+      if (!api.app && !appRan && Date.now() - since < limits.cloak - 1000) { viewTimer = setTimeout(check, 1000); return; }   // app.js laedt noch
       if (document.hidden) { viewTimer = setTimeout(check, limits.start); return; }
       if (config.spotifyHome === false || (api.app && api.app.healthy && api.app.healthy())) return;
       classicFallback('Ansicht nicht innerhalb von 6 s gestartet');
@@ -1892,6 +1916,7 @@
 
   captureInvite();
   window.addEventListener('hashchange', captureInvite);
+  if (cloaked()) cloak();   // ab hier wacht der Kern ueber die Abdeckung aus dem Kopf der Seite
   if (document.body) init(); else document.addEventListener('DOMContentLoaded', init);
   watchApp();
   if (/[?&]mldiag=1/.test(location.hash)) setTimeout(function () { try { showDiag(); } catch (e) { /* ignorieren */ } }, 2500);

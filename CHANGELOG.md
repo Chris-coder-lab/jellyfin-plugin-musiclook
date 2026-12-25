@@ -1,5 +1,14 @@
 # Änderungen
 
+## 3.3.0.0
+Playlists sind sofort bedienbar, und auf dem Tablet springt die Ansicht beim Laden nicht mehr um.
+
+- **Playlists in zwei Schritten:** Zuerst erscheinen die ersten 40 Titel, sofort anklickbar und abspielbar. Der Rest kommt im Hintergrund dazu, auch in die Warteschlange. Zufall, Menü und Download warten auf die ganze Liste.
+- **Startseite:** Playlist-Cover laden nicht mehr die ganze Playlist, und die Liste der Playlists wird nicht mehr doppelt abgefragt.
+- **Behoben:** Beim Laden war zwischendurch die klassische Ansicht mit dem Jellyfin-Theme zu sehen.
+- **Tablet:** Ein Tipp auf den Künstlernamen in einer Titelzeile spielt den Titel, wie am Handy. Mit der Maus öffnet er weiter den Künstler.
+- **Für Entwickler:** Neuer Endpunkt `GET MusicLook/Playlist/{id}/Tracks?limit=` mit derselben Rechteprüfung wie bei Jellyfin.
+
 ## 3.2.3.0
 Playlist-Seiten sind schneller fertig geladen.
 

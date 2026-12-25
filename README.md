@@ -214,7 +214,7 @@ Dann im Katalog Music Look installieren, Jellyfin neu starten und die Web-Oberfl
 - Cover oben: dein eigenes Bild, sonst ein Platzhalter aus vier Alben-Covern der enthaltenen Titel. Darunter Name, Beschreibung, Besitzer mit Profilbild und „+“ (Personen hinzufügen), Laufzeit (z. B. „7 Std. 32 Min.“), Titelanzahl, Privat/Öffentlich.
 - Aktionen: Herunterladen, Teilen, Drei-Punkte-Menü, Zufall, Abspielen.
 - Drei-Punkte-Menü: Teilen, Zu dieser Playlist hinzufügen, Playlist bearbeiten (Titel nach oben/unten schieben, entfernen), Name und Details (Name, Beschreibung, Cover), Cover ändern, Playlist löschen (löscht **nie** die Titel selbst), Herunterladen, Zur Warteschlange hinzufügen, Zu einer anderen Playlist hinzufügen, Mitwirkende einladen, Jam starten, Auf privat/öffentlich umstellen. Bei Playlists anderer Personen statt Löschen: „Aus meiner Bibliothek entfernen“.
-- Jeder Titel (auch in Alben): kleines Cover links statt Nummer, Titel groß, Künstler darunter (am Computer anklickbar, am Handy nicht), rechts Menü: Teilen, Zu Playlist hinzufügen, Aus Lieblingssongs, Aus dieser Playlist entfernen, Zur Warteschlange, Album anzeigen, Künstler*in aufrufen, Geschwindigkeit ändern, Jam starten, Zum Song-Radio, Songinfos.
+- Jeder Titel (auch in Alben): kleines Cover links statt Nummer, Titel groß, Künstler darunter (mit der Maus anklickbar, bei Fingertipp auf Handy und Tablet nicht), rechts Menü: Teilen, Zu Playlist hinzufügen, Aus Lieblingssongs, Aus dieser Playlist entfernen, Zur Warteschlange, Album anzeigen, Künstler*in aufrufen, Geschwindigkeit ändern, Jam starten, Zum Song-Radio, Songinfos.
 
 **Lieblingssongs:** Zuletzt geherzt steht oben. Herzen aus der Zeit davor folgen nach dem Datum, an dem die Datei zur Bibliothek kam.
 
