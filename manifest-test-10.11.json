@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.6.0.0",
+        "changelog": "Ordner zum Einsortieren lassen sich frei eingeben und werden sofort geprüft. Beim Seitenwechsel bricht Music Look ab, was niemand mehr braucht.\n- **Eigene Ordner:** Musik-, Hörbuch- und Podcastordner wählst du aus den Bibliotheken oder gibst mit „Anderer Ordner“ einen Pfad ein.\n- **Sofort geprüft:** Nach dem Einfügen steht unter dem Feld, ob es den Ordner auf dem Server gibt, ob Jellyfin dort schreiben darf und wie viel Platz frei ist. Es gibt auch einen Hinweis, wenn der Pfad nur auf deinem PC gilt oder der Ordner zu keiner Bibliothek gehört.\n- **Verständlichere Texte:** Lange Erklärungen stecken in einem kleinen „i“. Der Abschnitt ist jetzt auch auf Englisch vollständig.\n- **Alte Anfragen abbrechen:** Verlässt du eine Seite oder tippst in der Suche weiter, werden die alten Abfragen abgebrochen. Was die Warteschlange noch braucht, lädt weiter.\n- **Aufräumen beim Seitenwechsel:** Das offene Sortier-Menü schließt sich, und die Bibliotheksliste lässt keine Beobachter mehr zurück.\n- **Für Entwickler:** Neuer Endpunkt `POST MusicLook/Import/Check` (nur Administratoren) prüft einen noch nicht gespeicherten Ordner.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.6.0.0/musiclook_3.6.0.0_jellyfin-10.11.zip",
+        "checksum": "186C1186422BBF6C65614A8042533320",
+        "timestamp": "2026-12-25T17:23:03Z"
+      },
+      {
         "version": "3.5.0.0",
         "changelog": "Einladungen zur Jam führen direkt in die Jam, und der Server-Teil ist besser abgesichert.\n- **Behoben: Einladungslink zur Jam.** Nach dem Beitritt öffnet sich Music Look mit der Jam. Vorher blieb die Startseite von Jellyfin stehen.\n- **Neu: Hinweis auf der Anmeldeseite.** Er zeigt, zu welcher Jam du eingeladen bist, und kopiert den Code für die Jellyfin-App. Auf iPhone und iPad öffnet er sie auch.\n- **Behoben:** Ist der Server kurz nicht erreichbar, geht die Einladung nicht mehr verloren.\n- **Einstellungen des Plugins werden geprüft:** Zahlen bleiben in sinnvollen Grenzen, ungültige Farben, Adressen und Pfade werden nicht übernommen.\n- **Import:** Jeder Auftrag hat feste Zustände, und nur sinnvolle Wechsel sind möglich. Vorhandene Aufträge bleiben lesbar.\n- **Für Entwickler:** Lieblingssongs, Einstellungen, Hörzähler und Lücken-Daten nutzen dieselbe Logik zum Laden, Sperren und Speichern (`JsonStore`). Das Format der Dateien ist gleich geblieben.",
         "targetAbi": "10.11.0.0",
