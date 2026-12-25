@@ -40,6 +40,20 @@
 
 Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugin ist nicht von Spotify, es greift nur auf deine eigenen Musikdateien zu und kopiert keine Musik von Spotify (der Import gleicht die Titelliste mit deiner Bibliothek ab und übernimmt Name, Beschreibung und auf Wunsch das Cover).
 
+## Neu in 3.8
+- **Jam auf einem Gerät:** Die Musik läuft nur auf dem gewählten Gerät, am Anfang bei der Person, die die Jam gestartet hat. Alle anderen steuern mit: Pause, Weiter, Zurück, Spulen, Titel hinzufügen. Das wirkt sofort.
+- **Gerät wählen:** Unter „Geräte“ stehen die Geräte der Jam. Gehört das gewählte Gerät jemand anderem, muss diese Person zustimmen.
+- **Einladen und entfernen:** Wer die Jam gestartet hat, lädt Konten direkt ein und kann Personen entfernen. Beitreten geht auch mit Code, Link oder QR-Code.
+- **Jam-Rechte je Konto:** Der Administrator legt fest, wer Jams starten, nur beitreten oder gar nicht nutzen darf.
+- **Neustart von Jellyfin (3.8.1):** Music Look startet erst, wenn der Server ganz oben ist. Offene Seiten warten und machen danach von selbst weiter.
+
+## Neu in 3.3 bis 3.7
+- **Musik-Import erkennt mehr selbst (3.7):** Titel, die nicht in der Spotify-Liste stehen, werden bei Deezer gesucht und sichere Treffer übernommen, wenn der Online-Abgleich eingeschaltet ist. „Offene neu zuordnen“ prüft wartende Dateien ohne neues Hochladen.
+- **Eigene Ordner (3.6):** Musik-, Hörbuch- und Podcastordner frei eingeben; Music Look prüft sofort, ob es den Ordner gibt und Jellyfin dort schreiben darf.
+- **Einladungslink (3.5):** führt nach der Anmeldung direkt in die Jam.
+- **Sofortiger Start (3.4):** Beim Öffnen steht gleich der letzte Stand der Seite da statt eines schwarzen Bildschirms.
+- **Playlists (3.3):** Die ersten 40 Titel sind sofort abspielbar, doppelte Titel spielen richtig, und beim Verschieben zeigt eine Vorschau den Platz.
+
 ## Neu in 3.2
 - **Zufall sichtbar:** Wer neben „Play“ auf Zufall tippt (Playlist, Album, Künstler), sieht den Knopf dort und im Player grün mit Punkt.
 - **Lieblingssongs:** Zuletzt geherzt steht oben, und ein neues Herz bleibt auch nach Verlassen und erneutem Öffnen erhalten, selbst wenn der Titel gerade läuft.
@@ -65,7 +79,6 @@ Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugi
 - **Nie Stille nach dem letzten Titel:** Gibt es keine passenden Titel zum Anhängen, kommt zufällige Musik aus deiner Bibliothek.
 - **Genres ohne Doppelte:** Verschiedene Schreibweisen (Bindestrich, Groß-/Kleinschreibung, Akzente, „A/B“ gegen „B/A“) sind eine Karte.
 - **Genre-Kacheln nach Farbe sortiert:** weicher Farbübergang von links oben nach rechts unten, Look der Kacheln wie zuvor.
-- **Jam auf einem Gerät:** Die Musik läuft nur auf dem gewählten Gerät, am Anfang bei der Person, die die Jam gestartet hat. Alle anderen sehen Titel und Fortschritt und steuern mit: Pause, Weiter, Zurück, Spulen, Titel hinzufügen. Unter „Geräte“ wählst du ein anderes Gerät der Jam; gehört es jemand anderem, muss diese Person zustimmen.
 - **Künstlerseite:** alle Alben (kein Limit 100), „Alle anzeigen“ bei langen Reihen, **Künstlern folgen** (erscheinen in „Deine Bibliothek“).
 - **Admin-Werkzeug:** „Doppelte Dateien“ im Profilmenü (nur Administratoren), Spotify-Abgleich: auch „doppelt“ lässt sich verknüpfen, Songtext bleibt beim Titelwechsel offen.
 - **Bibliotheksliste in eigener Reihenfolge** (Ziehen oder Alt + Pfeil, Neues unten, Künstler und Playlists gemischt), sichtbare Scrollbalken am Computer; richtiges Cover beim Spotify-Import.

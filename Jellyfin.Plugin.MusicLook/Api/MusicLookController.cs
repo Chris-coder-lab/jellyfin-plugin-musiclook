@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.MusicLook.Api;
@@ -81,6 +82,11 @@ public class MusicLookController : ControllerBase
         _gaps = gaps;
         _jamRights = jamRights;
     }
+
+    /// <summary>Says that Jellyfin has started completely; until then Jellyfin answers with 503.</summary>
+    [HttpGet("Ready")]
+    [AllowAnonymous]
+    public IActionResult Ready() => NoContent();
 
     /// <summary>Gets the client script.</summary>
     [HttpGet("client.js")]
@@ -1009,14 +1015,17 @@ public class MusicLookController : ControllerBase
             return NotFound();
         }
 
+        // a waiting request must not hold up Jellyfin's shutdown
+        var stopping = (HttpContext.RequestServices?.GetService(typeof(IHostApplicationLifetime)) as IHostApplicationLifetime)?.ApplicationStopping ?? CancellationToken.None;
+        using var end = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted, stopping);
         JamResult r;
         try
         {
-            r = await _jam.Wait(code, me, since, TimeSpan.FromSeconds(Math.Clamp(wait, 0, 25)), device, name, HttpContext.RequestAborted).ConfigureAwait(false);
+            r = await _jam.Wait(code, me, since, TimeSpan.FromSeconds(Math.Clamp(wait, 0, 25)), device, name, end.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            return NoContent();   // nobody listens any more
+            return stopping.IsCancellationRequested ? StatusCode(StatusCodes.Status503ServiceUnavailable) : NoContent();   // NoContent: nobody listens any more
         }
 
         return r.Error is null && r.State is null ? NoContent() : ToResponse(r);

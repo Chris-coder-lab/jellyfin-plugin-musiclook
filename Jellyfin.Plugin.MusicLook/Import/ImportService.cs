@@ -1,5 +1,6 @@
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.MusicLook.Api;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Playlists;
@@ -19,11 +20,13 @@ public sealed class ImportService : BackgroundService
     private readonly ILibraryManager _library;
     private readonly IPlaylistManager _playlists;
     private readonly ILogger<ImportService> _logger;
+    private readonly IServerApplicationHost _server;
     private bool _imported;
 
     /// <summary>Initializes a new instance of the <see cref="ImportService"/> class.</summary>
-    public ImportService(ImportEngine engine, ILibraryManager library, IPlaylistManager playlists, ILogger<ImportService> logger)
+    public ImportService(ImportEngine engine, ILibraryManager library, IPlaylistManager playlists, ILogger<ImportService> logger, IServerApplicationHost server)
     {
+        _server = server;
         _engine = engine;
         _library = library;
         _playlists = playlists;
@@ -97,7 +100,7 @@ public sealed class ImportService : BackgroundService
     {
         try
         {
-            await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken).ConfigureAwait(false);
+            await ServerReady.Wait(() => _server.CoreStartupHasCompleted, stoppingToken).ConfigureAwait(false);
             var cleanup = DateTime.MinValue;
             while (!stoppingToken.IsCancellationRequested)
             {

@@ -45,7 +45,7 @@
      navigator.onLine reicht nicht: Ist ein VPN aktiv, aber ohne Internet, meldet der Browser "online", und Anfragen haengen.
      Darum wird der Server selbst geprueft (kleine Anfrage, kurz zwischengespeichert). Ausserdem gibt es einen Schalter "Offline-Modus". */
   var Net = (function () {
-    var forced = false, down = false, fails = 0, probing = false, timer = 0, started = false, listeners = [];
+    var forced = false, down = false, starting = false, asked = false, fails = 0, probing = false, timer = 0, started = false, listeners = [];
     try { forced = window.localStorage.getItem('ml.offmode') === '1'; } catch (e) { forced = false; }
     function offline() { return forced || down || navigator.onLine === false; }
     function emit() {
@@ -55,28 +55,30 @@
     }
     function probeUrl() {
       var c = ML.client();
-      return c ? c.getUrl('System/Info/Public') : '';
+      return c ? c.getUrl('MusicLook/Ready') : '';
     }
     function schedule(ms) { clearTimeout(timer); timer = setTimeout(background('Verbindung prüfen', 20000, probe), ms); }
+    // 502, 503 und 504 kommen, solange Jellyfin neu startet (von Jellyfin selbst oder vom Proxy davor): erreichbar, aber noch nicht bereit
+    function notReady(r) { return r.status >= 502 && r.status <= 504; }
     function result(ok) {
       probing = false;
       var was = offline();
-      if (ok) { fails = 0; down = false; } else { fails++; if (fails >= 2) down = true; }
+      if (ok) { fails = 0; down = false; } else { fails = starting ? 2 : fails + 1; if (fails >= 2) down = true; }
       if (was !== offline()) emit();
-      schedule(ok ? 20000 : (down ? 6000 : 2500));
+      schedule(ok ? 20000 : (down && !starting ? 6000 : 2500));
     }
     function probe() {
       if (probing) return;
-      if (document.hidden) { if (!ML.asleep()) schedule(8000); return; }
+      if (document.hidden && (ML.asleep() || !(down || asked))) { if (!ML.asleep()) schedule(8000); return; }
       var url = probeUrl();
       if (!url || typeof fetch !== 'function') { schedule(url ? 20000 : 3000); return; }
-      probing = true;
+      probing = true; asked = false;
       var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-      var to = setTimeout(function () { if (ctrl) ctrl.abort(); result(false); }, 4500);
+      var to = setTimeout(function () { starting = false; if (ctrl) ctrl.abort(); fin(false); }, 4500);
       var done = false;
       function fin(ok) { if (done) return; done = true; clearTimeout(to); result(ok); }
       tracked('GET', url, fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: ctrl ? ctrl.signal : undefined }))
-        .then(function (r) { fin(!!r); }, function () { fin(false); });
+        .then(function (r) { starting = notReady(r); fin(!starting); }, function () { starting = false; fin(false); });
     }
     function start() {
       if (started) return;
@@ -104,11 +106,12 @@
           }
           var to = setTimeout(function () { if (ctrl) ctrl.abort(); fin(false); }, ms || 1500);
           fetch(url + (url.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
-            .then(function (r) { fin(!!r); }, function () { fin(false); });
+            .then(function (r) { fin(!notReady(r)); }, function () { fin(false); });
         });
       },
       // Eine fehlgeschlagene Anfrage ohne HTTP-Antwort: Server vermutlich nicht erreichbar -> bald pruefen.
-      suspect: function () { if (!down && !probing) schedule(300); },
+      suspect: function () { if (!down && !probing) { asked = true; schedule(300); } },
+      down: function () { return down; },
       forced: function () { return forced; },
       setForced: function (on) {
         forced = !!on;
@@ -119,6 +122,7 @@
       onChange: function (fn) { listeners.push(fn); return function () { listeners = listeners.filter(function (f) { return f !== fn; }); }; }
     };
   })();
+  ML.serverDown = Net.down; ML.serverTrouble = Net.suspect;
   function offlineError() { var e = new Error('offline'); e.offline = true; return e; }
   function mySession() { return Net.offline() ? Promise.reject(offlineError()) : ML.mySession(); }
   // Anfragen an den Server: ohne Verbindung sofort abgelehnt (statt minutenlang zu haengen); ein Netzfehler loest eine Pruefung aus.
@@ -5627,14 +5631,14 @@
     if (img) return cover(img, cls);
     var holder = cover(null, cls), key = 'f' + nid(item.Id), st = coverStore(), e = st[key];
     if (e && e.pairs.length) { fillCover(holder, e.pairs); return holder; }
-    lazyQueue.push(function () {
+    lazyQueue.push({ holder: holder, view: state.view, run: function () {
       return itemsOf({ ParentId: item.Id, Recursive: true, IncludeItemTypes: 'Audio,AudioBook', Limit: 12, SortBy: 'SortName', EnableUserData: false, Fields: '' }).then(function (tracks) {
         var pairs = pairsOf(tracks).slice(0, 1);
         if (!pairs.length) return;
         st[key] = { pairs: pairs, n: 0, at: Date.now() }; saveCovers();
         fillCover(holder, pairs);
       }, function () { /* Platzhalter bleibt */ });
-    });
+    } });
     runLazy();
     return holder;
   }
@@ -9632,9 +9636,11 @@
     // kein anderes Geraet die Wiedergabe hier steuern.
     var wokeAt = 0;
     function wake() {
+      var c = ML.client();
+      // Jellyfin 12 haelt die Verbindung selbst; der alte Weg wird dort abgelehnt (WebSocket 1006, im Serverprotokoll "Token is required")
+      if (c && c.subscribe) return;
       if (Date.now() - wokeAt < 10000) return;
       wokeAt = Date.now();
-      var c = ML.client();
       try { if (c && c.ensureWebSocket) c.ensureWebSocket(); } catch (e) { ML.dlog('Live-Verbindung: ' + (e && e.message)); }
     }
     document.addEventListener('visibilitychange', function () { if (!document.hidden && running) { wokeAt = 0; wake(); kick(); } });

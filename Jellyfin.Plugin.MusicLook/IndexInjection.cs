@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MediaBrowser.Controller;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -62,6 +63,12 @@ public static class IndexHtml
         return path.EndsWith("/web/", StringComparison.OrdinalIgnoreCase)
                || path.EndsWith("/web/index.html", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>Checks whether a request has to wait until Jellyfin's start is complete.</summary>
+    /// <param name="path">The request path including a possible base URL.</param>
+    /// <returns><c>true</c> for the start page and everything of this plugin.</returns>
+    public static bool NeedsServer(string? path) =>
+        IsIndexPath(path) || (path is not null && path.Contains("/MusicLook/", StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>Adds the middleware in front of Jellyfin's own pipeline.</summary>
@@ -102,9 +109,24 @@ public sealed class IndexInjectionMiddleware
 
     /// <summary>Handles one request.</summary>
     /// <param name="context">The http context.</param>
+    /// <param name="server">The server application host.</param>
     /// <returns>A task that completes when the response is written.</returns>
-    public async Task InvokeAsync(HttpContext context)
+    public async Task InvokeAsync(HttpContext context, IServerApplicationHost server)
     {
+        // Jellyfin already delivers the start page while it still answers everything else with 503. The page and the files of
+        // this plugin therefore wait here until the start is complete.
+        if (!server.CoreStartupHasCompleted && IndexHtml.NeedsServer(context.Request.Path.Value))
+        {
+            try
+            {
+                await ServerReady.Wait(() => server.CoreStartupHasCompleted, context.RequestAborted).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;   // nobody listens any more
+            }
+        }
+
         if (!HttpMethods.IsGet(context.Request.Method) || !IndexHtml.IsIndexPath(context.Request.Path.Value))
         {
             await _next(context).ConfigureAwait(false);

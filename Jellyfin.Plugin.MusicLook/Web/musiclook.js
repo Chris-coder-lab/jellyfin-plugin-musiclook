@@ -215,6 +215,7 @@
   function send(type, path, params, body, ms, signal) {
     var c = client();
     if (!c) return Promise.reject(new Error('no client'));
+    if (api.serverDown && api.serverDown()) return Promise.reject(new Error('server down'));   // Jellyfin ist weg oder startet noch
     var opts = { type: type, url: c.getUrl(path, params || undefined) };
     if (body !== undefined) { opts.data = JSON.stringify(body); opts.contentType = 'application/json'; }
     var done = PF ? perfRequest(type, opts.url) : null;
@@ -227,7 +228,11 @@
       if (ct.indexOf('json') < 0) { if (done) done(res.status, 0, timing); return null; }
       if (!done) return res.json();
       return res.text().then(function (text) { done(res.status, perfBytes(text), timing); return JSON.parse(text); });
-    }, function (err) { if (done) done(signal && signal.aborted ? -1 : (err && err.status) || 0); throw err; });
+    }, function (err) {
+      if (done) done(signal && signal.aborted ? -1 : (err && err.status) || 0);
+      if (err && err.status >= 502 && err.status <= 504 && api.serverTrouble) api.serverTrouble();
+      throw err;
+    });
     if (!ms) return reply;
     return new Promise(function (resolve, reject) {
       var timer = setTimeout(function () { reject(new Error('timeout')); }, ms);

@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.8.1.0
+Der Reiter „Hörbücher“ geht wieder, und beim Neustart von Jellyfin wartet Music Look, bis der Server ganz oben ist.
+
+- **Behoben: Reiter „Hörbücher“.** Hatte ein Hörbuch-Ordner kein eigenes Bild, stürzte die Ansicht ab und wechselte zur klassischen Ansicht (Fehler seit 3.6.0.0).
+- **Behoben: Fehlermeldungen beim Neustart.** Music Look startet erst, wenn Jellyfin seinen Start als abgeschlossen meldet. Eine feste Wartezeit gibt es nicht mehr. Offene Seiten fragen nur noch nach, ob der Server bereit ist, und machen dann von selbst weiter.
+- **Behoben: Fehler im Serverprotokoll bei Jellyfin 12.** Jede Rückkehr in den Browser-Tab löste einen vergeblichen Verbindungsversuch aus („Token is required“, WebSocket 1006).
+- **Schnelleres Herunterfahren:** Eine laufende Jam hält Jellyfin beim Beenden nicht mehr bis zu 15 Sekunden auf.
+- **Eingangsordner:** Fehlt der Ordner, steht das einmal im Protokoll statt bei jedem Durchlauf.
+- **README:** Abschnitte für 3.3 bis 3.8 ergänzt.
+
 ## 3.8.0.0
 Die Jam ist neu aufgebaut: Musik läuft auf genau einem Gerät, alle steuern mit, und Befehle kommen sofort an.
 

@@ -1,3 +1,4 @@
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,11 +13,14 @@ public sealed class InboxService : BackgroundService
     private readonly ILogger<InboxService> _logger;
     private readonly ILibraryManager _library;
     private readonly Import.ImportEngine _import;
+    private readonly IServerApplicationHost _server;
     private DateTime? _pendingScanSince;
+    private bool _missing;
 
     /// <summary>Initializes a new instance of the <see cref="InboxService"/> class.</summary>
-    public InboxService(ILogger<InboxService> logger, ILibraryManager library, Import.ImportEngine import)
+    public InboxService(ILogger<InboxService> logger, ILibraryManager library, Import.ImportEngine import, IServerApplicationHost server)
     {
+        _server = server;
         _import = import;
         _logger = logger;
         _library = library;
@@ -27,7 +31,7 @@ public sealed class InboxService : BackgroundService
     {
         try
         {
-            await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken).ConfigureAwait(false);
+            await ServerReady.Wait(() => _server.CoreStartupHasCompleted, stoppingToken).ConfigureAwait(false);
             while (!stoppingToken.IsCancellationRequested)
             {
                 var interval = TimeSpan.FromSeconds(60);
@@ -63,9 +67,16 @@ public sealed class InboxService : BackgroundService
         var library = cfg.LibraryPath?.Trim() ?? string.Empty;
         if (!Path.IsPathRooted(inbox) || !Path.IsPathRooted(library) || !Directory.Exists(inbox) || !Directory.Exists(library))
         {
-            _logger.LogWarning("Music Look: Eingangs- oder Bibliotheksordner fehlt oder ist kein absoluter Pfad.");
+            if (!_missing)
+            {
+                _logger.LogWarning("Music Look: Eingangs- oder Bibliotheksordner fehlt oder ist kein absoluter Pfad.");   // once, not on every run
+            }
+
+            _missing = true;
             return interval;
         }
+
+        _missing = false;
 
         try
         {
