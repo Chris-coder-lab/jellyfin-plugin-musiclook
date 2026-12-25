@@ -464,6 +464,10 @@ public sealed class ImportEngine
         return Change(d =>
         {
             var jobs = d.Jobs.Where(j => ids.Contains(j.Id) && j.State is ImportState.New or ImportState.Ask or ImportState.Failed or ImportState.Duplicate).ToList();
+            // matched again without a link: what an earlier link offered still counts
+            var titles = wanted.Count > 0 ? wanted : jobs.SelectMany(j => j.Candidates).Where(w => w.Source == "spotify").ToList();
+            // the same title from an album and a playlist: the album knows more
+            d.Links[batch] = titles.OrderByDescending(w => w.Track > 0).DistinctBy(w => w.SpotifyId.Length > 0 ? w.SpotifyId : w.Title + "\n" + w.Artist).ToList();
             foreach (var j in jobs)
             {
                 j.Batch = batch;
@@ -471,7 +475,7 @@ public sealed class ImportEngine
                 j.Message = string.Empty;
                 j.Online = o.Online;
                 j.Auto = o.Auto;
-                j.Candidates = wanted.ToList();
+                j.Candidates = Array.Empty<Wanted>();
                 j.Changed = DateTime.UtcNow;
             }
 
@@ -660,7 +664,9 @@ public sealed class ImportEngine
             return;
         }
 
-        var links = music[0].Job.Candidates.Where(w => w.Source == "spotify").ToList();
+        // (jobs of an older version still carry the titles themselves)
+        var batch = music[0].Job.Batch;
+        var links = Read(d => d.Links.TryGetValue(batch, out var known) ? known : music[0].Job.Candidates.Where(w => w.Source == "spotify").ToList());
         var hints = music.Select(m => Hints(m.Job, m.Probe)).ToList();
         var matches = Matcher.Assign(hints, links).ToList();
         if (music[0].Job.Online)
@@ -676,31 +682,49 @@ public sealed class ImportEngine
 
         // titles of one album get the same album data before anything is written
         var sure = new List<(int Index, Wanted Wanted)>();
+        var titles = matches.Where(m => m.Sure is not null).Select(m => Song(m.Sure!)).ToHashSet(StringComparer.Ordinal);
+        SourceUnavailableException? offline = null;
         for (var i = 0; i < music.Count; i++)
         {
             var (job, probe) = music[i];
             try
             {
+                if (job.Online && offline is not null)
+                {
+                    throw offline;   // hundreds of files must not each wait for the same timeout
+                }
+
                 var match = matches[i];
                 if (match.Sure is { } hit)
                 {
                     sure.Add((i, job.Online ? await Enrich(hit, token).ConfigureAwait(false) : hit));
                     job.Online = false;
+                    job.Message = "sure";   // shown while the rest is still matched
                     continue;
                 }
 
                 var candidates = match.Candidates.ToList();
-                if (candidates.Count == 0 && job.Online && _online is not null)
+                var twice = false;
+                if (job.Online && _online is not null)
                 {
-                    var old = job.Old!;
-                    var parts = DashSplit.Split(Matcher.Clean(hints[i].Stem), 2);
-                    var found = await _online.Search(old.Artist, old.Title, token).ConfigureAwait(false);
-                    if (found.Count == 0 && parts.Length == 2)
+                    var found = await Lookup(hints[i], token).ConfigureAwait(false);
+                    if (found.Sure is { } best)
                     {
-                        found = await _online.Search(parts[1], parts[0], token).ConfigureAwait(false);
+                        best = await _online.Details(best, token).ConfigureAwait(false);
+                        if (titles.Add(Song(best)))
+                        {
+                            sure.Add((i, best));
+                            matches[i] = found;
+                            job.Online = false;
+                            job.Message = "sure";
+                            continue;
+                        }
+
+                        twice = true;
+                        candidates.Insert(0, best);
                     }
 
-                    foreach (var f in found.OrderBy(f => Math.Abs(f.Seconds - probe.Seconds)).Take(5))
+                    foreach (var f in found.Candidates.Take(3).Where(f => !ReferenceEquals(f, found.Sure)))
                     {
                         candidates.Add(await _online.Details(f, token).ConfigureAwait(false));
                     }
@@ -708,12 +732,16 @@ public sealed class ImportEngine
 
                 job.Candidates = candidates;
                 job.Proposal = candidates.FirstOrDefault() ?? job.Old;
-                Set(job, ImportState.Ask, candidates.Count == 0 ? "nomatch" : "choose");
+                Set(job, ImportState.Ask, twice ? "twice" : candidates.Count == 0 ? "nomatch" : "choose");
             }
             catch (SourceUnavailableException ex)
             {
-                _log?.LogWarning("Music Look: Import wartet: {Reason}", ex.Message);
-                job.Candidates = links;
+                if (offline is null)
+                {
+                    _log?.LogWarning("Music Look: Import wartet: {Reason}", ex.Message);
+                }
+
+                offline = ex;
                 job.NotBefore = DateTime.UtcNow.AddMinutes(1);
                 Set(job, ImportState.Waiting, "offline");
             }
@@ -727,6 +755,27 @@ public sealed class ImportEngine
             job.Candidates = matches[sure[k].Index].Candidates.ToList();
             Set(job, job.Auto ? ImportState.Queued : ImportState.Ask, job.Auto ? string.Empty : "sure");
         }
+
+        Change(d => d.Jobs.Any(j => j.Batch == batch && j.State is ImportState.Match or ImportState.Waiting) || d.Links.Remove(batch));
+    }
+
+    private static string Song(Wanted w) => Matcher.Core(w.Title) + "|" + Matcher.Markers(w.Title) + "|" + Matcher.Words(Organizer.FirstArtist(w.Artist));
+
+    // asks the online source in every way the file can be read, until one answer is sure
+    private async Task<Match> Lookup(FileHints file, CancellationToken token)
+    {
+        var all = new List<Wanted>();
+        foreach (var (artist, title) in Matcher.Queries(file))
+        {
+            var found = await _online!.Search(artist, title, token).ConfigureAwait(false);
+            all.AddRange(found.Where(f => !all.Contains(f)));
+            if (Matcher.Assign(new[] { file }, all)[0] is { Sure: not null } match)
+            {
+                return match;
+            }
+        }
+
+        return all.Count == 0 ? new Match(null, all) : Matcher.Assign(new[] { file }, all)[0];
     }
 
     /// <summary>Adds what the online source knows about a title of Spotify.</summary>
@@ -737,10 +786,19 @@ public sealed class ImportEngine
             return wanted;
         }
 
-        var found = await _online.Search(Organizer.FirstArtist(wanted.Artist), wanted.Title, token).ConfigureAwait(false);
-        var hit = found.Where(f => Organizer.Fits(wanted, f))
-            .OrderByDescending(f => wanted.Album.Length > 0 && Matcher.Core(f.Album) == Matcher.Core(wanted.Album))
-            .FirstOrDefault();
+        Wanted? hit = null;
+        foreach (var title in new[] { wanted.Title, Matcher.Plain(wanted.Title) }.Distinct())
+        {
+            var found = await _online.Search(Organizer.FirstArtist(wanted.Artist), title, token).ConfigureAwait(false);
+            hit ??= found.Where(f => Organizer.Fits(wanted, f))
+                .OrderByDescending(f => wanted.Album.Length > 0 && Matcher.Core(f.Album) == Matcher.Core(wanted.Album))
+                .FirstOrDefault();
+            if (hit is not null)
+            {
+                break;
+            }
+        }
+
         return hit is null ? wanted : Organizer.Merge(wanted, await _online.Details(hit, token).ConfigureAwait(false));
     }
 

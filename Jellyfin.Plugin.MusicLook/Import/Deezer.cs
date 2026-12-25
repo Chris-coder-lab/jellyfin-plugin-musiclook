@@ -168,7 +168,7 @@ public sealed class Deezer : IMetadataSource
 
     private async Task<List<Wanted>> Hits(string query, CancellationToken token)
     {
-        using var doc = await Get("search?limit=10&q=" + Uri.EscapeDataString(query), token).ConfigureAwait(false);
+        using var doc = await Get("search?limit=25&q=" + Uri.EscapeDataString(query), token).ConfigureAwait(false);
         var list = new List<Wanted>();
         if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
         {

@@ -269,8 +269,8 @@ Nur für Administratoren. Menü → **Musik importieren**.
 
 **Importieren:**
 1. **Musik**, **Hörbuch** oder **Podcast** wählen. Bei Hörbüchern Autor und Titel eintragen.
-2. Bei Musik mit Online-Abgleich zuerst den **Spotify-Link** (Titel, Album oder Playlist) einfügen, dann die Dateien wählen oder hineinziehen. MP3, FLAC und M4A bekommen Tags; andere Formate werden nur einsortiert.
-3. Sichere Treffer werden auf Wunsch automatisch übernommen. Alles andere wartet: anhören, „alt“ und „neu“ vergleichen, anderen Treffer wählen, selbst suchen oder von Hand ausfüllen, dann **Übernehmen**.
+2. Dateien wählen oder hineinziehen, auch mehrere Hundert. Mit Online-Abgleich erkennt Music Look sie an Name, Tags und Länge (Deezer). Ein **Spotify-Link** (Titel, Album oder Playlist) ist freiwillig und hilft bei ungenauen Dateinamen; zuerst den Link einfügen. Ein Playlist-Link liefert nur die ersten 100 Titel. Für alle: die Titel-Links der Playlist einfügen. MP3, FLAC und M4A bekommen Tags; andere Formate werden nur einsortiert.
+3. Sichere Treffer werden auf Wunsch automatisch übernommen. **Offene neu zuordnen** prüft den Rest noch einmal, ohne neues Hochladen. Alles andere wartet: anhören, „alt“ und „neu“ vergleichen, anderen Treffer wählen, selbst suchen oder von Hand ausfüllen, dann **Übernehmen**.
 4. Liegen die Dateien schon im Eingangsordner: **Importordner einlesen**.
 
 **Was mit den Dateien passiert:**

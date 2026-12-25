@@ -1,5 +1,16 @@
 # Änderungen
 
+## 3.7.0.0
+Der Musik-Import erkennt viel mehr Dateien selbst, auch bei mehreren Hundert auf einmal.
+
+- **Jede Datei wird nachgeschlagen:** Steht ein Titel nicht in deiner Spotify-Liste, sucht Music Look ihn bei Deezer und übernimmt sichere Treffer selbst. Vorher musstest du jeden dieser Treffer bestätigen.
+- **Besserer Vergleich:** Längere Videofassungen, Kanalnamen wie „…VEVO“ und „… - Topic“, „Remastered“, Unterstriche, fehlende Bindestriche und kleine Schreibfehler stören nicht mehr. Live, Remix und Karaoke bleiben getrennt.
+- **Behoben:** Von mehreren eingefügten Titel-Links zählten nur die ersten 20. Jetzt gehen bis zu 3000, und ein unlesbarer Link stoppt den Import nicht mehr.
+- **Hinweis bei langen Playlists:** Spotify gibt über einen Playlist-Link nur die ersten 100 Titel heraus. Das Fenster sagt es dir jetzt.
+- **Neu: „Offene neu zuordnen“.** Dateien, die noch auf dich warten, werden ohne neues Hochladen noch einmal geprüft, auf Wunsch mit neuen Links.
+- **Übersicht:** Oben steht, wie viele Dateien erkannt sind. Was dich braucht, steht zuerst.
+- **Schneller bei vielen Dateien:** Die Titelliste wird nur noch einmal gespeichert statt einmal pro Datei.
+
 ## 3.6.0.0
 Ordner zum Einsortieren lassen sich frei eingeben und werden sofort geprüft. Beim Seitenwechsel bricht Music Look ab, was niemand mehr braucht.
 

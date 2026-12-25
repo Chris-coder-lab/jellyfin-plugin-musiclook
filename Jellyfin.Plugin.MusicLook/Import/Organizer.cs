@@ -69,8 +69,8 @@ public static class Organizer
     /// <summary>Whether a search hit is the same recording: title and version equal, an artist in common, length within 3 s.</summary>
     public static bool Fits(Wanted wanted, Wanted hit) =>
         Matcher.Core(wanted.Title) == Matcher.Core(hit.Title)
-        && Matcher.Markers(wanted.Title) == Matcher.Markers(hit.Title)
-        && Matcher.Artists(wanted.Artist).Intersect(Matcher.Artists(hit.Artist)).Any()
+        && Matcher.SameVersion(wanted.Title, hit.Title)
+        && Matcher.SameArtist(Matcher.Artists(wanted.Artist), Matcher.Artists(hit.Artist))
         && (wanted.Seconds <= 0 || hit.Seconds <= 0 || Math.Abs(wanted.Seconds - hit.Seconds) <= Matcher.MaxSecondsOff);
 
     /// <summary>Target of a title below a library folder: album artist / album / file, reusing existing folders in any case.</summary>

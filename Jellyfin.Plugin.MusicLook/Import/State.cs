@@ -164,6 +164,9 @@ public sealed class ImportData
     /// <summary>Gets or sets the files.</summary>
     public List<ImportJob> Jobs { get; set; } = new();
 
+    /// <summary>Gets or sets the titles of the links of a batch, as long as files of it are matched (once per batch, not per file).</summary>
+    public Dictionary<string, List<Wanted>> Links { get; set; } = new();
+
     /// <summary>Gets or sets imported checksums.</summary>
     public Dictionary<string, ImportDone> Done { get; set; } = new();
 

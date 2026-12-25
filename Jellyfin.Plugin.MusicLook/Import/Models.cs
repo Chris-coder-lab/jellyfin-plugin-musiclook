@@ -60,7 +60,7 @@ public sealed record LinkTrack(string? Title, string? Artist, double Seconds, st
 /// <summary>A Spotify link: track, album or playlist.</summary>
 public sealed record LinkList(string? Kind, string? Name, string? Artist, string? Cover, string? Date, IReadOnlyList<LinkTrack>? Tracks)
 {
-    private const int MaxTracks = 1000;
+    private const int MaxTracks = 3000;
 
     private static string Cut(string? s) => s is null ? string.Empty : s.Length > 300 ? s[..300] : s.Trim();
 

@@ -4,15 +4,18 @@
   var ML = window.MusicLook;
   if (!ML || ML.importView) return;
 
-  var CHUNK = 8 * 1024 * 1024;
+  var CHUNK = 8 * 1024 * 1024, MAX_ROWS = 100;
   var AUDIO = /\.(mp3|flac|m4a|m4b|ogg|opus|wav|aac|wma)$/i;
   var SIDE = /\.(lrc|elrc|txt)$/i;
 
   var TEXT = {
     de: {
       title: 'Musik importieren', music: 'Musik', book: 'Hörbuch', podcast: 'Podcast',
-      links: 'Spotify-Link (Titel, Album oder Playlist), mehrere möglich',
-      linksHint: 'Zuerst den Link einfügen, dann die Dateien wählen. Ohne Link geht es auch.',
+      links: 'Spotify-Links (Titel, Album oder Playlist), beliebig viele',
+      linksHint: 'Der Link ist freiwillig: Music Look erkennt die Dateien auch an Name, Tags und Länge. Mit Link zuerst einfügen, dann die Dateien wählen.',
+      cut: 'Spotify gibt über einen Playlist-Link nur die ersten {0} Titel heraus. Die übrigen Dateien erkennt Music Look an Name, Tags und Länge.',
+      skipped: '{0} Links konnten nicht gelesen werden.', summary: '{0} von {1} erkannt · {2} brauchen dich', twice: 'gleicher Titel ist schon in diesem Import',
+      rematch: 'Offene neu zuordnen ({0})', more: '… und {0} weitere',
       author: 'Autor', bookName: 'Buchtitel', show: 'Name des Podcasts', split: 'In kurze Teile aufteilen (höchstens 5 Minuten)',
       drop: 'Dateien hierher ziehen oder antippen', scan: 'Importordner einlesen', scanned: '{0} neue Dateien aus dem Importordner',
       check: 'Ordner prüfen', inbox: 'Importordner', free: '{0} frei', ok: 'in Ordnung',
@@ -23,13 +26,14 @@
       waiting: 'wartet: Quelle nicht erreichbar', done: 'fertig', failed: 'Fehler', ask: 'wartet auf dich', duplicate: 'schon importiert',
       sure: 'sicher erkannt', choose: 'bitte auswählen', nomatch: 'nichts gefunden', confirm: 'bitte prüfen', forced: '{0} Schnitte ohne Pause',
       apply: 'Übernehmen', applyAll: 'Alle geprüften übernehmen ({0})', pick: 'Ändern', listen: 'Anhören', stop: 'Stopp', remove: 'Entfernen', cancel: 'Abbrechen',
-      parts: 'Aufteilung ansehen', partsInfo: '{0} Teile: {1}', cut: 'Schnitt bei {0}', forcedInfo: '{0} Schnitte liegen nicht in einer Pause.',
+      parts: 'Aufteilung ansehen', partsInfo: '{0} Teile: {1}', cutAt: 'Schnitt bei {0}', forcedInfo: '{0} Schnitte liegen nicht in einer Pause.',
       old: 'alt', neu: 'neu', search: 'Selbst suchen', searchBtn: 'Suchen', linkOne: 'Spotify-Link einfügen', load: 'Laden', manual: 'Von Hand ausfüllen',
       fTitle: 'Titel', fArtist: 'Interpret', fAlbum: 'Album', fAlbumArtist: 'Albuminterpret', fTrack: 'Titelnummer', fDisc: 'CD', fDate: 'Jahr',
       originals: 'Originale in _Original: {0} Dateien, {1}', delOriginals: 'Originale löschen', delAsk: 'Alle Originale in _Original endgültig löschen? Die importierten Dateien bleiben.',
       delete: 'Löschen', empty: 'Noch keine Dateien.', needFields: 'Bitte zuerst {0} ausfüllen.', pickFiles: 'Keine Audiodateien dabei.',
       spBad: 'Die Spotify-Seite enthält nicht die erwarteten Daten. Die Dateien bleiben unverändert liegen.', spLink: 'Das ist kein Spotify-Link zu Titel, Album oder Playlist.',
-      spRead: 'Spotify-Liste wird gelesen …', loadFail: 'Der Server antwortet nicht. Prüfe die Verbindung und versuche es noch einmal.',
+      spPrivate: 'Spotify gibt diese Liste nicht heraus, vermutlich ist sie privat. Teile sie über „Link zur Playlist kopieren“ oder lass das Feld leer.',
+      spRead: 'Spotify-Liste wird gelesen …', spReadN: 'Spotify-Titel werden gelesen: {0} von {1}', loadFail: 'Der Server antwortet nicht. Prüfe die Verbindung und versuche es noch einmal.',
       e_target: 'Der Zielordner fehlt oder ist nicht beschreibbar (Dashboard, Music Look).', e_inbox: 'Der Importordner fehlt oder ist nicht beschreibbar (Dashboard, Music Look).',
       e_space: 'Zu wenig Speicher: in {0} fehlen {1}.', e_type: 'Dieser Dateityp wird nicht unterstützt.', e_size: 'Die Datei ist leer oder zu groß.',
       e_full: 'Die Liste ist voll. Bitte Einträge entfernen.', e_fields: 'Titel und Interpret bzw. Autor müssen ausgefüllt sein.', e_notaudio: 'Die Datei ist kein Audio.',
@@ -39,8 +43,11 @@
     },
     en: {
       title: 'Import music', music: 'Music', book: 'Audiobook', podcast: 'Podcast',
-      links: 'Spotify link (track, album or playlist), several possible',
-      linksHint: 'Paste the link first, then pick the files. It also works without a link.',
+      links: 'Spotify links (track, album or playlist), as many as you like',
+      linksHint: 'The link is optional: Music Look also recognizes files by name, tags and length. With a link, paste it first, then pick the files.',
+      cut: 'Spotify only gives the first {0} titles through a playlist link. Music Look recognizes the other files by name, tags and length.',
+      skipped: '{0} links could not be read.', summary: '{0} of {1} recognized · {2} need you', twice: 'the same title is already in this import',
+      rematch: 'Match open files again ({0})', more: '… and {0} more',
       author: 'Author', bookName: 'Book title', show: 'Name of the podcast', split: 'Cut into short parts (at most 5 minutes)',
       drop: 'Drop files here or tap', scan: 'Read the import folder', scanned: '{0} new files from the import folder',
       check: 'Check folders', inbox: 'Import folder', free: '{0} free', ok: 'fine',
@@ -51,13 +58,14 @@
       waiting: 'waiting: source not reachable', done: 'done', failed: 'error', ask: 'waiting for you', duplicate: 'already imported',
       sure: 'sure match', choose: 'please choose', nomatch: 'nothing found', confirm: 'please check', forced: '{0} cuts without a pause',
       apply: 'Apply', applyAll: 'Apply all checked ({0})', pick: 'Change', listen: 'Listen', stop: 'Stop', remove: 'Remove', cancel: 'Cancel',
-      parts: 'Show the parts', partsInfo: '{0} parts: {1}', cut: 'Cut at {0}', forcedInfo: '{0} cuts are not inside a pause.',
+      parts: 'Show the parts', partsInfo: '{0} parts: {1}', cutAt: 'Cut at {0}', forcedInfo: '{0} cuts are not inside a pause.',
       old: 'old', neu: 'new', search: 'Search yourself', searchBtn: 'Search', linkOne: 'Paste a Spotify link', load: 'Load', manual: 'Fill in by hand',
       fTitle: 'Title', fArtist: 'Artist', fAlbum: 'Album', fAlbumArtist: 'Album artist', fTrack: 'Track number', fDisc: 'Disc', fDate: 'Year',
       originals: 'Originals in _Original: {0} files, {1}', delOriginals: 'Delete originals', delAsk: 'Delete all originals in _Original for good? The imported files stay.',
       delete: 'Delete', empty: 'No files yet.', needFields: 'Please fill in {0} first.', pickFiles: 'No audio files among them.',
       spBad: 'The Spotify page does not contain the expected data. The files stay as they are.', spLink: 'This is not a Spotify link to a track, album or playlist.',
-      spRead: 'Reading the Spotify list …', loadFail: 'The server does not answer. Check the connection and try again.',
+      spPrivate: 'Spotify does not hand out this list, it is probably private. Share it with "Copy link to playlist" or leave the field empty.',
+      spRead: 'Reading the Spotify list …', spReadN: 'Reading Spotify titles: {0} of {1}', loadFail: 'The server does not answer. Check the connection and try again.',
       e_target: 'The target folder is missing or not writable (dashboard, Music Look).', e_inbox: 'The import folder is missing or not writable (dashboard, Music Look).',
       e_space: 'Not enough space: {1} missing in {0}.', e_type: 'This file type is not supported.', e_size: 'The file is empty or too large.',
       e_full: 'The list is full. Please remove entries.', e_fields: 'Title and artist or author must be filled in.', e_notaudio: 'The file is not audio.',
@@ -122,7 +130,23 @@
   function trackOut(x) {
     return { title: x.title, artist: x.artist, seconds: x.dur || 0, id: tools().sp.uriId(x.uri), album: x.album || '', cover: x.cover || '', date: x.date || '' };
   }
-  function readLink(link) {
+  // viele Titel-Seiten, hoechstens drei gleichzeitig; use(Titel oder null, Nummer) nach jeder. Spotify bremst bei vielen Anfragen, darum zwei neue Versuche.
+  function eachTrack(ids, use, progress) {
+    var next = 0, done = 0;
+    function one(i, tries) {
+      return readTrack(ids[i]).then(null, function (e) {
+        if (tries >= 2 || e.status === 400) return null;
+        return new Promise(function (ok) { setTimeout(ok, 2000 * (tries + 1)); }).then(function () { return one(i, tries + 1); });
+      });
+    }
+    function worker() {
+      var i = next++;
+      if (i >= ids.length) return Promise.resolve();
+      return (ids[i] ? one(i, 0) : Promise.resolve(null)).then(function (x) { use(x, i); if (progress) progress(++done, ids.length); }).then(worker);
+    }
+    return Promise.all([worker(), worker(), worker()]);
+  }
+  function readLink(link, progress) {
     var bad = function () { var e = new Error('spBad'); e.code = 'spBad'; throw e; };
     if (link.kind === 'track') {
       return readTrack(link.id).then(function (x) {
@@ -134,25 +158,36 @@
     return request('GET', link.kind === 'album' ? 'Spotify/Album' : 'Spotify/Playlist', { id: link.id }).then(function (r) {
       var pl = tools().sp.parseSpotify(r);
       if (!pl || !pl.tracks.length) bad();
-      var list = { kind: link.kind, name: pl.name, artist: pl.artist || '', cover: pl.cover || '', date: pl.date || '', tracks: pl.tracks.map(trackOut) };
+      var list = { kind: link.kind, short: link.kind === 'playlist' && (pl.tracks.length === 100 || tools().sp.totalHint(r) > pl.tracks.length) ? pl.tracks.length : 0, name: pl.name, artist: pl.artist || '', cover: pl.cover || '', date: pl.date || '', tracks: pl.tracks.map(trackOut) };
       if (link.kind === 'album') return list;
       // Playlist: Cover und Datum stehen nur auf der Seite des einzelnen Titels (hoechstens drei gleichzeitig)
-      var next = 0;
-      function worker() {
-        var i = next++;
-        if (i >= list.tracks.length) return Promise.resolve();
+      return eachTrack(list.tracks.map(function (tr) { return tr.id; }), function (x, i) {
         var tr = list.tracks[i];
-        return (tr.id ? readTrack(tr.id) : Promise.resolve(null)).then(function (x) {
-          if (x) { tr.cover = x.cover || tr.cover; tr.date = x.date || tr.date; }
-        }, function () { /* ohne Cover und Datum weiter */ }).then(worker);
-      }
-      return Promise.all([worker(), worker(), worker()]).then(function () { return list; });
+        if (x) { tr.cover = x.cover || tr.cover; tr.date = x.date || tr.date; }
+      }, progress).then(function () { return list; });
     });
   }
-  function readLinks(text) {
+  // Ergebnis: Listen; .skipped zaehlt Titel-Links, die Spotify nicht beantwortet hat. Viele Titel-Links werden zu einer Liste.
+  function readLinks(text, progress) {
     var parts = String(text || '').split(/\s+/).filter(Boolean), links = parts.map(linkOf);
     if (links.some(function (l) { return !l; })) { var e = new Error('spLink'); e.code = 'spLink'; return Promise.reject(e); }
-    return links.reduce(function (p, l) { return p.then(function (out) { return readLink(l).then(function (x) { out.push(x); return out; }); }); }, Promise.resolve([]));
+    var ids = links.filter(function (l) { return l.kind === 'track'; }).map(function (l) { return l.id; });
+    ids = ids.filter(function (id, i) { return ids.indexOf(id) === i; });
+    if (ids.length > 1) links = links.filter(function (l) { return l.kind !== 'track'; });
+    return links.reduce(function (p, l) { return p.then(function (out) { return readLink(l, progress).then(function (x) { out.push(x); return out; }); }); }, Promise.resolve([])).then(function (out) {
+      out.skipped = 0;
+      if (ids.length < 2) return out;
+      var tracks = [];
+      return eachTrack(ids, function (x, i) {
+        if (!x) { out.skipped++; return; }
+        var o = trackOut(x); o.id = ids[i];
+        tracks.push(o);
+      }, progress).then(function () {
+        if (!tracks.length) { var e = new Error('spBad'); e.code = 'spBad'; throw e; }
+        out.push({ kind: 'track', name: '', tracks: tracks });
+        return out;
+      });
+    });
   }
 
   /* ---------- Fenster ---------- */
@@ -231,11 +266,8 @@
       if (kind === 'podcast' && !who) { ML.toast(t('needFields', t('show'))); return; }
       var mine = { kind: kind, author: who, book: kind === 'book' ? what : who, split: !!(split && split.checked), batch: 'b' + Date.now() + Math.random().toString(36).slice(2, 8) };
       var text = links ? links.value.trim() : '';
-      status.textContent = text ? t('spRead') : '';
       // zuerst die Spotify-Liste, dann die Dateien
-      readLinks(text).then(function (lists) {
-        status.textContent = '';
-        if (links) links.value = '';
+      lookLinks(text).then(function (lists) {
         songs.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
         var ids = [];
         return songs.concat(lyrics).reduce(function (p, file) {
@@ -249,7 +281,29 @@
             return mine.kind === 'music' ? null : confirmBooks(ids, mine);
           });
         }).then(refresh);
-      }, function (e) { status.textContent = e.code === 'spBad' || e.code === 'spLink' ? t(e.code) : t('loadFail'); }).catch(fail);
+      }, function () { /* steht schon im Fenster */ }).catch(fail);
+    }
+
+    function lookLinks(text) {
+      status.textContent = text ? t('spRead') : '';
+      return readLinks(text, function (n, all) { status.textContent = t('spReadN', n, all); }).then(function (lists) {
+        var short = lists.filter(function (l) { return l.short; })[0];
+        status.textContent = [short ? t('cut', short.short) : '', lists.skipped ? t('skipped', lists.skipped) : ''].filter(Boolean).join(' ');
+        if (links) links.value = '';
+        return lists;
+      }, function (e) { status.textContent = e.code === 'spBad' || e.code === 'spLink' ? t(e.code) : /^spotify_4(?!29)/.test(e.code || '') ? t('spPrivate') : t('loadFail'); throw e; });
+    }
+
+    // Dateien, die noch offen sind, ohne neues Hochladen noch einmal zuordnen (auch mit neuen Links)
+    function openJobs() { return state.jobs.filter(function (j) { return j.kind === 'music' && ((j.state === 'ask' && j.message !== 'sure') || j.state === 'failed'); }); }
+    var rematching = false;
+    function rematch() {
+      if (rematching) return;   // liest noch
+      rematching = true;
+      var ids = openJobs().map(function (j) { return j.id; });
+      lookLinks(links ? links.value.trim() : '').then(function (lists) {
+        return request('POST', 'Import/Match', null, JSON.stringify({ ids: ids, lists: lists })).then(function () { ids.forEach(function (id) { opened[id] = null; }); return refresh(); }).catch(fail);
+      }, function () { /* steht schon im Fenster */ }).then(function () { rematching = false; });
     }
 
     // Hoerbuch und Podcast: Autor und Titel stehen schon im Formular, der Server liest nur noch die Datei
@@ -379,7 +433,7 @@
       var box = el('div', 'ml-imp-parts');
       box.appendChild(el('div', '', t('partsInfo', p.parts.length, p.parts.map(time).join(', '))));
       if (p.forced) box.appendChild(el('div', 'ml-warn', t('forcedInfo', p.forced)));
-      p.cuts.forEach(function (c) { box.appendChild(button('ml-flat ml-imp-cut', t('cut', time(c)), function () { listen(j, Math.max(0, c - 5), c + 5); })); });
+      p.cuts.forEach(function (c) { box.appendChild(button('ml-flat ml-imp-cut', t('cutAt', time(c)), function () { listen(j, Math.max(0, c - 5), c + 5); })); });
       return box;
     }
 
@@ -437,7 +491,17 @@
           }, Promise.resolve()).then(refresh);
         }));
       }
-      state.jobs.forEach(function (j) { list.appendChild(row(j)); });
+      var music = state.jobs.filter(function (j) { return j.kind === 'music' && j.state !== 'upload' && j.state !== 'new'; }), need = openJobs();
+      if (music.length > 1) {
+        var known = music.filter(function (j) { return /^(queued|writing|done|duplicate)$/.test(j.state) || j.message === 'sure'; }).length;
+        list.insertBefore(el('div', 'ml-sheet-note ml-imp-sum', t('summary', known, music.length, need.length)), list.firstChild);
+      }
+      if (need.length && state.online) list.appendChild(button('ml-flat ml-imp-again', t('rematch', need.length), rematch));
+      // was dich braucht, steht oben; sehr lange Listen nur zum Teil (sonst ruckelt das Fenster)
+      function rank(j) { return j.state === 'ask' || j.state === 'failed' ? 0 : j.state === 'done' || j.state === 'duplicate' ? 2 : 1; }
+      var sorted = state.jobs.map(function (j, i) { return { j: j, i: i }; }).sort(function (a, b) { return rank(a.j) - rank(b.j) || a.i - b.i; });
+      sorted.slice(0, MAX_ROWS).forEach(function (x) { list.appendChild(row(x.j)); });
+      if (sorted.length > MAX_ROWS) list.appendChild(el('div', 'ml-sheet-note', t('more', sorted.length - MAX_ROWS)));
       foot.textContent = '';
       if (state.originals.files) {
         add(foot, el('div', 'ml-sheet-note', t('originals', state.originals.files, size(state.originals.bytes))), button('ml-flat ml-imp-del', t('delOriginals'), function () {
