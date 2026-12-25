@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.5.0.0",
+        "changelog": "Einladungen zur Jam führen direkt in die Jam, und der Server-Teil ist besser abgesichert.\n- **Behoben: Einladungslink zur Jam.** Nach dem Beitritt öffnet sich Music Look mit der Jam. Vorher blieb die Startseite von Jellyfin stehen.\n- **Neu: Hinweis auf der Anmeldeseite.** Er zeigt, zu welcher Jam du eingeladen bist, und kopiert den Code für die Jellyfin-App. Auf iPhone und iPad öffnet er sie auch.\n- **Behoben:** Ist der Server kurz nicht erreichbar, geht die Einladung nicht mehr verloren.\n- **Einstellungen des Plugins werden geprüft:** Zahlen bleiben in sinnvollen Grenzen, ungültige Farben, Adressen und Pfade werden nicht übernommen.\n- **Import:** Jeder Auftrag hat feste Zustände, und nur sinnvolle Wechsel sind möglich. Vorhandene Aufträge bleiben lesbar.\n- **Für Entwickler:** Lieblingssongs, Einstellungen, Hörzähler und Lücken-Daten nutzen dieselbe Logik zum Laden, Sperren und Speichern (`JsonStore`). Das Format der Dateien ist gleich geblieben.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.5.0.0/musiclook_3.5.0.0.zip",
+        "checksum": "FC5FAFBA3DD95EA02C97156FC6B87CBB",
+        "timestamp": "2026-12-25T16:21:41Z"
+      },
+      {
         "version": "3.4.0.0",
         "changelog": "Music Look zeigt beim Öffnen sofort etwas an, und die Lieblingssongs sind gleich bedienbar.\n- **Sofortiger Start:** Statt eines schwarzen Bildschirms steht gleich der letzte Stand der Seite da, bis die App bedienbar ist. Beim allerersten Öffnen erscheinen Platzhalter. Gespeichert wird nur der sichtbare Ausschnitt im Browser, und nur für das angemeldete Konto wird er gezeigt.\n- **Schneller geladen:** Der Browser behält die Dateien des Plugins bis zum nächsten Update, statt sie alle fünf Minuten neu zu holen. Einstellungen und Bibliotheken kommen zuerst aus dem gemerkten Stand und werden dann abgeglichen.\n- **Lieblingssongs in zwei Schritten:** Zuerst die obersten 40 Titel, sofort anklickbar und abspielbar, der Rest folgt im Hintergrund.\n- **Teile bei Bedarf:** Das Fenster des Equalizers, der Spotify-Import, die Statistik und die Seite „Downloads“ laden erst beim Öffnen. Wer Titel auf dem Gerät gespeichert hat, bekommt sie im Hintergrund, damit alles auch ohne Server geht.",
         "targetAbi": "12.0.0.0",
