@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Jellyfin.Plugin.MusicLook.Configuration;
 using Jellyfin.Plugin.MusicLook.Import;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -83,6 +84,15 @@ public class ImportController : ControllerBase
     /// <summary>Folders: present, readable, writable, free space.</summary>
     [HttpGet("Check")]
     public Task<IActionResult> Check() => Try(() => Reply(_engine.CheckFolders().Select(x => new { folder = x.Folder, problem = x.Problem, free = x.Free })));
+
+    /// <summary>The same check for one folder that is typed in but not saved yet.</summary>
+    [HttpPost("Check")]
+    public Task<IActionResult> CheckFolder() => Try(async () =>
+    {
+        var r = await Body<FolderRequest>().ConfigureAwait(false);
+        var (problem, free) = _engine.CheckFolder(ConfigRules.Text(r.Path, 1000), r.Inbox is null ? null : ConfigRules.Text(r.Inbox, 1000));
+        return Reply(new { problem, free, windows = OperatingSystem.IsWindows() });
+    });
 
     /// <summary>Announces a file; answers with its id and where to continue.</summary>
     [HttpPost("Upload")]
@@ -179,6 +189,9 @@ public class ImportController : ControllerBase
         var bytes = wanted is null ? null : await ImportService.LoadCover(Covers, wanted.Cover, HttpContext.RequestAborted).ConfigureAwait(false);
         return bytes is null ? NotFound() : File(bytes, "image/jpeg");
     }
+
+    /// <summary>A folder to check; Inbox is null for the inbox folder itself.</summary>
+    public sealed record FolderRequest(string? Path, string? Inbox);
 
     /// <summary>Announcement of a file.</summary>
     public sealed record UploadRequest(string? Kind, string? Name, long Size, string? Batch);

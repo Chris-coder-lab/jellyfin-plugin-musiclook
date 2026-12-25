@@ -264,8 +264,8 @@ Nur für Administratoren. Menü → **Musik importieren**.
 
 **Einmal einrichten** (Dashboard → Plugins → Music Look):
 1. **Eingangsordner:** ein Ordner auf dem Server, der in keiner Bibliothek liegt. Hier landen Uploads, Originale und doppelte Dateien.
-2. **Zielordner** für Musik, Hörbücher und Podcasts aus den vorhandenen Jellyfin-Bibliotheken.
-3. **Angaben online abgleichen:** in der Vorgabe aus. **Ordner prüfen** zeigt, ob die gespeicherten Ordner vorhanden und schreibbar sind und wie viel Platz frei ist.
+2. **Zielordner** für Musik, Hörbücher und Podcasts: ein Ordner aus den Jellyfin-Bibliotheken oder mit **Anderer Ordner** ein eigener Pfad. Es zählt der Pfad, unter dem der Jellyfin-Server den Ordner sieht (nicht `Z:\` oder `\\nas\musik` vom PC).
+3. **Angaben online abgleichen:** in der Vorgabe aus. Jeder Ordner wird nach dem Einfügen sofort geprüft: vorhanden, schreibbar, freier Platz. **Alle Ordner prüfen** wiederholt das, zum Beispiel wenn du den Ordner gerade erst angelegt hast.
 
 **Importieren:**
 1. **Musik**, **Hörbuch** oder **Podcast** wählen. Bei Hörbüchern Autor und Titel eintragen.

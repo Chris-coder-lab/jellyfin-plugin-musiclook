@@ -160,6 +160,27 @@ public sealed class ImportEngine
         return list;
     }
 
+    /// <summary>Checks one folder that was typed into the settings and is not saved yet.</summary>
+    /// <param name="folder">The path.</param>
+    /// <param name="inbox">The inbox folder the target must not overlap; null when the folder is the inbox itself.</param>
+    /// <returns>A code (empty: usable) and the free space.</returns>
+    public (string Problem, long? Free) CheckFolder(string folder, string? inbox)
+    {
+        if (folder.Length == 0)
+        {
+            return ("unset", null);
+        }
+
+        // a drive letter or \\server path means nothing to a server that does not run on Windows
+        if (!Path.IsPathRooted(folder))
+        {
+            return ("format", null);
+        }
+
+        var problem = Problem(new ImportOptions(inbox ?? string.Empty, string.Empty, string.Empty, string.Empty, false, false), inbox is null ? null : folder, folder);
+        return (problem, problem == "missing" ? null : _device(folder).Free);
+    }
+
     private static string Problem(ImportOptions o, string? target, string folder)
     {
         if (!Path.IsPathRooted(folder) || !Directory.Exists(folder))

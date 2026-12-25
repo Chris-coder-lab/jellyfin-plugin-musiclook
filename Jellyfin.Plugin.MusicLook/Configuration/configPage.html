@@ -8,6 +8,14 @@
 <div id="MusicLookConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
     <div data-role="content">
         <div class="content-primary">
+            <style>
+                #MusicLookConfigPage .ml-info { position: relative; display: inline-block; margin-left: 6px; }
+                #MusicLookConfigPage .ml-info button { width: 20px; height: 20px; padding: 0; border: 1px solid currentColor; border-radius: 50%; background: none; color: inherit; opacity: 0.8; font: italic 700 13px/1 Georgia, serif; cursor: help; }
+                #MusicLookConfigPage .ml-info > span { display: none; position: absolute; z-index: 20; top: 26px; left: 0; box-sizing: border-box; padding: 10px 12px; border-radius: 6px; background: #282828; color: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6); font: 400 14px/1.45 system-ui, sans-serif; white-space: normal; }
+                #MusicLookConfigPage .ml-info.ml-open > span { display: block; }
+                #MusicLookConfigPage .selectLabel { display: inline-block; }
+                #MusicLookConfigPage .ml-ok { color: #1ed760; } #MusicLookConfigPage .ml-bad { color: #ff7b7b; } #MusicLookConfigPage .ml-note { color: #ffc862; }
+            </style>
             <form id="MusicLookConfigForm">
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="AccentColor">Akzentfarbe (Hex)</label>
@@ -49,19 +57,23 @@
                     <span>Jam automatisch beenden, wenn nur noch eine Person übrig ist (Vorgabe für neue Jams; der Gastgeber kann es pro Jam ändern)</span>
                 </label>
                 <br />
-                <h3>Automatisch einsortieren</h3>
-                <div class="fieldDescription">Alle MP3-Dateien in den Eingangsordner legen. Das Plugin liest die Tags (sonst den Dateinamen "Künstler - Titel") und verschiebt sie nach Künstler/Album in den Musikordner. Der Jellyfin-Dienst braucht Schreibrechte auf beide Ordner.</div>
+                <h3 id="MlSortTitle">Automatisch einsortieren</h3>
                 <label class="checkboxContainer">
                     <input id="InboxEnabled" name="InboxEnabled" type="checkbox" is="emby-checkbox" />
-                    <span>Eingangsordner automatisch einsortieren</span>
+                    <span id="MlSortOn">Eingangsordner automatisch einsortieren</span>
                 </label>
                 <div class="inputContainer">
-                    <label class="inputLabel inputLabelUnfocused" for="InboxPath">Eingangsordner (absoluter Pfad)</label>
-                    <input id="InboxPath" name="InboxPath" type="text" is="emby-input" maxlength="500" />
+                    <label class="inputLabel inputLabelUnfocused" for="InboxPath">Eingangsordner</label>
+                    <input id="InboxPath" name="InboxPath" type="text" is="emby-input" maxlength="1000" autocomplete="off" spellcheck="false" />
+                    <div class="fieldDescription ml-fstate" id="InboxPathState" aria-live="polite"></div>
                 </div>
                 <div class="selectContainer">
-                    <label class="selectLabel" for="LibraryPath">Musikordner (aus den Jellyfin-Bibliotheken, darf nicht im Eingang liegen)</label>
+                    <label class="selectLabel" for="LibraryPath">Musikordner (Ziel)</label>
                     <select id="LibraryPath" name="LibraryPath" class="emby-select-withcolor emby-select"></select>
+                    <div id="LibraryPathOwnBox" style="display:none;margin-top:8px">
+                        <input id="LibraryPathOwn" type="text" is="emby-input" maxlength="1000" autocomplete="off" spellcheck="false" />
+                    </div>
+                    <div class="fieldDescription ml-fstate" id="LibraryPathState" aria-live="polite"></div>
                 </div>
                 <div class="inputContainer">
                     <label class="inputLabel inputLabelUnfocused" for="InboxIntervalSeconds">Prüfintervall in Sekunden (15-3600)</label>
@@ -73,14 +85,21 @@
                 </div>
                 <br />
                 <h3 id="MlImpTitle">Musik-Import</h3>
-                <div class="fieldDescription" id="MlImpHelp">Für das Fenster „Musik importieren“ (Menü in Music Look, nur Administratoren). Es benutzt den Eingangsordner und den Musikordner von oben. Dateien, die schon in einer Bibliothek liegen, werden nie geändert.</div>
                 <div class="selectContainer">
                     <label class="selectLabel" for="BookPath">Ordner für Hörbücher</label>
                     <select id="BookPath" name="BookPath" class="emby-select-withcolor emby-select"></select>
+                    <div id="BookPathOwnBox" style="display:none;margin-top:8px">
+                        <input id="BookPathOwn" type="text" is="emby-input" maxlength="1000" autocomplete="off" spellcheck="false" />
+                    </div>
+                    <div class="fieldDescription ml-fstate" id="BookPathState" aria-live="polite"></div>
                 </div>
                 <div class="selectContainer">
                     <label class="selectLabel" for="PodcastPath">Ordner für Podcasts</label>
                     <select id="PodcastPath" name="PodcastPath" class="emby-select-withcolor emby-select"></select>
+                    <div id="PodcastPathOwnBox" style="display:none;margin-top:8px">
+                        <input id="PodcastPathOwn" type="text" is="emby-input" maxlength="1000" autocomplete="off" spellcheck="false" />
+                    </div>
+                    <div class="fieldDescription ml-fstate" id="PodcastPathState" aria-live="polite"></div>
                 </div>
                 <label class="checkboxContainer">
                     <input id="ImportOnline" name="ImportOnline" type="checkbox" is="emby-checkbox" />
@@ -91,8 +110,7 @@
                     <input id="ImportAuto" name="ImportAuto" type="checkbox" is="emby-checkbox" />
                     <span id="MlImpAuto">Sichere Treffer automatisch übernehmen</span>
                 </label>
-                <button is="emby-button" type="button" class="raised" id="MlImpCheck"><span>Ordner prüfen (gespeicherte Werte)</span></button>
-                <div class="fieldDescription" id="MlImpResult" style="white-space:pre-line"></div>
+                <button is="emby-button" type="button" class="raised" id="MlImpCheck"><span>Alle Ordner prüfen</span></button>
                 <br />
                 <h3 id="MlDefTitle">Vorgaben für alle Benutzer</h3>
                 <div class="fieldDescription" id="MlDefHelp">„Vorgeben“ legt den Startwert für alle fest. „Sperren“ verhindert, dass Benutzer ihn ändern; bei ihnen steht dann ein Schloss. Ohne Haken bleibt alles wie bisher.</div>
@@ -192,45 +210,147 @@
                 });
             }
             // Unbekannte Schluessel (aus anderen Versionen) bleiben erhalten
-            // Auswahl der Zielordner aus den vorhandenen Bibliotheken; ein gespeicherter Wert bleibt immer waehlbar
+            /* Ordner: Auswahl aus den Bibliotheken oder eigener Pfad. Der Server prueft jeden Ordner sofort nach dem Einfuegen oder Aendern. */
+            var TARGETS = ['LibraryPath', 'BookPath', 'PodcastPath'], OWN_PATH = '*', libPaths = null, checks = {};
+            function byId(id) { return document.querySelector('#' + id); }
+            function folderValue(id) {
+                var f = byId(id);
+                return (f.value === OWN_PATH ? byId(id + 'Own').value : f.value).trim();
+            }
+            function showOwn(id) { byId(id + 'OwnBox').style.display = byId(id).value === OWN_PATH ? '' : 'none'; }
+            // Ein gespeicherter Wert bleibt immer waehlbar
             function fillFolders(c) {
-                var ids = ['LibraryPath', 'BookPath', 'PodcastPath'];
-                function fill(folders) {
-                    ids.forEach(function (id) {
-                        var sel = document.querySelector('#' + id), value = c[id] || '', list = folders.slice();
-                        if (value && !list.some(function (f) { return f.path === value; })) list.push({ path: value, label: value });
+                function fill(folders, loaded) {
+                    TARGETS.forEach(function (id) {
+                        var sel = byId(id), typing = sel.value === OWN_PATH, value = (loaded && folderValue(id)) || c[id] || '', list = folders.slice();
+                        var known = list.some(function (f) { return f.path === value; });
+                        if (typing) value = byId(id + 'Own').value;
+                        else if (value && !known && !loaded) list.push({ path: value, label: value });
+                        var own = typing || !!(value && !known && loaded);
                         sel.textContent = '';
-                        [{ path: '', label: german ? '(keiner)' : '(none)' }].concat(list).forEach(function (f) {
+                        [{ path: '', label: german ? '(keiner)' : '(none)' }].concat(list, { path: OWN_PATH, label: german ? 'Anderer Ordner (Pfad eingeben) …' : 'Other folder (enter path) …' }).forEach(function (f) {
                             var o = document.createElement('option'); o.value = f.path; o.textContent = f.label; sel.appendChild(o);
                         });
-                        sel.value = value;
+                        if (own) byId(id + 'Own').value = value;
+                        sel.value = own ? OWN_PATH : value;
+                        showOwn(id);
                     });
                 }
-                fill([]);   // sofort: Speichern verliert auch dann nichts, wenn die Bibliotheken nicht geladen werden
+                TARGETS.forEach(function (id) { byId(id).textContent = ''; });
+                ['InboxPath'].concat(TARGETS).forEach(function (id) { checks[id] = null; folderState(id, '', ''); });
+                fill([], false);   // sofort: Speichern verliert auch dann nichts, wenn die Bibliotheken nicht geladen werden
                 Promise.resolve().then(function () { return ApiClient.getVirtualFolders(); }).then(function (all) {
                     var folders = [];
                     (all || []).forEach(function (v) { (v.Locations || []).forEach(function (p) { folders.push({ path: p, label: v.Name + ': ' + p }); }); });
-                    ids.forEach(function (id) { var now = document.querySelector('#' + id).value; c[id] = now || c[id]; });
-                    fill(folders);
+                    libPaths = folders.map(function (f) { return f.path; });
+                    fill(folders, true);
                 }, function () { /* nur die gespeicherten Werte */ });
             }
+            var FT = german ? {
+                busy: 'Wird geprüft …', ok: 'Ordner gefunden, Schreiben klappt.', free: 'GB frei', unset: 'Nicht eingestellt.',
+                format: 'Das ist kein Pfad auf dem Jellyfin-Server. Laufwerke wie Z:\\ und Adressen wie \\\\nas\\musik kennt nur dein PC. Nimm den Pfad, unter dem der Server die Freigabe sieht, zum Beispiel /mnt/musik.',
+                missing: 'Diesen Ordner gibt es auf dem Jellyfin-Server nicht. Lege ihn an oder prüfe die Schreibweise.',
+                drive: 'Diesen Ordner sieht der Jellyfin-Dienst nicht. Netzlaufwerke wie Z: gelten oft nur für dein Benutzerkonto. Versuche es mit \\\\server\\freigabe.',
+                unreadable: 'Der Ordner ist da, aber Jellyfin darf ihn nicht lesen. Gib dem Benutzer des Jellyfin-Dienstes Rechte.',
+                readonly: 'Der Ordner ist da, aber Jellyfin darf dort nicht schreiben. Gib dem Benutzer des Jellyfin-Dienstes Schreibrechte.',
+                overlap: 'Dieser Ordner und der Eingangsordner liegen ineinander. Wähle zwei getrennte Ordner.',
+                nolib: 'Er gehört aber zu keiner Jellyfin-Bibliothek. Füge ihn dort hinzu, sonst zeigt Jellyfin die Dateien nicht an.',
+                inlib: 'Er liegt aber in einer Jellyfin-Bibliothek. Jellyfin zeigt dann auch die unsortierten Dateien.',
+                fail: 'Prüfen hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.'
+            } : {
+                busy: 'Checking …', ok: 'Folder found, writing works.', free: 'GB free', unset: 'Not set.',
+                format: 'This is not a path on the Jellyfin server. Drives like Z:\\ and addresses like \\\\nas\\music are only known to your PC. Use the path under which the server sees the share, for example /mnt/music.',
+                missing: 'This folder does not exist on the Jellyfin server. Create it or check the spelling.',
+                drive: 'The Jellyfin service cannot see this folder. Network drives like Z: often only exist for your user account. Try \\\\server\\share.',
+                unreadable: 'The folder exists, but Jellyfin may not read it. Give the user of the Jellyfin service access.',
+                readonly: 'The folder exists, but Jellyfin may not write to it. Give the user of the Jellyfin service write access.',
+                overlap: 'This folder and the inbox folder are inside each other. Choose two separate folders.',
+                nolib: 'But it does not belong to any Jellyfin library. Add it to one, otherwise Jellyfin does not show the files.',
+                inlib: 'But it is inside a Jellyfin library. Jellyfin then also shows the unsorted files.',
+                fail: 'The check did not work. Check the connection and try again.'
+            };
+            function folderState(id, cls, text) { var s = byId(id + 'State'); s.className = 'fieldDescription ml-fstate' + (cls ? ' ' + cls : ''); s.textContent = text; }
+            function insideAny(path) {
+                function norm(p) { return p.replace(/\\/g, '/').replace(/\/+$/, '') + '/'; }
+                return libPaths.some(function (p) { return norm(path).indexOf(norm(p)) === 0; });
+            }
+            // again: auch pruefen, wenn sich nichts geaendert hat
+            function checkFolder(id, again) {
+                var path = folderValue(id), inbox = id === 'InboxPath' ? null : folderValue('InboxPath'), key = JSON.stringify([path, inbox]);
+                if (!path) { checks[id] = null; folderState(id, '', again ? FT.unset : ''); return; }
+                if (checks[id] === key && !again) return;
+                checks[id] = key;
+                folderState(id, '', FT.busy);
+                ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('MusicLook/Import/Check'), data: JSON.stringify({ path: path, inbox: inbox }), contentType: 'application/json', dataType: 'json' }).then(function (r) {
+                    if (checks[id] !== key) return;   // inzwischen steht etwas anderes im Feld
+                    if (r.problem) { folderState(id, 'ml-bad', '✗ ' + FT[r.problem === 'missing' && r.windows && /^[a-z]:/i.test(path) ? 'drive' : r.problem]); return; }
+                    var note = !libPaths ? '' : id === 'InboxPath' ? (insideAny(path) ? FT.inlib : '') : (insideAny(path) ? '' : FT.nolib);
+                    folderState(id, note ? 'ml-note' : 'ml-ok', '✓ ' + FT.ok + (r.free != null ? ' ' + (r.free / 1073741824).toFixed(1) + ' ' + FT.free + '.' : '') + (note ? ' ' + note : ''));
+                }, function () { if (checks[id] === key) { checks[id] = null; folderState(id, 'ml-bad', '✗ ' + FT.fail); } });
+            }
+            function folderChanged(id) {
+                checkFolder(id);
+                if (id === 'InboxPath') TARGETS.forEach(function (x) { checkFolder(x); });
+            }
+            ['InboxPath'].concat(TARGETS).forEach(function (id) {
+                var text = byId(id === 'InboxPath' ? id : id + 'Own');
+                text.addEventListener('change', function () { folderChanged(id); });
+                text.addEventListener('paste', function () { setTimeout(function () { folderChanged(id); }, 0); });
+                if (id !== 'InboxPath') byId(id).addEventListener('change', function () { showOwn(id); if (byId(id).value === OWN_PATH) text.focus(); folderChanged(id); });
+            });
+            byId('MlImpCheck').addEventListener('click', function () { ['InboxPath'].concat(TARGETS).forEach(function (id) { checkFolder(id, true); }); });
+
+            // Kleines "i" mit Erklaerung: Maus darueber, Tastatur oder Tipp
+            function info(host, text) {
+                var box = document.createElement('span'), b = document.createElement('button'), tip = document.createElement('span');
+                box.className = 'ml-info'; b.type = 'button'; b.textContent = 'i';
+                b.setAttribute('aria-label', german ? 'Erklärung' : 'Explanation');
+                tip.id = 'MlTip' + document.querySelectorAll('.ml-info').length; tip.setAttribute('role', 'tooltip'); tip.textContent = text;
+                b.setAttribute('aria-describedby', tip.id);
+                box.appendChild(b); box.appendChild(tip);
+                host.insertAdjacentElement(host.tagName === 'H3' ? 'beforeend' : 'afterend', box);
+                function open(on) {
+                    box.classList.toggle('ml-open', on);
+                    if (!on) return;
+                    var right = Math.min(page.getBoundingClientRect().right, document.documentElement.clientWidth), w = Math.min(380, right - 24), x = box.getBoundingClientRect().left;   // bleibt im Bild
+                    tip.style.width = w + 'px';
+                    tip.style.left = Math.min(0, right - 12 - w - x) + 'px';
+                }
+                box.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') open(true); });
+                box.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') open(false); });
+                page.addEventListener('pointerdown', function (e) { if (!b.contains(e.target)) open(false); });   // Tipp daneben oder auf den Text
+                b.addEventListener('focus', function () { open(true); });
+                b.addEventListener('blur', function () { open(false); });
+                b.addEventListener('click', function () { open(true); });
+                b.addEventListener('keydown', function (e) { if (e.key === 'Escape') open(false); });
+            }
+            var ownDe = ' Wähle einen Ordner deiner Jellyfin-Bibliotheken oder gib einen eigenen Pfad ein. Er und der Eingangsordner müssen getrennt sein.';
+            var ownEn = ' Choose a folder of your Jellyfin libraries or enter your own path. It must be separate from the inbox folder.';
+            info(byId('MlSortTitle'), german ? 'Lege MP3-Dateien in den Eingangsordner. Das Plugin liest die Tags (sonst den Dateinamen „Künstler - Titel“) und verschiebt sie nach Künstler/Album in den Musikordner. Der Jellyfin-Dienst braucht Schreibrechte auf beide Ordner.'
+                : 'Put MP3 files into the inbox folder. The plugin reads the tags (otherwise the file name "Artist - Title") and moves them to Artist/Album in the music folder. The Jellyfin service needs write access to both folders.');
+            info(document.querySelector('label[for="InboxPath"]'), german ? 'Hier legst du neue Dateien ab, die noch einsortiert werden sollen. Gib den vollen Pfad an, unter dem der Jellyfin-Server den Ordner sieht. Er soll in keiner Jellyfin-Bibliothek liegen.'
+                : 'Put new files here that still have to be sorted. Enter the full path under which the Jellyfin server sees the folder. It should not be inside a Jellyfin library.');
+            info(document.querySelector('label[for="LibraryPath"]'), german ? 'Hierhin verschiebt das Plugin die fertigen Dateien aus dem Eingangsordner, sortiert nach Künstler und Album.' + ownDe + ' Sonst würde das Plugin fertige Musik wieder als neue Datei einsammeln.'
+                : 'The plugin moves the finished files from the inbox folder here, sorted by artist and album.' + ownEn + ' Otherwise the plugin would collect finished music as new files again.');
+            info(byId('MlImpTitle'), german ? 'Für das Fenster „Musik importieren“ (Menü in Music Look, nur Administratoren). Es benutzt den Eingangsordner und den Musikordner von oben. Dateien, die schon in einer Bibliothek liegen, werden nie geändert.'
+                : 'For the window "Import music" (menu in Music Look, administrators only). It uses the inbox folder and the music folder above. Files that are already in a library are never changed.');
+            info(document.querySelector('label[for="BookPath"]'), (german ? 'Ziel für importierte Hörbücher.' + ownDe : 'Target for imported audiobooks.' + ownEn));
+            info(document.querySelector('label[for="PodcastPath"]'), (german ? 'Ziel für importierte Podcasts.' + ownDe : 'Target for imported podcasts.' + ownEn));
             function englishImport() {
-                var texts = { MlImpTitle: 'Music import', MlImpHelp: 'For the window "Import music" (menu in Music Look, administrators only). It uses the inbox folder and the music folder above. Files that are already in a library are never changed.',
+                var texts = { MlSortOn: 'Sort the inbox folder automatically',
                     MlImpOnline: 'Look up data online (default: off)', MlImpData: 'When on, Spotify links go to open.spotify.com and title and artist go to api.deezer.com; covers are loaded from there. Audio files never leave the server. The inbox folder is then no longer sorted blindly: unsure files wait for you in the import window.',
                     MlImpAuto: 'Apply sure matches automatically' };
                 Object.keys(texts).forEach(function (id) { document.querySelector('#' + id).textContent = texts[id]; });
-                document.querySelector('#MlImpCheck span').textContent = 'Check folders (saved values)';
+                document.querySelector('#MlSortTitle').firstChild.data = 'Sort automatically';
+                document.querySelector('#MlImpTitle').firstChild.data = 'Music import';
+                document.querySelector('#MlImpCheck span').textContent = 'Check all folders';
+                document.querySelector('label[for="InboxPath"]').textContent = 'Inbox folder';
+                document.querySelector('label[for="LibraryPath"]').textContent = 'Music folder (target)';
+                document.querySelector('label[for="InboxIntervalSeconds"]').textContent = 'Check interval in seconds (15-3600)';
+                document.querySelector('label[for="InboxMinAgeSeconds"]').textContent = 'Minimum age of a file in seconds (5-3600)';
                 document.querySelector('label[for="BookPath"]').textContent = 'Folder for audiobooks';
                 document.querySelector('label[for="PodcastPath"]').textContent = 'Folder for podcasts';
             }
-            document.querySelector('#MlImpCheck').addEventListener('click', function () {
-                var out = document.querySelector('#MlImpResult');
-                var names = german ? { inbox: 'Eingangsordner', music: 'Musik', book: 'Hörbücher', podcast: 'Podcasts', '': 'in Ordnung', unset: 'nicht eingestellt', missing: 'nicht vorhanden', unreadable: 'nicht lesbar', readonly: 'nicht schreibbar', overlap: 'überlappt mit dem Eingangsordner', free: 'GB frei', fail: 'Prüfen fehlgeschlagen.' }
-                    : { inbox: 'Inbox folder', music: 'Music', book: 'Audiobooks', podcast: 'Podcasts', '': 'fine', unset: 'not set', missing: 'does not exist', unreadable: 'cannot be read', readonly: 'not writable', overlap: 'overlaps the inbox folder', free: 'GB free', fail: 'The check failed.' };
-                ApiClient.getJSON(ApiClient.getUrl('MusicLook/Import/Check')).then(function (r) {
-                    out.textContent = r.map(function (x) { return names[x.folder] + ': ' + names[x.problem] + (x.free != null ? ' · ' + (x.free / 1073741824).toFixed(1) + ' ' + names.free : ''); }).join('\n');
-                }, function () { out.textContent = names.fail; });
-            });
             function collect(c) {
                 var d = parseObject(c.UserDefaults), l = String(c.LockedSettings || '').split(',').filter(Boolean);
                 if (ready) {
@@ -287,9 +407,9 @@
                     c.ShareBaseUrl = document.querySelector('#ShareBaseUrl').value.trim();
                     c.InboxEnabled = document.querySelector('#InboxEnabled').checked;
                     c.InboxPath = document.querySelector('#InboxPath').value.trim();
-                    c.LibraryPath = document.querySelector('#LibraryPath').value;
-                    c.BookPath = document.querySelector('#BookPath').value;
-                    c.PodcastPath = document.querySelector('#PodcastPath').value;
+                    c.LibraryPath = folderValue('LibraryPath');
+                    c.BookPath = folderValue('BookPath');
+                    c.PodcastPath = folderValue('PodcastPath');
                     c.ImportOnline = document.querySelector('#ImportOnline').checked;
                     c.ImportAuto = document.querySelector('#ImportAuto').checked;
                     var iv = parseInt(document.querySelector('#InboxIntervalSeconds').value, 10);

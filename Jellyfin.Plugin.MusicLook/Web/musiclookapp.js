@@ -6,14 +6,8 @@
   var ML = window.MusicLook;
   if (!ML || ML.app || (ML.version || 0) < 2) return;
 
-  var rawCall = ML.call, timed = ML.timed, background = ML.background, tracked = ML.tracked, el = ML.el, btn = ML.button, toast = ML.toast, uid = ML.uid, nid = ML.nid, ID_RE = ML.ID_RE;
+  var rawCall = ML.call, authHeaders = ML.authHeaders, timed = ML.timed, background = ML.background, tracked = ML.tracked, el = ML.el, btn = ML.button, toast = ML.toast, uid = ML.uid, nid = ML.nid, ID_RE = ML.ID_RE;
 
-  // Anmeldung im Kopf der Anfrage statt als ApiKey in der Adresse (Adressen landen in Server-Protokollen); Format wie Jellyfins ApiClient
-  function authHeaders(c, headers) {
-    var h = headers || {};
-    if (c.setRequestHeaders) c.setRequestHeaders(h); else h.Authorization = 'MediaBrowser Token="' + c.accessToken() + '"';
-    return h;
-  }
   // Senden beim Schliessen der Seite (statt sendBeacon, das keinen Kopf kennt). false: nicht angenommen (ueber 64 KiB oder zu alter
   // Browser); sonst ein Versprechen, failed() laeuft, wenn der Versand doch scheitert.
   function sendOnExit(c, url, body, failed) {
@@ -2142,6 +2136,21 @@
       });
     });
   }
+  /* Was zur gerade offenen Seite gehoert und mit ihr endet: ihre Anfragen (Signal: pageSignal()) und was onLeave aufraeumt.
+     Nicht hierher gehoert, was gemerkt oder von anderen mitbenutzt wird (Bibliotheken, Playlist-Liste, Warteschlange ...). */
+  var openPage = newPage();
+  function newAbort() { return typeof AbortController === 'function' ? new AbortController() : { signal: undefined, abort: function () { /* alter Browser: laeuft zu Ende */ } }; }
+  function newPage() { return { ctl: newAbort(), off: [] }; }
+  function pageSignal() { return openPage.ctl.signal; }
+  function onLeave(fn) { openPage.off.push(fn); }
+  function nextView() {
+    var old = openPage;
+    openPage = newPage();
+    state.view++;
+    old.ctl.abort();
+    old.off.forEach(function (fn) { try { fn(); } catch (e) { /* die anderen trotzdem */ } });
+  }
+
   function getItems(params) {
     var p = { UserId: uid() }, alias = true;
     Object.keys(params || {}).forEach(function (k) { if (k === 'NoAlias') alias = !params[k]; else p[k] = params[k]; });
@@ -2271,8 +2280,8 @@
 
   // Die ersten Titel einer Playlist (eigene, schnelle Abfrage); null: nicht verfuegbar, dann zaehlt nur die ganze Liste
   var FIRST_TRACKS = 40;
-  function firstTracks(id) {
-    return call('GET', 'MusicLook/Playlist/' + id + '/Tracks', { limit: FIRST_TRACKS }).then(function (r) {
+  function firstTracks(id, signal) {
+    return call('GET', 'MusicLook/Playlist/' + id + '/Tracks', { limit: FIRST_TRACKS, Signal: signal }).then(function (r) {
       return r && Array.isArray(r.Items) && r.Items.length ? r.Items : null;
     }, function () { return null; });
   }
@@ -2285,10 +2294,10 @@
       return idsOf(same ? list.slice(shown.length) : list.filter(function (x) { return !have[nid(x.Id)]; }));
     });
   }
-  function loadPlaylistTracks(id) {
+  function loadPlaylistTracks(id, signal) {
     var out = [];
     function page(start) {
-      return call('GET', 'Playlists/' + id + '/Items', { UserId: uid(), StartIndex: start, Limit: 500 }).then(function (r) {
+      return call('GET', 'Playlists/' + id + '/Items', { UserId: uid(), StartIndex: start, Limit: 500, Signal: signal }).then(function (r) {
         var items = (r && r.Items) || [];
         out = out.concat(items);
         var total = (r && r.TotalRecordCount) || 0;
@@ -2297,8 +2306,8 @@
     }
     return page(0);
   }
-  function loadAlbumTracks(id) {
-    return itemsOf({ ParentId: id, IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'ParentIndexNumber,IndexNumber,SortName', Limit: 1000 });
+  function loadAlbumTracks(id, signal) {
+    return itemsOf({ Signal: signal, ParentId: id, IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'ParentIndexNumber,IndexNumber,SortName', Limit: 1000 });
   }
   // libIds: nur Titel dieser Bibliotheken (z. B. nur Musik); ohne Angabe alle Lieblinge, auch Hoerbuecher und Podcasts
   // Zuletzt geherzt steht oben. Der Server merkt sich den Zeitpunkt; aeltere Herzen folgen nach Hinzufuege-Datum der Datei.
@@ -2310,12 +2319,12 @@
       .map(function (w) { return w.x; });
   }
   // Die obersten Lieblingssongs: zuletzt geherzte (Zeitpunkt vom Server), danach nach Hinzufuege-Datum -> { tracks, total } oder null
-  function firstLiked(libIds) {
+  function firstLiked(libIds, signal) {
     var scope = libIds && libIds.length ? libIds : [null];
-    return call('GET', 'MusicLook/Liked').then(function (times) {
+    return call('GET', 'MusicLook/Liked', { Signal: signal }).then(function (times) {
       times = times || {};
       var top = Object.keys(times).sort(function (a, b) { return times[b] - times[a]; }).slice(0, FIRST_TRACKS);
-      var base = { IsFavorite: true, IncludeItemTypes: 'Audio,AudioBook', Recursive: true, Fields: 'ParentId,DateCreated' };
+      var base = { IsFavorite: true, IncludeItemTypes: 'Audio,AudioBook', Recursive: true, Fields: 'ParentId,DateCreated', Signal: signal };
       function one(id, extra) { return getItems(Object.assign({}, base, id ? { ParentId: id } : {}, extra)); }
       return Promise.all([
         Promise.all(scope.map(function (id) { return one(id, { SortBy: 'DateCreated,SortName', SortOrder: 'Descending,Ascending', Limit: FIRST_TRACKS }); })),
@@ -2329,12 +2338,12 @@
       });
     }).then(null, function () { return null; });
   }
-  function loadLikedTracks(libIds) {
-    var times = call('GET', 'MusicLook/Liked').then(function (r) { return r || {}; }, function () { return {}; });
-    return Promise.all([loadLikedItems(libIds), times]).then(function (res) { return likedOrder(res[0], res[1]); });
+  function loadLikedTracks(libIds, signal) {
+    var times = call('GET', 'MusicLook/Liked', { Signal: signal }).then(function (r) { return r || {}; }, function () { return {}; });
+    return Promise.all([loadLikedItems(libIds, signal), times]).then(function (res) { return likedOrder(res[0], res[1]); });
   }
-  function loadLikedItems(libIds) {
-    var base = { IsFavorite: true, IncludeItemTypes: 'Audio,AudioBook', Recursive: true, SortBy: 'DateCreated,SortName', SortOrder: 'Descending,Ascending', Limit: 2000, Fields: 'ParentId,DateCreated' };
+  function loadLikedItems(libIds, signal) {
+    var base = { IsFavorite: true, IncludeItemTypes: 'Audio,AudioBook', Recursive: true, SortBy: 'DateCreated,SortName', SortOrder: 'Descending,Ascending', Limit: 2000, Fields: 'ParentId,DateCreated', Signal: signal };
     if (!libIds || !libIds.length) return itemsOf(base);
     return Promise.all(libIds.map(function (id) {
       var p = {};
@@ -2343,8 +2352,8 @@
       return itemsOf(p).catch(function () { return []; });
     })).then(function (lists) { return [].concat.apply([], lists); });
   }
-  function loadItem(id, fields) {
-    return itemsOf({ Ids: id, Fields: fields || 'Overview,ChildCount,Genres' }).then(function (a) { return a[0] || null; });
+  function loadItem(id, fields, signal) {
+    return itemsOf({ Ids: id, Fields: fields || 'Overview,ChildCount,Genres', Signal: signal }).then(function (a) { return a[0] || null; });
   }
   function idsOf(tracks) { return tracks.map(function (x) { return x.Id; }); }
 
@@ -4552,8 +4561,10 @@
   var lazyQueue = [], lazyActive = 0;
   function runLazy() {
     while (lazyActive < 4 && lazyQueue.length) {
+      var next = lazyQueue.shift();
+      if (next.view !== state.view && !next.holder.isConnected) continue;   // die Seite dazu ist weg
       lazyActive++;
-      lazyQueue.shift()().then(done, done);
+      next.run().then(done, done);
     }
     function done() { lazyActive--; runLazy(); }
   }
@@ -4625,7 +4636,7 @@
     if (e && e.pairs.length) fillCover(holder, e.pairs);
     var fresh = e && n != null && e.n === n && Date.now() - (e.at || 0) < 180000;
     if (fresh) return holder;
-    lazyQueue.push(function () {
+    lazyQueue.push({ holder: holder, view: state.view, run: function () {
       return call('GET', 'MusicLook/Playlist/' + pl.id + '/Tracks', { limit: 40 }).then(null, function () {
         return call('GET', 'Playlists/' + pl.id + '/Items', { UserId: uid(), Limit: 40, EnableUserData: false, Fields: '' });
       }).then(function (r) {
@@ -4637,7 +4648,7 @@
         saveCovers();
         if (changed) fillCover(holder, pairs);
       }, function () { /* Platzhalter bleibt */ });
-    });
+    } });
     runLazy();
     return holder;
   }
@@ -5558,13 +5569,13 @@
     var slotMedia = slot('media');
     Cfg.get('homeRows').split(',').forEach(function (name) { if (rows[name]) body.appendChild(rows[name]); });
 
-    var playedP = perLibrary(musicIds, { IncludeItemTypes: 'Audio', Recursive: true, Filters: 'IsPlayed', SortBy: 'DatePlayed', SortOrder: 'Descending', Limit: 40 },
+    var playedP = perLibrary(musicIds, { IncludeItemTypes: 'Audio', Recursive: true, Filters: 'IsPlayed', SortBy: 'DatePlayed', SortOrder: 'Descending', Limit: 40, Signal: pageSignal() },
       function (a, b) {
         var x = (a.UserData && a.UserData.LastPlayedDate) || '', y = (b.UserData && b.UserData.LastPlayedDate) || '';
         return x < y ? 1 : x > y ? -1 : 0;
       }, 60);
-    var likedP = perLibrary(musicIds, { IsFavorite: true, IncludeItemTypes: 'Audio', Recursive: true, Limit: 300, Fields: 'ParentId' }, null, 300).catch(function () { return []; });
-    var topP = perLibrary(musicIds, { IncludeItemTypes: 'Audio', Recursive: true, Filters: 'IsPlayed', SortBy: 'PlayCount', SortOrder: 'Descending', Limit: 60 }, null, 60);
+    var likedP = perLibrary(musicIds, { IsFavorite: true, IncludeItemTypes: 'Audio', Recursive: true, Limit: 300, Fields: 'ParentId', Signal: pageSignal() }, null, 300).catch(function () { return []; });
+    var topP = perLibrary(musicIds, { IncludeItemTypes: 'Audio', Recursive: true, Filters: 'IsPlayed', SortBy: 'PlayCount', SortOrder: 'Descending', Limit: 60, Signal: pageSignal() }, null, 60);
     fillForYou({ today: slotToday, user: slotUser, stations: slotStations, top: slotTop, likedAlbums: slotLikedAlbums }, seq,
       { playedP: playedP.catch(function () { return []; }), likedP: likedP, topP: topP });
     playedP.then(function (tracks) {
@@ -5578,7 +5589,7 @@
       shelf(slotPlayed, t('recentlyPlayed'), albums.slice(0, 20).map(itemTile));
     }, function () { /* Reihe entfaellt */ });
 
-    perLibrary(musicIds, { IncludeItemTypes: 'MusicAlbum', Recursive: true, SortBy: 'DateCreated', SortOrder: 'Descending', Limit: 30, Fields: 'DateCreated' },
+    perLibrary(musicIds, { IncludeItemTypes: 'MusicAlbum', Recursive: true, SortBy: 'DateCreated', SortOrder: 'Descending', Limit: 30, Fields: 'DateCreated', Signal: pageSignal() },
       function (a, b) { return (a.DateCreated || '') < (b.DateCreated || '') ? 1 : -1; }, 30).then(function (albums) {
       if (seq !== state.view) return;
       shelf(slotAdded, t('recentlyAdded'), albums.map(itemTile));
@@ -5755,6 +5766,7 @@
 
     // Ohne Suchbegriff: alle Titel der Musikbibliothek in einer Liste (alphabetisch), mit Abspielen/Zufall.
     function showAll(my) {
+      var signal = ctl.signal;
       out.textContent = '';
       var ctx = songListCtx();
       var bar = el('div', 'ml-allbar');
@@ -5788,7 +5800,7 @@
       function page() {
         var more = out.querySelector('.ml-more');
         if (more) more.remove();
-        getItems(libParams({ StartIndex: start, Limit: SEARCH_PAGE })).then(function (r) {
+        getItems(libParams({ StartIndex: start, Limit: SEARCH_PAGE, Signal: signal })).then(function (r) {
           if (my !== token || seq !== state.view) return;
           total = r.total;
           r.items.forEach(function (tr) { ctx.listEl.appendChild(trackRow(tr, ctx.tracks.length, ctx)); ctx.tracks.push(tr); });
@@ -5813,24 +5825,24 @@
     }
 
     // Suche im gewaehlten Reiter. "Alle": wie bisher in allen Bibliotheken. Sonst nur in den Bibliotheken dieses Reiters.
-    function searchScoped(q, libs) {
+    function searchScoped(q, libs, signal) {
       var ids = chipLibIds(libs, state.chip) || [];
       if (!ids.length) return Promise.resolve({ songs: [], albums: [], artists: [], lists: [] });
-      var songsP = perLibrary(ids, { IncludeItemTypes: 'Audio', Recursive: true, SearchTerm: q, SortBy: 'SortName', Limit: 200 }, null, 200);
-      var albumsP = perLibrary(ids, { IncludeItemTypes: 'MusicAlbum', Recursive: true, SearchTerm: q, SortBy: 'SortName', Limit: 30 }, null, 30);
+      var songsP = perLibrary(ids, { IncludeItemTypes: 'Audio', Recursive: true, SearchTerm: q, SortBy: 'SortName', Limit: 200, Signal: signal }, null, 200);
+      var albumsP = perLibrary(ids, { IncludeItemTypes: 'MusicAlbum', Recursive: true, SearchTerm: q, SortBy: 'SortName', Limit: 30, Signal: signal }, null, 30);
       var artistsP = Promise.all(ids.map(function (id) {
-        return searchCall('Artists/AlbumArtists', { UserId: uid(), SearchTerm: q, ParentId: id, SortBy: 'SortName', Limit: 20 }, 'SearchTerm', 'Items', function (x) { return x.Id; }).then(function (r) { return (r && r.Items) || []; }, function () { return []; });
+        return searchCall('Artists/AlbumArtists', { UserId: uid(), SearchTerm: q, ParentId: id, SortBy: 'SortName', Limit: 20, Signal: signal }, 'SearchTerm', 'Items', function (x) { return x.Id; }).then(function (r) { return (r && r.Items) || []; }, function () { return []; });
       })).then(function (lists) { return [].concat.apply([], lists).slice(0, 20); });
       // Playlists sind von dir zusammengestellt und gehoeren nur zu Musik
       var listsP = state.chip === 'music'
-        ? searchCall('Search/Hints', { searchTerm: q, UserId: uid(), Limit: 20, IncludeItemTypes: 'Playlist', IncludeMedia: true }, 'searchTerm', 'SearchHints', function (x) { return x.ItemId || x.Id; }).then(function (r) {
+        ? searchCall('Search/Hints', { searchTerm: q, UserId: uid(), Limit: 20, IncludeItemTypes: 'Playlist', IncludeMedia: true, Signal: signal }, 'searchTerm', 'SearchHints', function (x) { return x.ItemId || x.Id; }).then(function (r) {
           return ((r && r.SearchHints) || []).filter(function (h) { return h.Type === 'Playlist' && (!h.MediaType || h.MediaType === 'Audio'); });
         }, function () { return []; })
         : Promise.resolve([]);
       return Promise.all([songsP.catch(function () { return []; }), albumsP.catch(function () { return []; }), artistsP, listsP]).then(function (res) {
         var artistIds = res[2].slice(0, 3).map(function (a) { return a.Id; }).filter(function (id) { return ID_RE.test(String(id)); });
         var more = artistIds.length
-          ? perLibrary(ids, { IncludeItemTypes: 'Audio', Recursive: true, ArtistIds: artistIds.join(','), SortBy: 'Album,ParentIndexNumber,IndexNumber', Limit: 200 }, null, 200).catch(function () { return []; })
+          ? perLibrary(ids, { IncludeItemTypes: 'Audio', Recursive: true, ArtistIds: artistIds.join(','), SortBy: 'Album,ParentIndexNumber,IndexNumber', Limit: 200, Signal: signal }, null, 200).catch(function () { return []; })
           : Promise.resolve([]);
         return more.then(function (m) {
           return {
@@ -5843,8 +5855,12 @@
       });
     }
 
+    var ctl = newAbort();
+    onLeave(function () { ctl.abort(); });
     function run() {
-      var q = input.value.trim();
+      if (seq !== state.view) return;   // die Eingabepause endete erst nach dem Verlassen
+      ctl.abort(); ctl = newAbort();
+      var q = input.value.trim(), signal = ctl.signal;
       searchTerm = input.value;
       var my = ++token;
       out.textContent = '';
@@ -5852,15 +5868,15 @@
       out.appendChild(loaderEl());
       var fetched;
       if (state.chip === 'all') {
-        var hintsReq = searchCall('Search/Hints', { searchTerm: q, UserId: uid(), Limit: 30, IncludeItemTypes: 'MusicAlbum,MusicArtist,Playlist', IncludeMedia: true }, 'searchTerm', 'SearchHints', function (x) { return x.ItemId || x.Id; });
-        var songsReq = itemsOf({ IncludeItemTypes: 'Audio', Recursive: true, SearchTerm: q, SortBy: 'SortName', Limit: 200 });
+        var hintsReq = searchCall('Search/Hints', { searchTerm: q, UserId: uid(), Limit: 30, IncludeItemTypes: 'MusicAlbum,MusicArtist,Playlist', IncludeMedia: true, Signal: signal }, 'searchTerm', 'SearchHints', function (x) { return x.ItemId || x.Id; });
+        var songsReq = itemsOf({ IncludeItemTypes: 'Audio', Recursive: true, SearchTerm: q, SortBy: 'SortName', Limit: 200, Signal: signal });
         fetched = Promise.all([hintsReq, songsReq.catch(function () { return []; })]).then(function (res) {
           var hints = (res[0] && res[0].SearchHints) || [];
           var artists = hints.filter(function (h) { return h.Type === 'MusicArtist'; });
           // Titel der gefundenen Kuenstler gehoeren ebenfalls in die Titelliste.
           var artistIds = artists.slice(0, 3).map(function (h) { return h.ItemId || h.Id; }).filter(function (id) { return ID_RE.test(id); });
           var byArtist = artistIds.length
-            ? itemsOf({ IncludeItemTypes: 'Audio', Recursive: true, ArtistIds: artistIds.join(','), SortBy: 'Album,ParentIndexNumber,IndexNumber', Limit: 200 }).catch(function () { return []; })
+            ? itemsOf({ IncludeItemTypes: 'Audio', Recursive: true, ArtistIds: artistIds.join(','), SortBy: 'Album,ParentIndexNumber,IndexNumber', Limit: 200, Signal: signal }).catch(function () { return []; })
             : Promise.resolve([]);
           return byArtist.then(function (more) {
             return {
@@ -5872,7 +5888,7 @@
           });
         });
       } else {
-        fetched = loadLibraries().then(function (libs) { return searchScoped(q, libs); });
+        fetched = loadLibraries().then(function (libs) { return searchScoped(q, libs, signal); });
       }
       fetched.then(function (r) {
         if (my !== token || seq !== state.view) return;
@@ -5924,7 +5940,12 @@
   // Liste der Bibliothek (Playlists, Alben, Kuenstler) - fuer den Reiter "Bibliothek" und die Seitenleiste am Computer.
   // alive(): false, sobald die Liste nicht mehr gebraucht wird.
   buildLibList = timed('buildLibList', 'musiclookapp.js', buildLibList);
+  function stopLibList(list) {
+    if (list.__io) { list.__io.disconnect(); list.__io = null; }
+    if (list.__ctl) { list.__ctl.abort(); list.__ctl = null; }
+  }
   function buildLibList(list, alive, retry) {
+    stopLibList(list);
     if (Net.offline()) { OFFV.libList(list, alive); return; }
     list.textContent = '';
     LibCtl.applyView(list);
@@ -5971,14 +5992,14 @@
       }, function () { if (alive() && psig === null) { list.textContent = ''; failNote(list, retry); } });
       return;
     }
-    var start = 0, total = null, shown = {}, ss = LibCtl.serverSort(seg, sortKey);
+    var start = 0, total = null, shown = {}, ss = LibCtl.serverSort(seg, sortKey), ctl = list.__ctl = newAbort();
     // "Zuletzt": zuerst, was du zuletzt geoeffnet oder abgespielt hast (aus deinem Konto), danach der Rest nach Hinzufuegedatum
     function recentFirst() {
       if (sortKey !== 'recent') return Promise.resolve([]);
       var want = seg === 'albums' ? 'MusicAlbum' : 'MusicArtist', wantIds = Recent.order().slice(0, 120), parts = [];
       for (var i = 0; i < wantIds.length; i += 40) parts.push(wantIds.slice(i, i + 40));
       return Promise.all(parts.map(function (ids) {
-        var q = { Ids: ids.join(','), IncludeItemTypes: want, Fields: 'ChildCount' };
+        var q = { Ids: ids.join(','), IncludeItemTypes: want, Fields: 'ChildCount', Signal: ctl.signal };
         if (state.libraryId) q.ParentId = state.libraryId;
         return itemsOf(q).then(null, function () { return []; });
       })).then(function (res) {
@@ -6004,7 +6025,7 @@
         ? { IncludeItemTypes: 'MusicAlbum', Recursive: true, Fields: 'ChildCount' }
         : {};
       params.SortBy = ss.SortBy; params.SortOrder = ss.SortOrder;
-      params.StartIndex = start; params.Limit = 100;
+      params.StartIndex = start; params.Limit = 100; params.Signal = ctl.signal;
       if (state.libraryId) params.ParentId = state.libraryId;
       var req = seg === 'albums'
         ? getItems(params)
@@ -6024,7 +6045,8 @@
           list.appendChild(m);
           // Die Liste laedt von selbst weiter, sobald man ans Ende scrollt (der Knopf bleibt als Rueckfall)
           if (window.IntersectionObserver) {
-            var io = new IntersectionObserver(function (es) {
+            if (list.__io) list.__io.disconnect();
+            var io = list.__io = new IntersectionObserver(function (es) {
               es.forEach(function (e) { if (e.isIntersecting && m.isConnected && !m.disabled && alive()) { io.disconnect(); m.click(); } });
             }, { root: (/auto|scroll/.test(window.getComputedStyle(list).overflowY) ? list : (scroller || null)), rootMargin: '0px 0px 400px 0px' });
             io.observe(m);
@@ -6046,6 +6068,7 @@
     head.appendChild(plus);
     host.appendChild(head);
     var list = el('div', 'ml-lib-list');
+    onLeave(function () { stopLibList(list); });
     function fill() { buildLibList(list, function () { return seq === state.view; }, fill); }
     var ctl = LibCtl.controls(function () { return state.libSeg; }, fill);
     host.appendChild(chipRow([
@@ -6075,12 +6098,17 @@
     return stats.join(' • ');
   }
   /* Playlist-Seite in zwei Schritten: ctx.full ist gesetzt, solange erst die ersten Titel da sind (Promise der ganzen Seite, null = Seite verlassen),
-     ctx.whole ist die ganze Titelliste, unabhaengig davon, ob die Seite noch offen ist. */
+     ctx.hold.whole die ganze Titelliste. Sie wird beim Verlassen abgebrochen, ausser die Warteschlange braucht sie (moreOf). */
   function whenFull(ctx, fn) {
     if (!ctx.full) { fn(); return; }
     ctx.full.then(function (d) { if (d) fn(); }, function () { /* Hinweis kommt von der Seite */ });
   }
-  function moreOf(ctx) { return ctx.full ? restIds(ctx.tracks, ctx.whole) : null; }
+  function holdWhole(load) {
+    var ctl = newAbort(), hold = { used: false, whole: load(ctl.signal) };
+    onLeave(function () { if (!hold.used) ctl.abort(); });
+    return hold;
+  }
+  function moreOf(ctx) { if (!ctx.full) return null; ctx.hold.used = true; return restIds(ctx.tracks, ctx.hold.whole); }
   function completeDetail(host, ctx, data) {
     var n = ctx.firstN;
     ctx.full = null;
@@ -6384,9 +6412,9 @@
     renderDetailLoading(host);
     function load() {
       var spDoc = spLoadDoc(id);   // gleichzeitig mit den Titeln; die Liste wartet nicht darauf
-      var whole = loadPlaylistTracks(id);
-      var head = Promise.all([loadItem(id, 'Overview,ChildCount,DateCreated'), call('GET', 'MusicLook/Playlist/' + id)]);
-      return { head: head, whole: whole, all: Promise.all([head, whole]).then(function (res) {
+      var hold = holdWhole(function (signal) { return loadPlaylistTracks(id, signal); });
+      var head = Promise.all([loadItem(id, 'Overview,ChildCount,DateCreated', pageSignal()), call('GET', 'MusicLook/Playlist/' + id, { Signal: pageSignal() })]);
+      return { head: head, hold: hold, all: Promise.all([head, hold.whole]).then(function (res) {
         if (seq !== state.view) return null;
         var item = res[0][0], info = res[0][1];
         if (!item || !info) throw new Error('missing');
@@ -6408,10 +6436,10 @@
         };
       }
       // Zuerst die sichtbaren Titel: sofort anklickbar und abspielbar
-      Promise.all([req.head, firstTracks(id)]).then(function (r) {
+      Promise.all([req.head, firstTracks(id, pageSignal())]).then(function (r) {
         if (ctx || seq !== state.view || !r[0][0] || !r[0][1] || !r[1]) return;
         make(r[0][0], r[0][1], r[1]);
-        ctx.firstN = r[1].length; ctx.full = req.all; ctx.whole = req.whole;
+        ctx.firstN = r[1].length; ctx.full = req.all; ctx.hold = req.hold;
         buildDetail(host, ctx);
       }).then(null, function () { /* die ganze Liste meldet den Fehler */ });
       req.all.then(function (data) {
@@ -6456,7 +6484,7 @@
     if (Net.offline()) { OFFV.showDetail(host, seq, 'album', id); return; }
     renderDetailLoading(host);
     function start() {
-      Promise.all([loadItem(id, 'ChildCount,Genres'), loadAlbumTracks(id)]).then(function (res) {
+      Promise.all([loadItem(id, 'ChildCount,Genres', pageSignal()), loadAlbumTracks(id, pageSignal())]).then(function (res) {
         if (seq !== state.view) return;
         if (!res[0]) throw new Error('missing');
         var grouped = groupByAlbumTag(res[1]);
@@ -6503,8 +6531,8 @@
     renderDetailLoading(host);
     function start() {
       Promise.all([
-        loadItem(id, 'Overview,ChildCount'),
-        itemsOf({ ParentId: id, SortBy: 'SortName', Limit: 1000, Fields: 'ChildCount' })
+        loadItem(id, 'Overview,ChildCount', pageSignal()),
+        itemsOf({ ParentId: id, SortBy: 'SortName', Limit: 1000, Fields: 'ChildCount', Signal: pageSignal() })
       ]).then(function (res) {
         if (seq !== state.view) return;
         if (!res[0]) throw new Error('missing');
@@ -6524,16 +6552,17 @@
     if (Net.offline()) { OFFV.showDetail(host, seq, 'liked', 'liked'); return; }
     renderDetailLoading(host);
     function start() {
-      var ctx = null, scope = likedScope(), whole = scope.then(loadLikedTracks);
-      var full = whole.then(function (tracks) { return seq === state.view ? { tracks: tracks } : null; });
+      var ctx = null, scope = likedScope(), signal = pageSignal();
+      var hold = holdWhole(function (sig) { return scope.then(function (ids) { return loadLikedTracks(ids, sig); }); });
+      var full = hold.whole.then(function (tracks) { return seq === state.view ? { tracks: tracks } : null; });
       function make(tracks) {
         ctx = makeDetailCtx(host, { kind: 'liked', tracks: tracks, canEdit: false });
         ctx.reload = function () { ctx.full = null; start(); };
       }
-      scope.then(firstLiked).then(function (f) {
+      scope.then(function (ids) { return firstLiked(ids, signal); }).then(function (f) {
         if (ctx || !f || seq !== state.view) return;
         make(f.tracks);
-        ctx.firstN = f.tracks.length; ctx.total = f.total; ctx.full = full; ctx.whole = whole;
+        ctx.firstN = f.tracks.length; ctx.total = f.total; ctx.full = full; ctx.hold = hold;
         buildDetail(host, ctx);
       }).then(null, function () { /* die ganze Liste meldet den Fehler */ });
       full.then(function (d) {
@@ -6556,9 +6585,9 @@
     renderDetailLoading(host);
     function start() {
       Promise.all([
-        loadItem(id, 'Overview,Genres'),
-        itemsOf({ ArtistIds: id, IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'PlayCount,SortName', SortOrder: 'Descending,Ascending', Limit: 500 }),
-        itemsOf({ ArtistIds: id, IncludeItemTypes: 'MusicAlbum', Recursive: true, SortBy: 'ProductionYear,SortName', SortOrder: 'Descending,Ascending', Limit: 10000 }).catch(function () { return []; })
+        loadItem(id, 'Overview,Genres', pageSignal()),
+        itemsOf({ ArtistIds: id, IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'PlayCount,SortName', SortOrder: 'Descending,Ascending', Limit: 500, Signal: pageSignal() }),
+        itemsOf({ ArtistIds: id, IncludeItemTypes: 'MusicAlbum', Recursive: true, SortBy: 'ProductionYear,SortName', SortOrder: 'Descending,Ascending', Limit: 10000, Signal: pageSignal() }).catch(function () { return []; })
       ]).then(function (res) {
         if (seq !== state.view) return;
         if (!res[0]) throw new Error('missing');
@@ -7095,6 +7124,7 @@
       document.addEventListener('pointerdown', pop.out, true);
       document.addEventListener('keydown', pop.key, true);
       window.addEventListener('resize', closePop);
+      onLeave(closePop);
       var first = box.querySelector('.ml-pop-item'); if (first) first.focus();
     }
 
@@ -8398,7 +8428,7 @@
   /* ---------- Aehnliche Kuenstler (Jellyfin: Artists/{id}/Similar) ---------- */
   function similarArtistsShelf(host, artistId) {
     var slot = el('div'); host.appendChild(slot);
-    call('GET', 'Artists/' + artistId + '/Similar', { userId: uid(), limit: 14 }).then(function (r) {
+    call('GET', 'Artists/' + artistId + '/Similar', { userId: uid(), limit: 14, Signal: pageSignal() }).then(function (r) {
       var items = ((r && r.Items) || []).filter(function (i) { return i && ID_RE.test(nid(i.Id)) && nid(i.Id) !== nid(artistId); });
       if (!items.length || !slot.isConnected) return;
       shelf(slot, t('similarArtists'), items.map(itemTile));
@@ -8568,7 +8598,7 @@
     }
 
     function loadLib(lib, cat) {
-      var base = { ParentId: lib.id, Recursive: true, IncludeItemTypes: AUDIO, Fields: '' };
+      var signal = pageSignal(), base = { ParentId: lib.id, Recursive: true, IncludeItemTypes: AUDIO, Fields: '', Signal: signal };
       var recentP = itemsOf(Object.assign({}, base, { SortBy: 'DatePlayed', SortOrder: 'Descending', Limit: 80 })).then(function (l) {
         return uniqueBooks(l.filter(function (x) { return ud(x).LastPlayedDate; })).slice(0, 24);
       }, function () { return []; });
@@ -8576,11 +8606,11 @@
         return cat === 'podcasts' ? l.slice(0, 20) : uniqueBooks(l).slice(0, 20);
       }, function () { return []; });
       var authorsP = cat === 'audiobooks'
-        ? call('GET', 'Artists/AlbumArtists', { UserId: uid(), ParentId: lib.id, SortBy: 'SortName', Limit: 60 }).then(function (r) { return (r && r.Items) || []; }, function () { return []; })
+        ? call('GET', 'Artists/AlbumArtists', { UserId: uid(), ParentId: lib.id, SortBy: 'SortName', Limit: 60, Signal: signal }).then(function (r) { return (r && r.Items) || []; }, function () { return []; })
         : Promise.resolve([]);
       var allP = (lib.cat === 'podcasts' && lib.type === 'music')
-        ? itemsOf({ ParentId: lib.id, IncludeItemTypes: 'MusicAlbum', Recursive: true, SortBy: 'SortName', Limit: 300 }).catch(function () { return []; })
-        : itemsOf({ ParentId: lib.id, Limit: 300, SortBy: 'SortName', Fields: 'ChildCount' }).then(function (items) { return items.filter(function (it) { return !isBookFile(it); }); }, function () { return []; });
+        ? itemsOf({ ParentId: lib.id, IncludeItemTypes: 'MusicAlbum', Recursive: true, SortBy: 'SortName', Limit: 300, Signal: signal }).catch(function () { return []; })
+        : itemsOf({ ParentId: lib.id, Limit: 300, SortBy: 'SortName', Fields: 'ChildCount', Signal: signal }).then(function (items) { return items.filter(function (it) { return !isBookFile(it); }); }, function () { return []; });
       return Promise.all([recentP, newP, authorsP, allP]).then(function (r) { return { lib: lib, recent: r[0], news: r[1], authors: r[2], all: r[3] }; });
     }
 
@@ -12212,7 +12242,7 @@
   function renderTab() {
     rememberScroll();
     state.key = 'tab|' + state.tab;
-    state.view++;
+    nextView();
     ML.perf.page(state.tab === 'home' ? 'start' : state.tab, content);
     renderTabInto(state.view);
   }
@@ -12271,7 +12301,7 @@
     root.hidden = true;
     state.key = '';
     state.trail = [];
-    state.view++;
+    nextView();
     bodyCls('ml-app-on', false);
     bodyCls('ml-app-wide', false);
     Player.stop();
@@ -12423,7 +12453,7 @@
       setPalette(root, null);
       noteTrail(key);
       state.key = key;
-      state.view++;
+      nextView();
       var seq = state.view;
       ML.perf.page(isDetail ? ({ Playlist: 'playlist', MusicArtist: 'artist', MusicAlbum: 'album' })[route.item.Type]
         : key.indexOf('tab|') === 0 ? (state.tab === 'home' ? 'start' : state.tab) : 'other', content);

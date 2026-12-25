@@ -172,11 +172,37 @@
     return inFlight[key];
   }
 
+  // Anmeldung im Kopf der Anfrage statt als ApiKey in der Adresse (Adressen landen in Server-Protokollen); Format wie Jellyfins ApiClient
+  function authHeaders(c, headers) {
+    var h = headers || {};
+    if (c.setRequestHeaders) c.setRequestHeaders(h); else h.Authorization = 'MediaBrowser Token="' + c.accessToken() + '"';
+    return h;
+  }
+  /* Abbrechbare Abfrage. Jellyfins ajax kennt kein Signal und haelt einen Abbruch fuer einen Verbindungsverlust (es verbindet dann neu).
+     Netzfehler und 401/403 gehen danach wie immer ueber ajax: andere Server-Adresse suchen, Abmeldung erkennen. */
+  function abortable(c, opts, signal) {
+    function usual() { return signal.aborted ? Promise.reject(new Error('aborted')) : c.ajax(opts); }
+    return new Promise(function (resolve, reject) {
+      signal.addEventListener('abort', function () { reject(new Error('aborted')); }, { once: true });
+      fetch(opts.url, { method: 'GET', headers: authHeaders(c, Object.assign({}, opts.headers)), credentials: 'same-origin', signal: signal }).then(function (r) {
+        if (r.status < 400) return r;
+        if (r.status === 401 || r.status === 403) return usual();
+        throw r;
+      }, usual).then(resolve, reject);
+    });
+  }
+
+  // params.Signal (AbortSignal, optional): nach dem Abbruch meldet sich die Anfrage nicht mehr, weder mit Erfolg noch mit Fehler
   function callGet(type, path, params) {
+    var signal = params && params.Signal;
+    if (params && 'Signal' in params) { params = Object.assign({}, params); delete params.Signal; }
+    function silent() { return new Promise(function () { /* niemand wartet mehr */ }); }
     var spotify = path.indexOf('MusicLook/Spotify/') === 0;
     var ms = spotify || (params && params.Recursive && !(params.Limit <= 1000)) ? limits.long : limits.short;
     function attempt(n) {
-      return send(type, path, params, undefined, ms).then(null, function (err) {
+      if (signal && signal.aborted) return silent();
+      return send(type, path, params, undefined, ms, signal).then(null, function (err) {
+        if (signal && signal.aborted) return silent();
         var status = err && (err.status || (err.response && err.response.status));
         var retry = !status || (!spotify && (status === 502 || status === 503 || status === 504));
         if (!retry || n >= limits.pause.length || navigator.onLine === false) throw err;
@@ -186,14 +212,14 @@
     return attempt(0);
   }
 
-  function send(type, path, params, body, ms) {
+  function send(type, path, params, body, ms, signal) {
     var c = client();
     if (!c) return Promise.reject(new Error('no client'));
     var opts = { type: type, url: c.getUrl(path, params || undefined) };
     if (body !== undefined) { opts.data = JSON.stringify(body); opts.contentType = 'application/json'; }
     var done = PF ? perfRequest(type, opts.url) : null;
     if (done && path.indexOf('MusicLook/') === 0) opts.headers = { 'X-ML-Perf': '1' };   // Server schickt dann Server-Timing mit
-    var reply = c.ajax(opts).then(function (res) {
+    var reply = (signal ? abortable(c, opts, signal) : c.ajax(opts)).then(function (res) {
       if (!res || typeof res.status !== 'number') { if (done) done(200); return res; }   // schon geparstes JSON
       var timing = done && res.headers && res.headers.get ? res.headers.get('server-timing') : '';
       if (res.status === 204) { if (done) done(204, 0, timing); return null; }
@@ -201,7 +227,7 @@
       if (ct.indexOf('json') < 0) { if (done) done(res.status, 0, timing); return null; }
       if (!done) return res.json();
       return res.text().then(function (text) { done(res.status, perfBytes(text), timing); return JSON.parse(text); });
-    }, function (err) { if (done) done((err && err.status) || 0); throw err; });
+    }, function (err) { if (done) done(signal && signal.aborted ? -1 : (err && err.status) || 0); throw err; });
     if (!ms) return reply;
     return new Promise(function (resolve, reject) {
       var timer = setTimeout(function () { reject(new Error('timeout')); }, ms);
@@ -305,7 +331,7 @@
       done = true;
       p.flight--; p.open[key]--; p.last[key] = perfNow();
       rec.e = p.last[key];
-      if (PF !== p) return;
+      if (PF !== p || status === -1) return;   // -1: abgebrochen, weil die Seite verlassen wurde
       var entry = { k: 'req', n: name, t: Date.now(), d: Math.round((rec.e - t0) * 10) / 10, b: bytes || 0, c: parallel };
       if (double) entry.dup = 1;
       if (from) entry.f = from;
@@ -1920,7 +1946,7 @@
     version: 2,
     app: null,
     ID_RE: ID_RE,
-    call: call, el: el, button: button, toast: toast, chunk: chunk, qsa: qsa, safeStore: safeStore,
+    call: call, authHeaders: authHeaders, el: el, button: button, toast: toast, chunk: chunk, qsa: qsa, safeStore: safeStore,
     uid: uid, nid: nid, client: client, hashParts: hashParts, resolveItem: resolveItem, T: T,
     openSheet: openSheet, fitViewport: fitViewport, rowButton: rowButton, openShareSheet: openShareSheet, openJamSheet: openJamSheet,
     config: function () { return config; }, whenConfig: whenConfig, setLang: function (l) { LANG = l === 'de' ? 'de' : 'en'; },

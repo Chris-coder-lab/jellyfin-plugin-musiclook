@@ -1,5 +1,15 @@
 # Änderungen
 
+## 3.6.0.0
+Ordner zum Einsortieren lassen sich frei eingeben und werden sofort geprüft. Beim Seitenwechsel bricht Music Look ab, was niemand mehr braucht.
+
+- **Eigene Ordner:** Musik-, Hörbuch- und Podcastordner wählst du aus den Bibliotheken oder gibst mit „Anderer Ordner“ einen Pfad ein.
+- **Sofort geprüft:** Nach dem Einfügen steht unter dem Feld, ob es den Ordner auf dem Server gibt, ob Jellyfin dort schreiben darf und wie viel Platz frei ist. Es gibt auch einen Hinweis, wenn der Pfad nur auf deinem PC gilt oder der Ordner zu keiner Bibliothek gehört.
+- **Verständlichere Texte:** Lange Erklärungen stecken in einem kleinen „i“. Der Abschnitt ist jetzt auch auf Englisch vollständig.
+- **Alte Anfragen abbrechen:** Verlässt du eine Seite oder tippst in der Suche weiter, werden die alten Abfragen abgebrochen. Was die Warteschlange noch braucht, lädt weiter.
+- **Aufräumen beim Seitenwechsel:** Das offene Sortier-Menü schließt sich, und die Bibliotheksliste lässt keine Beobachter mehr zurück.
+- **Für Entwickler:** Neuer Endpunkt `POST MusicLook/Import/Check` (nur Administratoren) prüft einen noch nicht gespeicherten Ordner.
+
 ## 3.5.0.0
 Einladungen zur Jam führen direkt in die Jam, und der Server-Teil ist besser abgesichert.
 
