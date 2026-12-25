@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.8.1.0",
+        "changelog": "Der Reiter „Hörbücher“ geht wieder, und beim Neustart von Jellyfin wartet Music Look, bis der Server ganz oben ist.\n- **Behoben: Reiter „Hörbücher“.** Hatte ein Hörbuch-Ordner kein eigenes Bild, stürzte die Ansicht ab und wechselte zur klassischen Ansicht (Fehler seit 3.6.0.0).\n- **Behoben: Fehlermeldungen beim Neustart.** Music Look startet erst, wenn Jellyfin seinen Start als abgeschlossen meldet. Eine feste Wartezeit gibt es nicht mehr. Offene Seiten fragen nur noch nach, ob der Server bereit ist, und machen dann von selbst weiter.\n- **Behoben: Fehler im Serverprotokoll bei Jellyfin 12.** Jede Rückkehr in den Browser-Tab löste einen vergeblichen Verbindungsversuch aus („Token is required“, WebSocket 1006).\n- **Schnelleres Herunterfahren:** Eine laufende Jam hält Jellyfin beim Beenden nicht mehr bis zu 15 Sekunden auf.\n- **Eingangsordner:** Fehlt der Ordner, steht das einmal im Protokoll statt bei jedem Durchlauf.\n- **README:** Abschnitte für 3.3 bis 3.8 ergänzt.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.8.1.0/musiclook_3.8.1.0_jellyfin-10.11.zip",
+        "checksum": "D4BCBA2D119E8180CFE96286C2C5CC2B",
+        "timestamp": "2026-12-25T21:39:26Z"
+      },
+      {
         "version": "3.8.0.0",
         "changelog": "Die Jam ist neu aufgebaut: Musik läuft auf genau einem Gerät, alle steuern mit, und Befehle kommen sofort an.\n- **Behoben: Musik auf mehreren Geräten gleichzeitig.** Es spielt nur noch das gewählte Gerät, am Anfang das der Person, die die Jam gestartet hat.\n- **Behoben: verzögertes Pausieren.** Pause, Weiter, Zurück und Spulen wirken sofort, egal wer tippt. Vorher fragte jedes Gerät nur alle 1,5 Sekunden nach.\n- **Gleiche Rechte:** Alle fügen Titel hinzu, springen vor und zurück, spulen und pausieren. Ein angetippter Titel läuft in der Jam statt auf dem eigenen Gerät.\n- **Gerät wählen:** Unter „Geräte“ stehen die Geräte der Jam. Gehört das Gerät jemand anderem, muss diese Person zustimmen. Lehnt sie ab oder antwortet 30 Sekunden nicht, erfährst du es.\n- **Einladungen:** Wer die Jam gestartet hat, lädt Konten direkt ein und kann Personen entfernen.\n- **Leichter beitreten:** Ein vollständiger Code oder ein eingefügter Link genügt, ohne Knopf.\n- **Laufende Musik geht mit:** Startest du eine Jam, während Musik läuft, spielt sie ohne Pause in der Jam weiter.\n- **Jam-Rechte je Konto (Administrator):** starten und beitreten, nur beitreten oder keine Jams. Einstellbar im Profil des Kontos im Dashboard und in den Plugin-Einstellungen.",
         "targetAbi": "10.11.0.0",
