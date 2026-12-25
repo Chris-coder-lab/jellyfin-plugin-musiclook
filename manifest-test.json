@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.7.0.0",
+        "changelog": "Der Musik-Import erkennt viel mehr Dateien selbst, auch bei mehreren Hundert auf einmal.\n- **Jede Datei wird nachgeschlagen:** Steht ein Titel nicht in deiner Spotify-Liste, sucht Music Look ihn bei Deezer und übernimmt sichere Treffer selbst. Vorher musstest du jeden dieser Treffer bestätigen.\n- **Besserer Vergleich:** Längere Videofassungen, Kanalnamen wie „…VEVO“ und „… - Topic“, „Remastered“, Unterstriche, fehlende Bindestriche und kleine Schreibfehler stören nicht mehr. Live, Remix und Karaoke bleiben getrennt.\n- **Behoben:** Von mehreren eingefügten Titel-Links zählten nur die ersten 20. Jetzt gehen bis zu 3000, und ein unlesbarer Link stoppt den Import nicht mehr.\n- **Hinweis bei langen Playlists:** Spotify gibt über einen Playlist-Link nur die ersten 100 Titel heraus. Das Fenster sagt es dir jetzt.\n- **Neu: „Offene neu zuordnen“.** Dateien, die noch auf dich warten, werden ohne neues Hochladen noch einmal geprüft, auf Wunsch mit neuen Links.\n- **Übersicht:** Oben steht, wie viele Dateien erkannt sind. Was dich braucht, steht zuerst.\n- **Schneller bei vielen Dateien:** Die Titelliste wird nur noch einmal gespeichert statt einmal pro Datei.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.7.0.0/musiclook_3.7.0.0.zip",
+        "checksum": "D8F5FF9C6122F9D872537DD09BAA1F11",
+        "timestamp": "2026-12-25T18:56:52Z"
+      },
+      {
         "version": "3.6.0.0",
         "changelog": "Ordner zum Einsortieren lassen sich frei eingeben und werden sofort geprüft. Beim Seitenwechsel bricht Music Look ab, was niemand mehr braucht.\n- **Eigene Ordner:** Musik-, Hörbuch- und Podcastordner wählst du aus den Bibliotheken oder gibst mit „Anderer Ordner“ einen Pfad ein.\n- **Sofort geprüft:** Nach dem Einfügen steht unter dem Feld, ob es den Ordner auf dem Server gibt, ob Jellyfin dort schreiben darf und wie viel Platz frei ist. Es gibt auch einen Hinweis, wenn der Pfad nur auf deinem PC gilt oder der Ordner zu keiner Bibliothek gehört.\n- **Verständlichere Texte:** Lange Erklärungen stecken in einem kleinen „i“. Der Abschnitt ist jetzt auch auf Englisch vollständig.\n- **Alte Anfragen abbrechen:** Verlässt du eine Seite oder tippst in der Suche weiter, werden die alten Abfragen abgebrochen. Was die Warteschlange noch braucht, lädt weiter.\n- **Aufräumen beim Seitenwechsel:** Das offene Sortier-Menü schließt sich, und die Bibliotheksliste lässt keine Beobachter mehr zurück.\n- **Für Entwickler:** Neuer Endpunkt `POST MusicLook/Import/Check` (nur Administratoren) prüft einen noch nicht gespeicherten Ordner.",
         "targetAbi": "12.0.0.0",
