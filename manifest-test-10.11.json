@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.4.0.0",
+        "changelog": "Music Look zeigt beim Öffnen sofort etwas an, und die Lieblingssongs sind gleich bedienbar.\n- **Sofortiger Start:** Statt eines schwarzen Bildschirms steht gleich der letzte Stand der Seite da, bis die App bedienbar ist. Beim allerersten Öffnen erscheinen Platzhalter. Gespeichert wird nur der sichtbare Ausschnitt im Browser, und nur für das angemeldete Konto wird er gezeigt.\n- **Schneller geladen:** Der Browser behält die Dateien des Plugins bis zum nächsten Update, statt sie alle fünf Minuten neu zu holen. Einstellungen und Bibliotheken kommen zuerst aus dem gemerkten Stand und werden dann abgeglichen.\n- **Lieblingssongs in zwei Schritten:** Zuerst die obersten 40 Titel, sofort anklickbar und abspielbar, der Rest folgt im Hintergrund.\n- **Teile bei Bedarf:** Das Fenster des Equalizers, der Spotify-Import, die Statistik und die Seite „Downloads“ laden erst beim Öffnen. Wer Titel auf dem Gerät gespeichert hat, bekommt sie im Hintergrund, damit alles auch ohne Server geht.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.4.0.0/musiclook_3.4.0.0_jellyfin-10.11.zip",
+        "checksum": "D7B3D6830B90B70548358AC67BAE3A97",
+        "timestamp": "2026-12-25T15:06:42Z"
+      },
+      {
         "version": "3.3.1.0",
         "changelog": "Playlists mit doppelten Titeln spielen richtig, und beim Verschieben siehst du, wo der Titel landet.\n- **Behoben: falscher Titel nach dem Antippen.** Stand ein Titel doppelt in der Playlist, spielte Jellyfin alles dahinter verschoben ab, oder es startete gar nichts.\n- **Behoben: Markierung.** Steht derselbe Titel mehrmals in der Playlist, ist nur noch die Zeile grün, die wirklich läuft.\n- **Behoben: Bearbeiten mit doppelten Titeln.** Verschieben trifft das gewählte Exemplar, und Entfernen löscht nicht mehr beide. Auch mehrere schnelle Verschiebungen hintereinander stimmen jetzt.\n- **Neu: Vorschau beim Verschieben.** Die Zeile folgt dem Finger oder der Maus, die anderen rücken beiseite, und ein Rahmen zeigt, wo der Titel landet.\n- **Für Entwickler:** Neuer Endpunkt `POST MusicLook/Playlist/{id}/Entry` (Verschieben oder Entfernen nach Position) mit denselben Rechten wie bei Jellyfin.",
         "targetAbi": "10.11.0.0",
