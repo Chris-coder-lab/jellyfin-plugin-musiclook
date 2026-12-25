@@ -2755,10 +2755,29 @@
   }
   function sessionCall(s, path, params) { return call('POST', 'Sessions/' + s.Id + '/' + path, params || null); }
 
-  var playIntent = null;   // { key, ids }: zuletzt von hier gestartete Playlist
+  var playIntent = null;   // { key, ids, from, row }: zuletzt von hier gestartete Playlist
   var lastUserPlayAt = 0;  // wann du zuletzt selbst etwas zum Abspielen gewaehlt hast (dann ist ein Titelwechsel kein "Ueberspringen")
   var gapNextAt = 0;       // wann der Lueckenspringer zuletzt zum naechsten Titel geschaltet hat (zaehlt als zu Ende gehoert)
   var PLAY_CHUNK = 150;   // Die Titel stehen in der Adresse; so bleibt sie unter ca. 5 KB.
+
+  // Jellyfins Player holt die Titel eines Befehls mit Items?Ids=...: ein doppelter Titel kommt dort nur einmal zurueck, und alle Nummern
+  // dahinter verrutschen. Deshalb steht in jedem Befehl jeder Titel hoechstens einmal; das zweite Exemplar beginnt einen neuen Befehl.
+  function sendChunks(ids) {
+    var out = [], part = [], seen = {};
+    ids.forEach(function (id) {
+      if (seen[nid(id)] || part.length >= PLAY_CHUNK) { out.push(part); part = []; seen = {}; }
+      seen[nid(id)] = 1; part.push(id);
+    });
+    if (part.length) out.push(part);
+    return out;
+  }
+  // Erster Befehl: die Titel um start herum ohne Doppelte -> { from, to } (Ausschnitt der Liste)
+  function firstWindow(ids, start) {
+    var seen = {}, a = start, b = start;
+    while (b < ids.length && b - start < PLAY_CHUNK && !seen[nid(ids[b])]) seen[nid(ids[b++])] = 1;
+    if (ids.length <= PLAY_CHUNK) while (a > 0 && !seen[nid(ids[a - 1])]) seen[nid(ids[--a])] = 1;
+    return { from: a, to: b };
+  }
 
   // Jellyfin 12.x meldet die neue Warteschlange erst beim naechsten Titelwechsel. Bis dahin gilt die hier gestartete Liste.
   var sent = null, lastServer = { ids: [], title: '' };
@@ -2836,17 +2855,17 @@
     // Merkt, aus welcher Playlist (oder Lieblingssongs) hier gestartet wird; so ist die gruene Markierung auf diesem Geraet eindeutig.
     if (!opts.quiet) lastUserPlayAt = Date.now();
     var mark = opts.ctx || opts.mark;   // mark: nur fuer die Knopf-Anzeige, ohne Eintrag unter "Zuletzt gespielt"
-    playIntent = mark ? { key: String(mark), ids: (ids.length <= PLAY_CHUNK ? ids : ids.slice(start)).slice(), at: Date.now() } : null;
+    var win = firstWindow(ids, start);
+    // from: Zeile der Liste, bei der die Warteschlange beginnt; row: angetippte Zeile (nur ohne Zufall bekannt)
+    playIntent = mark ? { key: String(mark), ids: ids.slice(win.from), at: Date.now(), from: win.from, row: opts.shuffle ? -1 : start } : null;
+    if (Player.expectAt) Player.expectAt(ids[start], start - win.from);
     if (opts.ctx && typeof Recent !== 'undefined') Recent.note(opts.ctx);
     if (typeof Player !== 'undefined' && Player && Player.releaseAuto) Player.releaseAuto(true);   // das beobachtete Geraet wird erst gestoppt, wenn der Titel hier laeuft
     if (opts.track && !remoteNow() && typeof Player !== 'undefined' && Player && Player.preview) Player.preview(opts.track);   // sofort anzeigen, nicht erst auf die Sitzung warten
+    markPlaying();
     var head, startIndex, rest = [];
-    if (ids.length <= PLAY_CHUNK) { head = ids; startIndex = start; }
-    else {
-      var tail = ids.slice(start);
-      head = tail.slice(0, PLAY_CHUNK); startIndex = 0;
-      rest = ML.chunk(tail.slice(PLAY_CHUNK), PLAY_CHUNK);
-    }
+    head = ids.slice(win.from, win.to); startIndex = start - win.from;
+    rest = sendChunks(ids.slice(win.to));
     // Bis der neue Titel in der Sitzung steht, zeigt der Server noch den alten: das darf den gemerkten Stand nicht ueberschreiben.
     try { Resume.expect(head[startIndex]); } catch (e) { /* Weiterhoeren ist nur eine Zugabe */ }
     function playNow(s) {
@@ -2879,7 +2898,7 @@
           if (playIntent) playIntent.ids = playIntent.ids.concat(add);
           if (streamed) return OFFPLAY.addIds(add, false);
           sentAppend(add);
-          return ML.chunk(add, PLAY_CHUNK).reduce(function (p, part) {
+          return sendChunks(add).reduce(function (p, part) {
             return p.then(function () { return myGen === playGen ? sessionCall(used, 'Playing', { playCommand: 'PlayLast', itemIds: part.join(',') }) : null; });
           }, Promise.resolve());
         });
@@ -2955,7 +2974,7 @@
     if (!ids.length) return Promise.resolve();
     if (typeof OFFPLAY !== 'undefined' && OFFPLAY.streaming && OFFPLAY.streaming()) return OFFPLAY.addIds(ids, false).then(function () { toast(t('queued')); Player.kick(); });
     return withSession(function (s) {
-      return ML.chunk(ids, PLAY_CHUNK).reduce(function (p, part) {
+      return sendChunks(ids).reduce(function (p, part) {
         return p.then(function () { return sessionCall(s, 'Playing', { playCommand: 'PlayLast', itemIds: part.join(',') }); });
       }, Promise.resolve());
     }).then(function () { sentAppend(ids); toast(t('queued')); Player.kick(); }, function () { toast(t('playFailed')); });
@@ -4784,9 +4803,7 @@
       { icon: 'info', label: t('mWrong'), run: function () { markWrongRecording([track.Id]); } },
       { icon: liked ? 'heart' : 'heart_o', label: liked ? t('mUnlike') : t('mLike'), run: function () { toggleLike(track, ctx, index); } },
       { hidden: !inPlaylist, icon: 'remove', label: t('mRemoveFromPlaylist'), run: function () {
-        call('DELETE', 'Playlists/' + ctx.pl.id + '/Items', { entryIds: track.PlaylistItemId }).then(function () {
-          ctx.tracks.splice(index, 1); invalidatePlaylists(); ctx.renderTracks();
-        }, function () { toast(t('editFailed')); });
+        whenFull(ctx, function () { changeEntry(ctx, track, null); });
       } },
       { icon: 'queue', label: t('mQueue'), run: function () { queueIds([track.Id]); } },
       offTrackEntry(track),
@@ -4892,9 +4909,7 @@
     if (ctx.edit) {
       row.classList.add('ml-editing');
       var rm = iconBtn('remove', t('removeTrack'), 'ml-remove-btn', function () {
-        call('DELETE', 'Playlists/' + ctx.pl.id + '/Items', { entryIds: track.PlaylistItemId }).then(function () {
-          ctx.tracks.splice(i, 1); invalidatePlaylists(); ctx.renderTracks();
-        }, function () { toast(t('editFailed')); });
+        changeEntry(ctx, track, null);
       });
       row.dataset.idx = String(i);
       var grip = iconBtn('drag', t('dragHandle'), 'ml-drag-handle');
@@ -4926,16 +4941,24 @@
   }
 
   function moveTrack(ctx, i, dir) { moveTrackTo(ctx, i, i + dir); }
-  // Titel von Position i an Position j verschieben (Jellyfin: Playlists/{id}/Items/{eintrag}/Move/{neuerIndex}); bei Fehler wieder die alte Reihenfolge
+  /* Titel an Position to verschieben oder entfernen (to = null). Die Ansicht aendert sich sofort, die Anfragen laufen nacheinander; bei einem Fehler
+     wird der Stand des Servers neu geladen. Jellyfin kennt Eintraege nur ueber die Titel-ID: sind Titel doppelt in der Liste, geht es ueber die Position. */
+  function changeEntry(ctx, track, to) {
+    var i = ctx.tracks.indexOf(track), seen = {}, base = 'Playlists/' + ctx.pl.id + '/Items';
+    if (i < 0) return Promise.resolve();
+    var twins = ctx.tracks.some(function (x) { var k = nid(x.Id); if (seen[k]) return true; seen[k] = 1; return false; });
+    ctx.tracks.splice(i, 1);
+    if (to != null) ctx.tracks.splice(to, 0, track);
+    ctx.renderTracks();
+    ctx.job = (ctx.job || Promise.resolve()).then(function () {
+      if (twins) return call('POST', 'MusicLook/Playlist/' + ctx.pl.id + '/Entry', null, { ItemId: track.Id, From: i, To: to });
+      return to == null ? call('DELETE', base, { entryIds: track.PlaylistItemId }) : call('POST', base + '/' + track.PlaylistItemId + '/Move/' + to);
+    }).then(function () { invalidatePlaylists(); }, function () { toast(t('editFailed')); ctx.reload(); });
+    return ctx.job;
+  }
   function moveTrackTo(ctx, i, j) {
     if (i === j || i < 0 || j < 0 || i >= ctx.tracks.length || j >= ctx.tracks.length) { ctx.renderTracks(); return Promise.resolve(); }
-    var track = ctx.tracks[i];
-    return call('POST', 'Playlists/' + ctx.pl.id + '/Items/' + track.PlaylistItemId + '/Move/' + j).then(function () {
-      ctx.tracks.splice(i, 1);
-      ctx.tracks.splice(j, 0, track);
-      invalidatePlaylists();
-      ctx.renderTracks();
-    }, function () { toast(t('editFailed')); ctx.renderTracks(); });
+    return changeEntry(ctx, ctx.tracks[i], j);
   }
 
   /* ---------- Cover einer Detailseite ---------- */
@@ -7006,7 +7029,7 @@
       }
       list.classList.toggle('ml-editlist', !!(edit && ctx.canEdit));
       dragSort(list, {
-        rowSel: '.ml-track.ml-editing', handleSel: '.ml-drag-handle',
+        rowSel: '.ml-track.ml-editing', handleSel: '.ml-drag-handle', live: true,
         enabled: function () { return !!(ctx.edit && ctx.canEdit); },
         done: function (rows, moved) { moveTrackTo(ctx, +moved.dataset.idx, rows.indexOf(moved)); }
       });
@@ -7035,7 +7058,9 @@
           gh.appendChild(el('div', 'ml-group-sub', [g.artist, countText(g.count)].filter(Boolean).join(' • ')));
           list.appendChild(gh);
         }
-        list.appendChild(trackRow(ctx.tracks[i], i, ctx));
+        var tr = trackRow(ctx.tracks[i], i, ctx);
+        tr.__row = i; tr.__list = ctxKeyOf(ctx);
+        list.appendChild(tr);
       }
       if (upto < ctx.tracks.length) {
         var more = btn('ml-pill ml-more', t('moreTracks'));
@@ -7088,9 +7113,13 @@
   }
   function markPlaying() {
     var cur = Player.currentId();
-    ML.qsa('.ml-track', content).forEach(function (r) {
-      r.classList.toggle('ml-playing', !!cur && nid(r.dataset.id) === nid(cur));
-    });
+    var rows = ML.qsa('.ml-track', content), hits = rows.filter(function (r) { return !!cur && nid(r.dataset.id) === nid(cur); });
+    // Steht der Titel mehrmals in der laufenden Liste, wird nur die Zeile gruen, die wirklich laeuft
+    if (hits.length > 1 && hits[0].__list) {
+      var at = Player.playingAt(hits[0].__list);
+      if (at) hits = [hits.filter(function (r) { return r.__row === at.row; })[0] || hits[at.nth || 0] || hits[0]];
+    }
+    rows.forEach(function (r) { r.classList.toggle('ml-playing', hits.indexOf(r) >= 0); });
   }
 
   function renderDetailLoading(host) {
@@ -7598,6 +7627,7 @@
       if (!st) return;
       clearTimeout(st.timer);
       st.row.classList.remove('ml-dragging');
+      if (st.live) { st.live.rows.forEach(function (r) { r.style.transform = ''; }); if (st.live.slot.parentNode) st.live.slot.parentNode.removeChild(st.live.slot); }
       mark(null);
       list.classList.remove('ml-sorting');
       document.removeEventListener('pointermove', onMove, true);
@@ -7605,7 +7635,35 @@
       document.removeEventListener('pointercancel', onCancel, true);
       st = null;
     }
-    function begin() { st.on = true; st.row.classList.add('ml-dragging'); list.classList.add('ml-sorting'); }
+    function begin() { st.on = true; if (C().live) beginLive(); st.row.classList.add('ml-dragging'); list.classList.add('ml-sorting'); }
+    // cfg.live: die gezogene Zeile folgt dem Zeiger, die anderen ruecken schon beiseite, und ein Rahmen zeigt den Platz, an dem sie landet
+    function scrolled() { return scroller ? scroller.scrollTop : 0; }
+    function beginLive() {
+      var rs = rows(), slot = el('div', 'ml-drop-slot');
+      st.live = { rows: rs, top: rs.map(function (r) { return r.offsetTop; }), h: rs.map(function (r) { return r.offsetHeight; }), from: rs.indexOf(st.row), to: rs.indexOf(st.row), y: st.y, sc: scrolled(), slot: slot };
+      slot.style.height = st.row.offsetHeight + 'px';
+      list.appendChild(slot);
+      placeSlot();
+    }
+    function placeSlot() {
+      var L = st.live, h = L.h[L.from];
+      L.rows.forEach(function (r, i) {
+        if (i !== L.from) r.style.transform = i > L.from && i <= L.to ? 'translateY(' + -h + 'px)' : i < L.from && i >= L.to ? 'translateY(' + h + 'px)' : '';
+      });
+      L.slot.style.top = (L.to > L.from ? L.top[L.to] + L.h[L.to] - h : L.top[L.to]) + 'px';
+    }
+    function moveLive(y) {
+      var L = st.live, dy = y - L.y + scrolled() - L.sc, top = L.top[L.from] + dy, bottom = top + L.h[L.from], to = L.from;
+      L.rows.forEach(function (r, i) {
+        var mid = L.top[i] + L.h[i] / 2;
+        if (i > L.from && bottom > mid) to = i;
+        if (i < L.from && top < mid && i < to) to = i;
+      });
+      L.rows[L.from].style.transform = 'translateY(' + dy + 'px)';
+      if (to !== L.to) { L.to = to; placeSlot(); }
+      st.after = to > L.from;
+      st.target = to === L.from ? null : L.rows[to];
+    }
     function rowAt(x, y) { var r = rowOf(document.elementFromPoint(x, y)); return r && r !== st.row ? r : null; }
     function onMove(e) {
       if (!st || e.pointerId !== st.id) return;
@@ -7615,8 +7673,9 @@
         begin();
       }
       e.preventDefault();
-      var r = rowAt(e.clientX, e.clientY);
-      if (r) {
+      var r = st.live ? null : rowAt(e.clientX, e.clientY);
+      if (st.live) moveLive(e.clientY);
+      else if (r) {
         var b = r.getBoundingClientRect(), grid = /ml-lv-grid/.test(list.className);
         st.after = grid ? e.clientX > b.left + b.width / 2 : e.clientY > b.top + b.height / 2;
         st.target = r; mark(r, st.after ? 'ml-drop-after' : 'ml-drop-before');
@@ -11202,6 +11261,7 @@
         Id: 'local', Stream: streaming, DeviceName: '', Client: 'Music Look', SupportsRemoteControl: false, UserId: uid(),
         NowPlayingItem: itemOf(P.cur),
         PlayState: { IsPaused: aud.paused, PositionTicks: Math.round((aud.currentTime || 0) * 1e7), RepeatMode: P.repeat, PlaybackOrder: P.shuffle ? 'Shuffle' : 'Default', VolumeLevel: vol },
+        PlaylistItemId: 'l' + P.order[P.idx],
         NowPlayingQueue: P.order.map(function (i) { return { Id: P.queue[i].id, PlaylistItemId: 'l' + i }; })
       };
     }
@@ -12450,9 +12510,33 @@
       }, function () { /* Namen fehlen */ });
     }
     function queueIndex() {
-      var cur = -1;
-      (P.queue || []).forEach(function (x, i) { if (P.item && nid(x.Id) === nid(P.item.Id) && cur < 0) cur = i; });
-      return cur;
+      var q = P.queue || [], id = P.item ? nid(P.item.Id) : '', hits = [], at;
+      q.forEach(function (x, i) { if (id && nid(x.Id) === id) hits.push(i); });
+      if (expected && expected.seen && id !== expected.id) expected = null;
+      if (!hits.length) return -1;
+      at = hits[0];
+      if (hits.length > 1) {   // derselbe Titel mehrmals: Kennung des Eintrags, sonst die gestartete Stelle, sonst der naechste nach dem vorigen Titel
+        var byEntry = hits.filter(function (i) { return P.entry && q[i].PlaylistItemId === P.entry; });
+        if (byEntry.length) at = byEntry[0];
+        else if (expected && id === expected.id && hits.indexOf(expected.at) >= 0) at = expected.at;
+        else if (hits.indexOf(lastAt) >= 0) at = lastAt;
+        else at = hits.filter(function (i) { return i > lastAt; })[0];
+        if (at == null) at = hits[0];
+      }
+      if (!P.item.__pv) { if (expected && id === expected.id) expected.seen = true; lastAt = at; }
+      return at;
+    }
+    var expected = null, lastAt = -1, lastPlace = -1;
+    function expectAt(id, at) { expected = { id: nid(id), at: at, seen: false, t: Date.now() }; }
+    // Welche Zeile der Liste key laeuft gerade? -> { row } oder { nth } (das wievielte Exemplar), null: diese Liste laeuft nicht
+    function playingAt(key) {
+      var it = playIntent, mine = !!it && nid(it.key) === nid(key);
+      if (!P.item || (!mine && nid(P.ctxId || '') !== nid(key))) return null;
+      var cur = nid(P.item.Id), i = queueIndex(), q = (P.queue || []).map(function (x) { return x.Id; });
+      // gerade gestartet: die Sitzung meldet noch die alte Stelle (faellt beim Wechsel zum zweiten Exemplar desselben Titels auf)
+      if (mine && it.row >= 0 && (P.item.__pv || (expected && expected.id === cur && Date.now() - expected.t < 1500))) return { row: it.row };
+      if (mine && it.row >= 0 && !P.shuffle && i >= 0 && nid(it.ids[i]) === cur) return { row: it.from + i };
+      return { nth: q.slice(0, Math.max(i, 0)).filter(function (x) { return nid(x) === cur; }).length };
     }
 
     function openQueuePanel() {
@@ -13293,7 +13377,10 @@
         ui.devBtn.classList.toggle('ml-on', remote);
         updateExtras();
       }
+      var place = queueIndex();
       if (lastItemId !== id) { lastItemId = id; markPlaying(); applySpeed(); }
+      else if (place !== lastPlace) markPlaying();   // derselbe Titel an anderer Stelle
+      lastPlace = place;
       if (swap) swap();
       progress();
     }
@@ -13571,6 +13658,7 @@
       if (pendingShuffle && Date.now() < pendingShuffle.until && P.shuffle !== pendingShuffle.want) P.shuffle = pendingShuffle.want;
       else pendingShuffle = null;
       if (ps.VolumeLevel != null) P.volume = ps.VolumeLevel;
+      P.entry = s.PlaylistItemId || '';
       var own = sentQueue(s, np);
       P.queue = own ? own.map(function (id) { return { Id: id }; }) : (s.NowPlayingQueue || []).map(function (x) { return { Id: x.Id, PlaylistItemId: x.PlaylistItemId }; });
       if (!isLocal && !s.jam) lastServer = { ids: queueOf(s), title: nid(np.Id) };
@@ -13834,7 +13922,7 @@
       contextId: function (forMark) {
         if (forMark && !P.item && !P.ctxId) { var g = ghostRec(); if (g && g.ctx) return nid(g.ctx); }
         return P.ctxId;
-      }, isPlayingNow: function () { return !!P.item && !isPaused(); }, isRunning: function () { return running; }, hasUi: function () { return !!P.item; }, currentId: currentId, shuffleOn: function () { return !!P.shuffle; }, prefsChanged: prefsChanged, commandId: commandId, setShuffle: setShuffle, expectShuffle: expectShuffle, refreshFavorite: refreshFavorite,
+      }, isPlayingNow: function () { return !!P.item && !isPaused(); }, isRunning: function () { return running; }, expectAt: expectAt, playingAt: playingAt, hasUi: function () { return !!P.item; }, currentId: currentId, shuffleOn: function () { return !!P.shuffle; }, prefsChanged: prefsChanged, commandId: commandId, setShuffle: setShuffle, expectShuffle: expectShuffle, refreshFavorite: refreshFavorite,
       open: openFull, close: closeFull, isOpen: function () { return fullOpen; },
       targetId: function () { return P.targetId; }, sessionNow: fetchState, openDevices: openDevices,
       remaining: remaining, fade: fade, pauseNow: pauseNow, gapCancel: gapCancel,

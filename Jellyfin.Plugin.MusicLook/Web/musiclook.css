@@ -1835,6 +1835,12 @@ body.ml-full-on .ml-sleep-chip { bottom: auto; top: 14px; right: 62px; }
 .ml-list-row.ml-drop-after { box-shadow: 0 2px 0 0 var(--ml-accent, #1ed760); }
 .ml-lib-list.ml-lv-grid-s .ml-list-row.ml-drop-before, .ml-lib-list.ml-lv-grid-l .ml-list-row.ml-drop-before { box-shadow: -2px 0 0 0 var(--ml-accent, #1ed760); }
 .ml-lib-list.ml-lv-grid-s .ml-list-row.ml-drop-after, .ml-lib-list.ml-lv-grid-l .ml-list-row.ml-drop-after { box-shadow: 2px 0 0 0 var(--ml-accent, #1ed760); }
+/* Titel einer Playlist verschieben: die gezogene Zeile schwebt, der gestrichelte Rahmen zeigt, wo sie landet */
+.ml-tracks.ml-editlist { position: relative; }
+.ml-editlist .ml-drag-handle { touch-action: none; }
+.ml-editlist.ml-sorting .ml-track { transition: transform 0.15s ease; }
+.ml-editlist .ml-track.ml-dragging { position: relative; z-index: 2; transition: none; pointer-events: none; background: var(--ml-elevated, #242424); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); }
+.ml-drop-slot { position: absolute; z-index: 3; left: 4px; right: 4px; box-sizing: border-box; border: 2px dashed var(--ml-accent, #1ed760); border-radius: 6px; background: rgba(30, 215, 96, 0.08); pointer-events: none; }
 /* am Computer: schmale, sichtbare Bildlaufleisten fuer die Bibliotheksliste links, das Hauptfenster (zwischen Hauptfenster und Titel-Vorschau) und die Titel-Vorschau rechts */
 
 /* 2.9.4.0: Doppelte Dateien - Dateigroesse, roter Papierkorb, Loesch-Warnung */

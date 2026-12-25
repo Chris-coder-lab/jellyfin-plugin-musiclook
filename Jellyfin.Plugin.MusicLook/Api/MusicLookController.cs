@@ -36,6 +36,8 @@ public class MusicLookController : ControllerBase
     private const int MaxZipTracks = 2000;
     private const int MaxFirstTracks = 100;
 
+    private static readonly SemaphoreSlim PlaylistEntryGate = new(1, 1);
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly JamService _jam;
@@ -292,6 +294,63 @@ public class MusicLookController : ControllerBase
         }
 
         return new QueryResult<BaseItemDto>(0, dtos.Count, dtos);
+    }
+
+    /// <summary>
+    /// Moves or removes one entry of a playlist by its position (owner or editor). Jellyfin's own endpoints address entries by track id,
+    /// so with a track that is in the playlist twice they move the wrong copy or remove both.
+    /// </summary>
+    [HttpPost("Playlist/{id}/Entry")]
+    [Authorize]
+    public async Task<IActionResult> PlaylistEntry([FromRoute] Guid id, [FromBody] PlaylistEntryRequest body)
+    {
+        var error = EditCheck(id, out _);
+        var me = CurrentUserId();
+        if (error is not null || me is null)
+        {
+            return error ?? Unauthorized();
+        }
+
+        // wie Jellyfins PlaylistManager: das Objekt aus dem Speicher der Bibliothek aendern
+        var user = PerfTiming.Db(() => _users.GetUserById(me.Value));
+        if (user is null || PerfTiming.Db(() => _library.GetItemById(id)) is not Playlist playlist)
+        {
+            return NotFound();
+        }
+
+        await PlaylistEntryGate.WaitAsync(HttpContext.RequestAborted).ConfigureAwait(false);
+        try
+        {
+            var visible = PerfTiming.Db(() => playlist.GetManageableItems().Where(t => t.Item2.IsVisible(user)).Select(t => t.Item1).ToList());
+            if (!Guid.TryParse(body.ItemId, out var itemId) || body.From < 0 || body.From >= visible.Count || visible[body.From].ItemId != itemId)
+            {
+                return Conflict();   // die Liste hat sich inzwischen geaendert
+            }
+
+            var entry = visible[body.From];
+            var all = playlist.LinkedChildren.ToList();
+            all.RemoveAll(c => ReferenceEquals(c, entry));
+            visible.RemoveAt(body.From);
+            if (body.To is { } to)
+            {
+                to = Math.Max(to, 0);
+                var next = to < visible.Count ? all.FindIndex(c => ReferenceEquals(c, visible[to])) : -1;
+                all.Insert(next < 0 ? all.Count : next, entry);
+            }
+
+            playlist.LinkedChildren = all.ToArray();
+            await playlist.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
+            if (playlist.IsFile)
+            {
+                _playlists.SavePlaylistFile(playlist);
+            }
+
+            return NoContent();
+        }
+        finally
+        {
+            PlaylistEntryGate.Release();
+        }
     }
 
     /// <summary>Sets the description of a playlist (owner or editor).</summary>
@@ -1359,6 +1418,12 @@ public class MusicLookController : ControllerBase
         return File(stream, isText ? contentType + "; charset=utf-8" : contentType);
     }
 }
+
+/// <summary>Moves or removes one playlist entry.</summary>
+/// <param name="ItemId">Track id expected at the position (protects against a list that has changed meanwhile).</param>
+/// <param name="From">Position of the entry among the tracks the user can see.</param>
+/// <param name="To">New position after the move, null removes the entry.</param>
+public sealed record PlaylistEntryRequest(string? ItemId, int From, int? To);
 
 /// <summary>Request body for the playlist description.</summary>
 /// <param name="Description">The new description (empty removes it).</param>

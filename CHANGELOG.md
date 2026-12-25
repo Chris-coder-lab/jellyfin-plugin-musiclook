@@ -1,5 +1,14 @@
 # Änderungen
 
+## 3.3.1.0
+Playlists mit doppelten Titeln spielen richtig, und beim Verschieben siehst du, wo der Titel landet.
+
+- **Behoben: falscher Titel nach dem Antippen.** Stand ein Titel doppelt in der Playlist, spielte Jellyfin alles dahinter verschoben ab, oder es startete gar nichts.
+- **Behoben: Markierung.** Steht derselbe Titel mehrmals in der Playlist, ist nur noch die Zeile grün, die wirklich läuft.
+- **Behoben: Bearbeiten mit doppelten Titeln.** Verschieben trifft das gewählte Exemplar, und Entfernen löscht nicht mehr beide. Auch mehrere schnelle Verschiebungen hintereinander stimmen jetzt.
+- **Neu: Vorschau beim Verschieben.** Die Zeile folgt dem Finger oder der Maus, die anderen rücken beiseite, und ein Rahmen zeigt, wo der Titel landet.
+- **Für Entwickler:** Neuer Endpunkt `POST MusicLook/Playlist/{id}/Entry` (Verschieben oder Entfernen nach Position) mit denselben Rechten wie bei Jellyfin.
+
 ## 3.3.0.0
 Playlists sind sofort bedienbar, und auf dem Tablet springt die Ansicht beim Laden nicht mehr um.
 
