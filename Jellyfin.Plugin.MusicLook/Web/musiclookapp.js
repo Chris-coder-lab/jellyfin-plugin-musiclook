@@ -1004,7 +1004,7 @@
   (function () {
     var extra = {
       de: {
-        logTitle: 'Protokoll', logMenu: 'Protokoll (Fehlersuche)', perfMenu: 'Leistung', impMenu: 'Musik importieren', impLoadFail: 'Der Import konnte nicht geladen werden. Lade die Seite neu.', perfLoadFail: 'Die Leistungsansicht konnte nicht geladen werden. Lade die Seite neu.',
+        logTitle: 'Protokoll', logMenu: 'Protokoll (Fehlersuche)', perfMenu: 'Leistung', impMenu: 'Musik importieren', partFail: 'Dieser Teil konnte nicht geladen werden. Prüfe die Verbindung und versuche es noch einmal.', impLoadFail: 'Der Import konnte nicht geladen werden. Lade die Seite neu.', perfLoadFail: 'Die Leistungsansicht konnte nicht geladen werden. Lade die Seite neu.',
         logIntro: 'Hier werden technische Ereignisse aufgezeichnet (Abspielen, Weiter hören, Verbindung, Fehler), damit sich Probleme nachvollziehen lassen. Gespeichert wird nur für dein Konto in deinen Anzeige-Einstellungen auf dem Jellyfin-Server, höchstens 400 Zeilen und 14 Tage. Passwörter, Zugangsschlüssel und Server-Adressen werden nie gespeichert. Andere Benutzer sehen dein Protokoll nicht; wer den Server verwaltet, hat technisch wie bei allen Einstellungen Zugriff auf die Daten.',
         logOn: 'Aufzeichnen: an', logOff: 'Aufzeichnen: aus', logRefresh: 'Aktualisieren', logCopy: 'Kopieren', logClear: 'Löschen',
         logCopied: 'Protokoll kopiert', logCleared: 'Protokoll gelöscht', logEmpty: 'Noch keine Einträge.', logBusy: 'Lade …', logLoadFailed: 'Das gespeicherte Protokoll konnte nicht gelesen werden. Angezeigt werden nur die Einträge dieser Sitzung.',
@@ -1013,7 +1013,7 @@
         logRecoverHint: 'Hängt ein Titel? „Wiedergabe zurücksetzen“ stoppt die Sitzung dieses Geräts; „Weiter-hören-Stand löschen“ entfernt den gemerkten Titel.'
       },
       en: {
-        logTitle: 'Log', logMenu: 'Log (troubleshooting)', perfMenu: 'Performance', impMenu: 'Import music', impLoadFail: 'The import could not be loaded. Reload the page.', perfLoadFail: 'Could not load the performance view. Reload the page.',
+        logTitle: 'Log', logMenu: 'Log (troubleshooting)', perfMenu: 'Performance', impMenu: 'Import music', partFail: 'This part could not be loaded. Check the connection and try again.', impLoadFail: 'The import could not be loaded. Reload the page.', perfLoadFail: 'Could not load the performance view. Reload the page.',
         logIntro: 'Technical events (playback, resume, connection, errors) are recorded here so problems can be traced. They are stored only for your account, in your display preferences on the Jellyfin server, at most 400 lines and 14 days. Passwords, access keys and server addresses are never stored. Other users cannot see your log; whoever administers the server can technically access the data, as with all settings.',
         logOn: 'Recording: on', logOff: 'Recording: off', logRefresh: 'Refresh', logCopy: 'Copy', logClear: 'Delete',
         logCopied: 'Log copied', logCleared: 'Log deleted', logEmpty: 'No entries yet.', logBusy: 'Loading …', logLoadFailed: 'The saved log could not be read. Only this session’s entries are shown.',
@@ -1474,151 +1474,6 @@
     };
   })();
   if (typeof module !== 'undefined' && module.exports) module.exports = MLOff;
-  /* ---------- Audio-DSP: Rauschunterdrückung und De-Esser (läuft im Browser des Hörers, nicht auf dem Server) ---------- */
-  // mode 'denoise': spektrale Rauschunterdrückung (STFT, adaptive Rauschschätzung, Gewinn nach "decision-directed" Wiener-Regel)
-  // mode 'deess'  : Split-Band-De-Esser (Linkwitz-Riley 4. Ordnung bei 5,5 kHz; nur das Höhenband wird abgesenkt, wenn es überwiegt)
-  // process(inputs, outputs, n): inputs/outputs sind Listen von Float32Array-Kanälen (wie bei einem AudioWorklet).
-  function MLDspCreate(sr, mode) {
-    var PI2 = 2 * Math.PI;
-
-    function biquadCoef(type, fc, q) {
-      var w0 = PI2 * fc / sr, c = Math.cos(w0), s = Math.sin(w0), al = s / (2 * q), a0 = 1 + al, b0, b1, b2;
-      if (type === 'lp') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; } else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
-      return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: (-2 * c) / a0, a2: (1 - al) / a0 };
-    }
-
-    /* ---- De-Esser ---- */
-    function makeDeess() {
-      var q = 0.70710678, lp = biquadCoef('lp', 5500, q), hp = biquadCoef('hp', 5500, q);
-      var THR = 0.28;          // Anteil der Höhen-Leistung an der Gesamtleistung, ab dem abgesenkt wird
-      var EXP = 0.375;         // entspricht Verhältnis 4:1
-      var GMIN = 0.35;         // höchstens etwa -9 dB
-      var aTot = 1 - Math.exp(-1 / (0.15 * sr)), aAtk = 1 - Math.exp(-1 / (0.001 * sr)), aRel = 1 - Math.exp(-1 / (0.03 * sr));
-      var gAtk = 1 - Math.exp(-1 / (0.0007 * sr)), gRel = 1 - Math.exp(-1 / (0.04 * sr));
-      var st = [new Float64Array(8), new Float64Array(8)];   // je Kanal: lp1, lp2, hp1, hp2 (z1, z2)
-      var pTot = 0, pHF = 0, g = 1, lo = [0, 0], hi = [0, 0];
-      return function (inp, out, n) {
-        var nch = Math.min(inp.length, out.length, 2);
-        if (!nch) return;
-        for (var i = 0; i < n; i++) {
-          var xx = 0, hh = 0;
-          for (var c = 0; c < nch; c++) {
-            var z = st[c], x = inp[c][i], y;
-            y = lp.b0 * x + z[0]; z[0] = lp.b1 * x - lp.a1 * y + z[1]; z[1] = lp.b2 * x - lp.a2 * y;
-            var l = y;
-            y = lp.b0 * l + z[2]; z[2] = lp.b1 * l - lp.a1 * y + z[3]; z[3] = lp.b2 * l - lp.a2 * y;
-            lo[c] = y;
-            y = hp.b0 * x + z[4]; z[4] = hp.b1 * x - hp.a1 * y + z[5]; z[5] = hp.b2 * x - hp.a2 * y;
-            var h = y;
-            y = hp.b0 * h + z[6]; z[6] = hp.b1 * h - hp.a1 * y + z[7]; z[7] = hp.b2 * h - hp.a2 * y;
-            hi[c] = y;
-            xx += x * x; hh += y * y;
-          }
-          xx /= nch; hh /= nch;
-          pTot += aTot * (xx - pTot);
-          pHF += (hh > pHF ? aAtk : aRel) * (hh - pHF);
-          var tgt = 1;
-          if (pTot > 1e-7) {
-            var frac = pHF / pTot;
-            if (frac > THR) { tgt = Math.pow(THR / frac, EXP); if (tgt < GMIN) tgt = GMIN; }
-          }
-          g += (tgt < g ? gAtk : gRel) * (tgt - g);
-          for (var c2 = 0; c2 < nch; c2++) out[c2][i] = lo[c2] + g * hi[c2];
-        }
-        for (var c3 = nch; c3 < out.length; c3++) out[c3].set(out[0].subarray(0, n));
-      };
-    }
-
-    /* ---- Rauschunterdrückung ---- */
-    function makeDenoise() {
-      var N = 1024, H = 512, K = N / 2 + 1;
-      var win = new Float64Array(N), cosT = new Float64Array(N / 2), sinT = new Float64Array(N / 2), rev = new Uint16Array(N);
-      var i, bits = 10;
-      for (i = 0; i < N; i++) win[i] = Math.sqrt(0.5 - 0.5 * Math.cos(PI2 * i / N));
-      for (i = 0; i < N / 2; i++) { cosT[i] = Math.cos(PI2 * i / N); sinT[i] = Math.sin(PI2 * i / N); }
-      for (i = 0; i < N; i++) { var r = 0, v = i; for (var b = 0; b < bits; b++) { r = (r << 1) | (v & 1); v >>= 1; } rev[i] = r; }
-      var re = new Float64Array(N), im = new Float64Array(N);
-      function fft() {
-        var a, j, k, size, half, step, tr, ti, wr, wi;
-        for (a = 0; a < N; a++) { j = rev[a]; if (j > a) { tr = re[a]; re[a] = re[j]; re[j] = tr; tr = im[a]; im[a] = im[j]; im[j] = tr; } }
-        for (size = 2; size <= N; size <<= 1) {
-          half = size >> 1; step = N / size;
-          for (a = 0; a < N; a += size) {
-            for (j = 0, k = 0; j < half; j++, k += step) {
-              wr = cosT[k]; wi = -sinT[k];
-              var p = a + j, q2 = p + half;
-              tr = re[q2] * wr - im[q2] * wi; ti = re[q2] * wi + im[q2] * wr;
-              re[q2] = re[p] - tr; im[q2] = im[p] - ti; re[p] += tr; im[p] += ti;
-            }
-          }
-        }
-      }
-      var A_PS = 0.6;                                  // Glättung der Leistung
-      var RISE = Math.pow(10, 3 / 10 / (sr / H));      // Rauschschätzung darf mit ca. 3 dB/s ansteigen
-      var BIAS = 1.5;                                  // Ausgleich: das Minimum unterschätzt das mittlere Rauschen
-      var DD = 0.92, GMIN = 0.25;                      // Entscheidungsgesteuerte Glättung, höchstens ca. -12 dB
-      var chans = [];
-      function mk() {
-        return {
-          x: new Float32Array(N), acc: new Float32Array(N), wp: 0, hop: 0, first: true,
-          ps: new Float64Array(K), nz: new Float64Array(K), a2: new Float64Array(K), g: new Float64Array(K), gs: new Float64Array(K)
-        };
-      }
-      function frame(s) {
-        var k, p, idx = s.wp;
-        for (var a = 0; a < N; a++) { re[a] = s.x[idx] * win[a]; im[a] = 0; if (++idx === N) idx = 0; }
-        fft();
-        for (k = 0; k < K; k++) {
-          p = re[k] * re[k] + im[k] * im[k];
-          if (s.first) { s.ps[k] = p; s.nz[k] = Math.max(p, 1e-9); s.a2[k] = 0; }
-          else {
-            s.ps[k] = A_PS * s.ps[k] + (1 - A_PS) * p;
-            var nz = s.nz[k], ps = s.ps[k];
-            if (ps < nz) nz += 0.2 * (ps - nz); else nz = Math.min(ps, nz * RISE);
-            s.nz[k] = nz = Math.max(nz, 1e-9);
-          }
-          var nT = s.nz[k] * BIAS, gam = p / nT, xi = DD * s.a2[k] / nT + (1 - DD) * Math.max(gam - 1, 0);
-          var gk = xi / (1 + xi);
-          if (gk < GMIN) gk = GMIN;
-          s.g[k] = gk;
-          s.a2[k] = gk * gk * p;
-        }
-        s.first = false;
-        // Gewinn glätten: über die Frequenz (3 Punkte) und in der Zeit (schnell hoch, langsamer runter)
-        for (k = 0; k < K; k++) {
-          var l = k > 0 ? s.g[k - 1] : s.g[k], rr = k < K - 1 ? s.g[k + 1] : s.g[k];
-          var sm = 0.25 * l + 0.5 * s.g[k] + 0.25 * rr;
-          s.gs[k] += (sm > s.gs[k] ? 0.7 : 0.35) * (sm - s.gs[k]);
-        }
-        for (k = 0; k < K; k++) { re[k] *= s.gs[k]; im[k] *= s.gs[k]; }
-        for (k = 1; k < N / 2; k++) { re[N - k] = re[k]; im[N - k] = -im[k]; }
-        // Rücktransformation (Konjugations-Trick)
-        for (k = 0; k < N; k++) im[k] = -im[k];
-        fft();
-        idx = s.wp;
-        for (var b2 = 0; b2 < N; b2++) { s.acc[idx] += re[b2] / N * win[b2]; if (++idx === N) idx = 0; }
-      }
-      return function (inp, out, n) {
-        var nch = Math.min(inp.length, out.length, 2);
-        if (!nch) return;
-        while (chans.length < nch) chans.push(mk());
-        for (var c = 0; c < nch; c++) {
-          var s = chans[c], xin = inp[c], xout = out[c];
-          for (var i2 = 0; i2 < n; i2++) {
-            xout[i2] = s.acc[s.wp];
-            s.acc[s.wp] = 0;
-            s.x[s.wp] = xin[i2];
-            if (++s.wp === N) s.wp = 0;
-            if (++s.hop === H) { s.hop = 0; frame(s); }
-          }
-        }
-        for (var c3 = nch; c3 < out.length; c3++) out[c3].set(out[0].subarray(0, n));
-      };
-    }
-
-    return { process: mode === 'deess' ? makeDeess() : makeDenoise() };
-  }
-  if (typeof module !== 'undefined' && module.exports) module.exports = MLDspCreate;
 
   /* ---------- Equalizer (laeuft im Browser per Web Audio, nicht auf dem Server) ---------- */
   var EQ = (function () {
@@ -1825,7 +1680,10 @@
       rig[flag] = true;
       function fallback() {
         if (typeof ctx.createScriptProcessor !== 'function') throw new Error('kein ScriptProcessor');
-        var sp = ctx.createScriptProcessor(2048, 2, 2), dsp = MLDspCreate(ctx.sampleRate, mode);
+        return part('eq').then(function (m) { return script(m.MLDspCreate); });
+      }
+      function script(create) {
+        var sp = ctx.createScriptProcessor(2048, 2, 2), dsp = create(ctx.sampleRate, mode);
         sp.onaudioprocess = function (e) {
           var ib = e.inputBuffer, ob = e.outputBuffer;
           var ins = [ib.getChannelData(0), ib.getChannelData(ib.numberOfChannels > 1 ? 1 : 0)];
@@ -1995,255 +1853,6 @@
       _rigs: rigs, _ensure: ensureRig
     };
   })();
-
-  /* ---------- Equalizer: Bedienung ---------- */
-  function openEqualizer() {
-    var applied = EQ.load(), draft = EQ.load(), committed = false;
-    var ui2 = makeSheet({
-      cls: 'ml-menu ml-eq', title: t('eqTitle'),
-      onClose: function () { if (!committed) EQ.revert(); }
-    });
-    var sheet = ui2.sheet;
-    var head = el('div', 'ml-menu-head');
-    head.appendChild(icon('equalizer'));
-    var txt = el('div', 'ml-menu-text');
-    txt.appendChild(el('div', 'ml-menu-title', t('eqTitle')));
-    head.appendChild(txt);
-    sheet.appendChild(head);
-
-    var okEngine = EQ.supported();
-    var note = el('div', 'ml-sheet-note ml-eq-note');
-    function setNote() {
-      var m = '';
-      if (!okEngine) m = EQ.isIOS() ? t('eqIOS') : t('eqUnsupported');
-      else if (typeof Player !== 'undefined' && Player.targetId && Player.targetId()) m = t('eqRemote');
-      else if (EQ.status().dspFailed) m = t('eqNoDsp');
-      else m = t('eqSub');
-      note.textContent = m;
-    }
-    setNote();
-    sheet.appendChild(note);
-
-    var body = el('div', 'ml-eq-body' + (okEngine ? '' : ' ml-eq-off'));
-    sheet.appendChild(body);
-
-    // Voreinstellungen
-    var chips = el('div', 'ml-eq-chips');
-    chips.setAttribute('role', 'group');
-    chips.setAttribute('aria-label', t('eqPresets'));
-    var chipBtns = {};
-    EQ.PRESETS.forEach(function (p) {
-      var b = btn('ml-eq-chip');
-      b.textContent = t('eq_' + p.id);
-      b.addEventListener('click', function () {
-        var keepLift = draft.lift;
-        draft = EQ.copy(p); draft.lift = keepLift;   // Voreinstellungen aendern die Lautheit nicht
-        syncAll();
-        changed();
-      });
-      chipBtns[p.id] = b;
-      chips.appendChild(b);
-    });
-    var customChip = el('span', 'ml-eq-chip ml-eq-custom', t('eq_custom'));
-    chips.appendChild(customChip);
-    body.appendChild(chips);
-
-    // Baender
-    var bandsBox = el('div', 'ml-eq-bands');
-    bandsBox.setAttribute('role', 'group');
-    var sliders = [];
-    function fmtDb(v) { return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(Math.abs(v % 1) ? 1 : 0).replace('.', LANG === 'de' ? ',' : '.'); }
-    EQ.BANDS.forEach(function (f, i) {
-      var col = el('div', 'ml-eq-band');
-      var val = el('div', 'ml-eq-val', '0');
-      var sl = el('div', 'ml-eq-slider');
-      sl.tabIndex = okEngine ? 0 : -1;
-      sl.setAttribute('role', 'slider');
-      sl.setAttribute('aria-orientation', 'vertical');
-      sl.setAttribute('aria-valuemin', String(-EQ.MAXDB));
-      sl.setAttribute('aria-valuemax', String(EQ.MAXDB));
-      sl.setAttribute('aria-label', EQ.BAND_LABEL[i] + ' Hz');
-      var rail = el('div', 'ml-eq-rail');
-      var fill = el('div', 'ml-eq-fill');
-      var knob = el('div', 'ml-eq-knob');
-      add(rail, fill, knob);
-      sl.appendChild(rail);
-      var lab = el('div', 'ml-eq-freq', EQ.BAND_LABEL[i]);
-      add(col, val, sl, lab);
-      bandsBox.appendChild(col);
-      var o = { sl: sl, val: val, fill: fill, knob: knob, i: i };
-      sliders.push(o);
-
-      function paintBand() {
-        var v = draft.bands[i], pct = (EQ.MAXDB - v) / (2 * EQ.MAXDB) * 100;
-        knob.style.top = pct + '%';
-        if (v >= 0) { fill.style.top = pct + '%'; fill.style.bottom = '50%'; } else { fill.style.top = '50%'; fill.style.bottom = (100 - pct) + '%'; }
-        val.textContent = fmtDb(v);
-        sl.setAttribute('aria-valuenow', String(v));
-        sl.setAttribute('aria-valuetext', fmtDb(v) + ' dB');
-        val.classList.toggle('ml-zero', v === 0);
-      }
-      o.paint = paintBand;
-      function fromPointer(e) {
-        var r = rail.getBoundingClientRect();
-        var y = Math.max(0, Math.min(r.height, e.clientY - r.top));
-        draft.bands[i] = EQ.clampBand(EQ.MAXDB - y / r.height * 2 * EQ.MAXDB);
-        paintBand();
-      }
-      var dragging = false;
-      sl.addEventListener('pointerdown', function (e) {
-        if (!okEngine || (e.button !== undefined && e.button > 0)) return;
-        dragging = true;
-        try { sl.setPointerCapture(e.pointerId); } catch (err) { /* ignorieren */ }
-        sl.classList.add('ml-drag');
-        fromPointer(e);
-        e.preventDefault();
-        sl.focus({ preventScroll: true });
-      });
-      sl.addEventListener('pointermove', function (e) { if (dragging) fromPointer(e); });
-      function release() {
-        if (!dragging) return;
-        dragging = false;
-        sl.classList.remove('ml-drag');
-        syncChips();
-        changed();   // erst nach dem Loslassen wird die Aenderung hoerbar
-      }
-      sl.addEventListener('pointerup', release);
-      sl.addEventListener('pointercancel', release);
-      sl.addEventListener('lostpointercapture', release);
-      sl.addEventListener('dblclick', function () { if (!okEngine) return; draft.bands[i] = 0; paintBand(); syncChips(); changed(); });
-      var keyTimer = null;
-      sl.addEventListener('keydown', function (e) {
-        if (!okEngine) return;
-        var d = 0, step = e.shiftKey ? 3 : 0.5;
-        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') d = step;
-        else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') d = -step;
-        else if (e.key === 'PageUp') d = 3; else if (e.key === 'PageDown') d = -3;
-        else if (e.key === 'Home') { draft.bands[i] = EQ.MAXDB; d = 0; paintBand(); }
-        else if (e.key === 'End') { draft.bands[i] = -EQ.MAXDB; d = 0; paintBand(); }
-        else return;
-        e.preventDefault();
-        if (d) draft.bands[i] = EQ.clampBand(draft.bands[i] + d);
-        paintBand(); syncChips();
-        clearTimeout(keyTimer);
-        keyTimer = setTimeout(changed, 350);
-      });
-    });
-    body.appendChild(bandsBox);
-
-    // Schalter
-    function makeSwitch(key, titleKey, subKey) {
-      var row = btn('ml-eq-switch');
-      row.setAttribute('role', 'switch');
-      var tx = el('div', 'ml-eq-switch-text');
-      tx.appendChild(el('div', 'ml-eq-switch-title', t(titleKey)));
-      tx.appendChild(el('div', 'ml-eq-switch-sub', t(subKey)));
-      var knobWrap = el('span', 'ml-eq-toggle');
-      knobWrap.appendChild(el('span', 'ml-eq-toggle-dot'));
-      add(row, tx, knobWrap);
-      row.addEventListener('click', function () {
-        if (!okEngine) return;
-        draft[key] = !draft[key];
-        paintSwitch();
-        syncChips();
-        changed();
-      });
-      function paintSwitch() {
-        row.setAttribute('aria-checked', draft[key] ? 'true' : 'false');
-        row.classList.toggle('ml-on', !!draft[key]);
-      }
-      row._paint = paintSwitch;
-      body.appendChild(row);
-      return row;
-    }
-    var swDeess = makeSwitch('deess', 'eqDeess', 'eqDeessSub');
-    var swDenoise = makeSwitch('denoise', 'eqDenoise', 'eqDenoiseSub');
-
-    // Lautheit anheben (Aus / +4 dB wie Spotify / +7 dB laut)
-    var liftBox = el('div', 'ml-eq-lift');
-    liftBox.appendChild(el('div', 'ml-eq-switch-title', t('eqLift')));
-    liftBox.appendChild(el('div', 'ml-eq-switch-sub', t('eqLiftSub')));
-    var liftRow = el('div', 'ml-eq-chips');
-    liftRow.setAttribute('role', 'group');
-    liftRow.setAttribute('aria-label', t('eqLift'));
-    var liftBtns = [[0, 'eqLiftOff'], [4, 'eqLift4'], [7, 'eqLift7']].map(function (o) {
-      var b = btn('ml-eq-chip'); b.textContent = t(o[1]); b.dataset.lift = o[0];
-      b.addEventListener('click', function () { if (!okEngine) return; draft.lift = o[0]; paintLift(); changed(); });
-      liftRow.appendChild(b);
-      return b;
-    });
-    function paintLift() {
-      liftBtns.forEach(function (b) { var on = +b.dataset.lift === (draft.lift || 0); b.classList.toggle('ml-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
-    }
-    liftBox.appendChild(liftRow);
-    body.appendChild(liftBox);
-
-    // Luecken ueberspringen (Stille am Anfang/Ende der Titel); wirkt sofort und gilt fuer dieses Geraet
-    var gapRow = btn('ml-eq-switch ml-gap-switch');
-    gapRow.setAttribute('role', 'switch');
-    var gapTx = el('div', 'ml-eq-switch-text');
-    gapTx.appendChild(el('div', 'ml-eq-switch-title', t('gapTitle')));
-    var gapSub = el('div', 'ml-eq-switch-sub', t('gapSub'));
-    gapTx.appendChild(gapSub);
-    var gapKnob = el('span', 'ml-eq-toggle');
-    gapKnob.appendChild(el('span', 'ml-eq-toggle-dot'));
-    add(gapRow, gapTx, gapKnob);
-    function paintGap() { gapRow.setAttribute('aria-checked', Gapskip.on() ? 'true' : 'false'); gapRow.classList.toggle('ml-on', Gapskip.on()); }
-    gapRow.addEventListener('click', function () { Gapskip.set(!Gapskip.on()); paintGap(); });
-    paintGap();
-    body.appendChild(gapRow);
-    Gapskip.status().then(function (n) { gapSub.textContent = t('gapSub') + ' ' + (n == null ? t('gapNoServer') : t('gapMeasured', n)); });
-
-    // Aktionen
-    var actions = el('div', 'ml-eq-actions');
-    var bReset = btn('ml-eq-btn ml-eq-reset'); bReset.textContent = t('eqReset');
-    var bCancel = btn('ml-eq-btn ml-eq-cancel'); bCancel.textContent = t('cancel');
-    var bApply = btn('ml-eq-btn ml-eq-apply'); bApply.textContent = t('eqApply');
-    add(actions, bReset, el('span', 'ml-eq-spacer'), bCancel, bApply);
-    sheet.appendChild(actions);
-
-    function syncChips() {
-      var id = EQ.presetOf(draft);
-      Object.keys(chipBtns).forEach(function (k) {
-        chipBtns[k].classList.toggle('ml-on', k === id);
-        chipBtns[k].setAttribute('aria-pressed', k === id ? 'true' : 'false');
-      });
-      customChip.hidden = id !== 'custom';
-    }
-    function syncAll() {
-      sliders.forEach(function (o) { o.paint(); });
-      swDeess._paint(); swDenoise._paint();
-      paintLift();
-      syncChips();
-    }
-    function changed() {
-      draft = EQ.copy(draft);
-      if (okEngine) EQ.setLive(draft);
-      var dirty = !EQ.same(draft, applied);
-      bApply.disabled = !dirty;
-      bApply.classList.toggle('ml-disabled', !dirty);
-      setNote();
-    }
-    bReset.addEventListener('click', function () {
-      if (!okEngine) return;
-      draft = EQ.flat();
-      syncAll();
-      changed();
-    });
-    bCancel.addEventListener('click', function () { ui2.close(); });
-    bApply.addEventListener('click', function () {
-      if (!okEngine || EQ.same(draft, applied)) { ui2.close(); return; }
-      EQ.commit(draft);
-      committed = true;
-      toast(t('eqApplied'));
-      ui2.close();
-    });
-    if (!okEngine) { bReset.disabled = true; bApply.disabled = true; bApply.classList.add('ml-disabled'); }
-    syncAll();
-    changed();
-    // changed() hat bei unveraenderten Werten nichts zu tun; sicherheitshalber Live-Zustand = gespeicherter Zustand
-    if (okEngine) EQ.setLive(draft);
-  }
 
   /* ---------- QR-Code (lokal erzeugt, ohne Anfrage ins Netz) ----------
      Byte-Modus, Fehlerkorrektur L oder M, Version 1-40. Gibt eine Matrix aus true/false zurueck bzw. ein SVG. */
@@ -2699,6 +2308,26 @@
     return tracks.map(function (x, i) { return { x: x, i: i }; })
       .sort(function (a, b) { return at(b.x) - at(a.x) || added(b.x) - added(a.x) || a.i - b.i; })
       .map(function (w) { return w.x; });
+  }
+  // Die obersten Lieblingssongs: zuletzt geherzte (Zeitpunkt vom Server), danach nach Hinzufuege-Datum -> { tracks, total } oder null
+  function firstLiked(libIds) {
+    var scope = libIds && libIds.length ? libIds : [null];
+    return call('GET', 'MusicLook/Liked').then(function (times) {
+      times = times || {};
+      var top = Object.keys(times).sort(function (a, b) { return times[b] - times[a]; }).slice(0, FIRST_TRACKS);
+      var base = { IsFavorite: true, IncludeItemTypes: 'Audio,AudioBook', Recursive: true, Fields: 'ParentId,DateCreated' };
+      function one(id, extra) { return getItems(Object.assign({}, base, id ? { ParentId: id } : {}, extra)); }
+      return Promise.all([
+        Promise.all(scope.map(function (id) { return one(id, { SortBy: 'DateCreated,SortName', SortOrder: 'Descending,Ascending', Limit: FIRST_TRACKS }); })),
+        top.length ? Promise.all(scope.map(function (id) { return one(id, { Ids: top.join(',') }); })) : []
+      ]).then(function (r) {
+        var total = 0, seen = {}, all = [];
+        r[0].forEach(function (x) { total += x.total; });
+        r[1].concat(r[0]).forEach(function (x) { x.items.forEach(function (it) { if (!seen[nid(it.Id)]) { seen[nid(it.Id)] = 1; all.push(it); } }); });
+        var list = likedOrder(all, times).slice(0, FIRST_TRACKS);
+        return list.length && total > list.length ? { tracks: list, total: total } : null;
+      });
+    }).then(null, function () { return null; });
   }
   function loadLikedTracks(libIds) {
     var times = call('GET', 'MusicLook/Liked').then(function (r) { return r || {}; }, function () { return {}; });
@@ -3888,441 +3517,6 @@
     }
     function has(id) { return !!(ix && ix.byId[nid(id)]); }
     return { has: has, load: load, similar: similar, label: labelOf, artistSeeds: artistSeeds, core: TasteCore, ready: function () { return !!ix; } };
-  })();
-  /* ---------- Spotify-Import: Titelliste lesen und mit der Bibliothek abgleichen ----------
-     Reiner Rechenteil ohne Oberflaeche: Spotify-Seite/CSV/Text -> Titelliste, Abgleich mit den Titeln der Jellyfin-Bibliothek
-     (Titel + Kuenstler, tolerant bei "Remastered", "feat." und Klammern), Tabelle fuer Excel. */
-  var SPCore = (function () {
-    function fold(s) {
-      var x = String(s == null ? '' : s);
-      try { x = x.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) { /* ohne normalize */ }
-      // Apostrophe fallen weg ("Don't" = "Dont", "D'Angelo" = "Dangelo"), damit Schreibweisen der Bibliothek trotzdem passen
-      return x.toLowerCase().replace(/[’‘ʼ'`´]/g, '').replace(/ /g, ' ');
-    }
-    function words(s) { return fold(s).replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
-    var VERS = /(remaster|version|live|edit|mix|radio|single|mono|stereo|deluxe|bonus|acoustic|demo|explicit|clean|anniversary|\b(19|20)\d\d\b)/;
-    // Kern des Titels: ohne Klammern, ohne "- Remastered 2011", ohne "feat. ..."
-    function coreTitle(s) {
-      var raw = fold(s).replace(/&/g, ' and ');
-      var x = raw.replace(/\s*[(\[][^)\]]*[)\]]/g, ' ');
-      var parts = x.split(/\s+[-–—]\s+/);
-      if (parts.length > 1) {
-        var keep = [parts[0]];
-        for (var i = 1; i < parts.length; i++) if (!VERS.test(parts[i])) keep.push(parts[i]);
-        x = keep.join(' ');
-      }
-      x = x.replace(/\b(feat|ft|featuring)\b\.?.*$/, ' ');
-      x = x.replace(/\bpt\.?(?=\s|\d)/g, 'part').replace(/\bvol\.?(?=\s|\d)/g, 'volume');
-      x = x.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-      return x || words(s);
-    }
-    function artistList(v) {
-      var arr = Array.isArray(v) ? v : [v];
-      var out = [], seen = {};
-      arr.forEach(function (a) {
-        fold(a).replace(/&/g, ',').split(/\s*(?:,|;|\/|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b|\bx\b|\band\b)\s*/).forEach(function (p) {
-          var w = p.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-          if (w && !seen[w]) { seen[w] = 1; out.push(w); }
-        });
-      });
-      return out;
-    }
-    function lev(a, b) {
-      if (a === b) return 0;
-      var n = a.length, m = b.length;
-      if (!n) return m;
-      if (!m) return n;
-      var prev = [], cur = [], i, j;
-      for (j = 0; j <= m; j++) prev[j] = j;
-      for (i = 1; i <= n; i++) {
-        cur[0] = i;
-        for (j = 1; j <= m; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1));
-        var t = prev; prev = cur; cur = t;
-      }
-      return prev[m];
-    }
-    function titleSim(a, b) {
-      if (!a || !b) return 0;
-      if (a === b) return 1;
-      var ratio = 1 - lev(a, b) / Math.max(a.length, b.length);
-      // gleiche Woerter in anderer Reihenfolge / ein Titel steht im anderen
-      var ta = a.split(' '), tb = b.split(' '), set = {}, common = 0;
-      tb.forEach(function (w) { set[w] = 1; });
-      ta.forEach(function (w) { if (set[w]) common++; });
-      var dice = 2 * common / (ta.length + tb.length);
-      return Math.max(ratio, dice >= 1 ? 0.97 : dice * 0.9);
-    }
-    function artistScore(sp, lib) {
-      if (!sp.length) return 0.5;
-      if (!lib.length) return 0.2;
-      var best = 0;
-      sp.forEach(function (a) {
-        lib.forEach(function (b) {
-          var s = 0;
-          if (a === b) s = 1;
-          else if (a.length >= 4 && b.length >= 4 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0)) s = 0.8;
-          else if (a.length >= 5 && b.length >= 5 && 1 - lev(a, b) / Math.max(a.length, b.length) >= 0.85) s = 0.8;
-          if (s > best) best = s;
-        });
-      });
-      return best;
-    }
-
-    /* ---------- Spotify-Seite -> { name, description, cover, tracks } ---------- */
-    function tryParse(s) {
-      if (s == null) return null;
-      var str = String(s).trim();
-      if (!str) return null;
-      var tries = [function () { return str; }, function () { return decodeURIComponent(str); }, function () { return atob(str); }];
-      for (var i = 0; i < tries.length; i++) {
-        try { var o = JSON.parse(tries[i]()); if (o && typeof o === 'object') return o; } catch (e) { /* naechster Versuch */ }
-      }
-      return null;
-    }
-    function isTrackObj(o) {
-      if (!o || typeof o !== 'object') return false;
-      var x = o.track && typeof o.track === 'object' ? o.track : o.item && typeof o.item === 'object' ? o.item : o;
-      if (typeof x.title === 'string' && (typeof x.subtitle === 'string' || Array.isArray(x.artists))) return true;
-      return typeof x.name === 'string' && Array.isArray(x.artists);
-    }
-    function findTracks(doc) {
-      var best = null;
-      (function walk(node, path, depth) {
-        if (!node || typeof node !== 'object' || depth > 14) return;
-        if (Array.isArray(node)) {
-          if (node.length && node.slice(0, 3).every(isTrackObj) && (!best || node.length > best.arr.length)) {
-            // Besitzer: der naechste uebergeordnete Eintrag mit Namen (die Playlist selbst)
-            var owner = null;
-            for (var i = path.length - 1; i >= 0 && !owner; i--) if (typeof path[i].name === 'string' || typeof path[i].title === 'string') owner = path[i];
-            best = { arr: node, owner: owner || path[path.length - 1] || null };
-          }
-          node.forEach(function (c) { walk(c, path, depth + 1); });
-          return;
-        }
-        var np = path.concat([node]);
-        Object.keys(node).forEach(function (k) { walk(node[k], np, depth + 1); });
-      })(doc, [], 0);
-      return best;
-    }
-    // Bilder des Besitzers, der Kuenstler usw. gehoeren nicht zum Cover (sonst wird oft das Profilbild die "groesste" Grafik)
-    var NOT_COVER = /^(trackList|tracks|owner|ownerV2|owners|author|authors|creator|creators|user|users|avatar|avatars|profile|artists|artist|contributors|collaborators|related|recommendations)$/i;
-    function bestImage(o) {
-      var cands = [];
-      (function walk(n, depth) {
-        if (!n || typeof n !== 'object' || depth > 6) return;
-        if (Array.isArray(n)) { if (n.length && isTrackObj(n[0])) return; n.forEach(function (c) { walk(c, depth + 1); }); return; }
-        if (typeof n.url === 'string' && /^https?:/.test(n.url)) cands.push({ url: n.url, w: +n.width || +n.maxWidth || 0 });
-        Object.keys(n).forEach(function (k) { if (!NOT_COVER.test(k)) walk(n[k], depth + 1); });
-      })(o, 0);
-      cands.sort(function (a, b) { return b.w - a.w; });
-      try {
-        ML.dlog('Spotify-Cover: ' + cands.length + ' Bilder in den Playlist-Daten' + cands.slice(0, 4).map(function (c) { var h = '?'; try { h = new URL(c.url).host; } catch (e) { /* ? */ } return ' [' + c.w + ' px, ' + h + ', …' + c.url.slice(-8) + ']'; }).join(''));
-      } catch (e) { /* nur Protokoll */ }
-      return cands.length ? cands[0].url : '';
-    }
-    function clean(s) { return String(s == null ? '' : s).replace(/ /g, ' ').replace(/\s+/g, ' ').trim(); }
-    function trackFrom(o) {
-      var x = o.track && typeof o.track === 'object' ? o.track : o.item && typeof o.item === 'object' ? o.item : o;
-      var title = clean(x.title != null ? x.title : x.name);
-      var artist = typeof x.subtitle === 'string' ? clean(x.subtitle) : (x.artists || []).map(function (a) { return clean(a && a.name != null ? a.name : a); }).filter(Boolean).join(', ');
-      var dur = +x.duration || +x.duration_ms || +x.durationMs || 0;
-      var album = x.album && x.album.name ? clean(x.album.name) : '';
-      return { title: title, artist: artist, album: album, dur: dur > 1000 ? dur / 1000 : dur, uri: x.uri || '' };
-    }
-    function dateOf(o) {
-      var d = o && o.releaseDate;
-      var m = /^\d{4}(-\d{2}-\d{2})?/.exec(String((d && d.isoString) || (typeof d === 'string' ? d : '')));
-      return m ? m[0] : '';
-    }
-    // resp: Antwort des Plugins { scripts: [...], meta: { 'og:title': ..., 'og:image': ... } }
-    function parseSpotify(resp) {
-      var meta = (resp && resp.meta) || {};
-      var found = null;
-      ((resp && resp.scripts) || []).forEach(function (s) {
-        var doc = tryParse(s);
-        if (!doc) return;
-        var f = findTracks(doc);
-        if (f && (!found || f.arr.length > found.arr.length)) found = f;
-      });
-      if (!found) return null;
-      var owner = found.owner || {};
-      var tracks = found.arr.map(trackFrom).filter(function (t) { return t.title; });
-      var name = clean(owner.name || owner.title || '');
-      if (!name) name = clean(String(meta['og:title'] || '').replace(/\s*[|–-]\s*Spotify\s*$/i, ''));
-      var desc = typeof owner.description === 'string' ? clean(owner.description.replace(/<[^>]*>/g, ' ')) : '';
-      var cover = bestImage(owner) || meta['og:image'] || '';
-      var artist = typeof owner.subtitle === 'string' ? clean(owner.subtitle) : '';
-      return { name: name, description: desc, cover: cover, tracks: tracks, artist: artist, date: dateOf(owner) };
-    }
-    function playlistId(text) {
-      var m = /playlist[\/:]([A-Za-z0-9]{22})/.exec(String(text || ''));
-      return m ? m[1] : '';
-    }
-
-    /* ---------- Text / CSV -> Titel ---------- */
-    function parseCsvRows(text) {
-      var rows = [], row = [], cell = '', q = false, i, c;
-      var sep = (function () {
-        var first = String(text).split(/\r?\n/)[0] || '';
-        var n = { ',': 0, ';': 0, '\t': 0 };
-        first.replace(/[,;\t]/g, function (ch) { n[ch]++; return ch; });
-        return n[';'] > n[','] && n[';'] >= n['\t'] ? ';' : n['\t'] > n[','] ? '\t' : ',';
-      })();
-      text = String(text).replace(/^﻿/, '');
-      for (i = 0; i < text.length; i++) {
-        c = text.charAt(i);
-        if (q) {
-          if (c === '"') { if (text.charAt(i + 1) === '"') { cell += '"'; i++; } else q = false; } else cell += c;
-        } else if (c === '"') q = true;
-        else if (c === sep) { row.push(cell); cell = ''; }
-        else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
-        else if (c !== '\r') cell += c;
-      }
-      if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
-      return rows.filter(function (r) { return r.some(function (x) { return String(x).trim(); }); });
-    }
-    function colIndex(head, names) {
-      var hs = head.map(function (h) { return fold(h).replace(/[^a-z0-9]+/g, ' ').trim(); });
-      for (var j = 0; j < names.length; j++) {
-        for (var i = 0; i < hs.length; i++) if (hs[i] === names[j]) return i;
-        for (i = 0; i < hs.length; i++) if (hs[i].indexOf(names[j] + ' ') === 0) return i;
-      }
-      return -1;
-    }
-    /* ---------- M3U / M3U8 (Playlist-Datei anderer Player) ---------- */
-    // "#EXTINF:215,Kuenstler - Titel" und/oder nur Dateipfade ("…/01 - Kuenstler - Titel.mp3"). Richtung ist nicht sicher -> swap
-    function parseM3U(text) {
-      var tracks = [], pending = null;
-      String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach(function (line) {
-        line = line.trim();
-        if (!line) return;
-        if (line.charAt(0) === '#') {
-          var m = /^#EXTINF:\s*(-?\d+(?:[.,]\d+)?)\s*(?:,\s*(.*))?$/i.exec(line);
-          pending = m ? { dur: Math.max(0, parseFloat(m[1].replace(',', '.')) || 0), label: clean(m[2] || '') } : pending;
-          return;
-        }
-        var label = pending && pending.label ? pending.label : '';
-        if (!label) {
-          var file = line.replace(/[?#].*$/, '').split(/[\\/]/).pop() || '';
-          label = clean(file.replace(/\.[A-Za-z0-9]{2,5}$/, '').replace(/^\d{1,3}\s*[-._)]\s*/, '').replace(/_/g, ' '));
-        }
-        var parts = label.split(/\s+[-–—]\s+/);
-        var a = clean(parts[0]), b = parts.length > 1 ? clean(parts.slice(1).join(' - ')) : '';
-        if (a) tracks.push({ title: a, artist: b, album: '', dur: pending ? pending.dur : 0, uri: '' });
-        pending = null;
-      });
-      return { tracks: tracks, swap: true };
-    }
-    // Gegenstueck: Titel einer Playlist als M3U8-Text. entries: [{ secs, artist, title, path }]; rep = { from, to } ersetzt den Pfadanfang
-    function toM3U(entries, rep) {
-      var from = rep && rep.from ? String(rep.from) : '', to = rep && rep.to != null ? String(rep.to) : '';
-      var sep = to.indexOf('\\') >= 0 ? '\\' : '/';
-      var lines = ['#EXTM3U'];
-      entries.forEach(function (e) {
-        var path = String(e.path || '');
-        if (from && path.toLowerCase().indexOf(from.toLowerCase()) === 0) {
-          var rest = path.slice(from.length).replace(/[\\/]+/g, sep).replace(/^[\\/]+/, '');
-          path = to.replace(/[\\/]+$/, '') + (to ? sep : '') + rest;
-        }
-        if (!path) path = (e.artist ? e.artist + ' - ' : '') + e.title;
-        lines.push('#EXTINF:' + Math.round(e.secs || 0) + ',' + (e.artist ? e.artist + ' - ' : '') + e.title, path);
-      });
-      return lines.join('\r\n') + '\r\n';
-    }
-    // Liefert { tracks, swap }: swap = true, wenn nicht klar ist, was Titel und was Kuenstler ist (beide Richtungen pruefen)
-    function parseList(text) {
-      if (/^\s*#EXTM3U|^\s*#EXTINF:/m.test(String(text))) return parseM3U(text);
-      var rows = parseCsvRows(text);
-      if (!rows.length) return { tracks: [], swap: false };
-      var head = rows[0];
-      var ti = colIndex(head, ['track name', 'title', 'titel', 'song', 'track', 'name']);
-      var ai = colIndex(head, ['artist name s', 'artist names', 'artist', 'artists', 'kunstler', 'kuenstler', 'interpret']);
-      var bi = colIndex(head, ['album name', 'album']);
-      var di = colIndex(head, ['duration ms', 'duration', 'dauer']);
-      var ui = colIndex(head, ['track uri', 'spotify uri', 'uri', 'track url', 'spotify url']);
-      if (ti >= 0 && ai >= 0 && ti !== ai) {
-        var tr = rows.slice(1).map(function (r) {
-          var d = parseFloat(String(r[di] || '').replace(',', '.')) || 0;
-          return { title: clean(r[ti]), artist: clean(r[ai]), album: bi >= 0 ? clean(r[bi]) : '', dur: d > 1000 ? d / 1000 : d, uri: ui >= 0 ? clean(r[ui]) : '' };
-        }).filter(function (t) { return t.title; });
-        return { tracks: tr, swap: false };
-      }
-      // ohne Kopfzeile: je Zeile "A - B" oder zwei Spalten
-      var tracks = [];
-      String(text).split(/\r?\n/).forEach(function (line) {
-        line = clean(line.replace(/^\s*\d+\s*[.)]\s+/, ''));
-        if (!line || /^https?:\/\//.test(line)) return;
-        var parts = line.split(/\t|;|\s+[-–—]\s+/);
-        if (parts.length < 2) parts = line.split(/,(?=[^,]*$)/);
-        if (parts.length < 2) { tracks.push({ title: clean(parts[0]), artist: '', album: '', dur: 0, uri: '' }); return; }
-        tracks.push({ title: clean(parts[0]), artist: clean(parts[1]), album: '', dur: 0, uri: '' });
-      });
-      return { tracks: tracks, swap: true };
-    }
-    function swapped(tracks) { return tracks.map(function (t) { return { title: t.artist, artist: t.title, album: t.album, dur: t.dur, uri: t.uri }; }); }
-
-
-    /* ---------- Vollstaendige Listen: Spotify-Datenexport, Titel-Links, Zusammenfuehren ---------- */
-    function uriId(u) { var m = /track[:\/]([A-Za-z0-9]{22})/.exec(String(u || '')); return m ? m[1] : ''; }
-    function keyOf(t) { return coreTitle(t.title) + '|' + (artistList(t.artist)[0] || ''); }
-    // Datei aus "Deine Daten herunterladen" (Playlist1.json): { playlists: [ { name, description, items: [ { track: { trackName, artistName, albumName, trackUri } } ] } ] }
-    function parseExport(text) {
-      var doc;
-      try { doc = JSON.parse(String(text).replace(/^﻿/, '')); } catch (e) { return null; }
-      var arr = Array.isArray(doc) ? doc : doc && Array.isArray(doc.playlists) ? doc.playlists : null;
-      if (!arr) return null;
-      var out = [];
-      arr.forEach(function (pl) {
-        if (!pl || !Array.isArray(pl.items)) return;
-        var tracks = [];
-        pl.items.forEach(function (it) {
-          if (!it || it.episode) return;
-          var x = it.track || it.localTrack || it;
-          var title = clean(x.trackName != null ? x.trackName : x.track != null && typeof x.track === 'string' ? x.track : x.name);
-          if (!title) return;
-          tracks.push({ title: title, artist: clean(x.artistName != null ? x.artistName : x.artist), album: clean(x.albumName != null ? x.albumName : x.album), dur: 0, uri: String(x.trackUri || x.uri || '') });
-        });
-        out.push({ name: clean(pl.name), description: clean(pl.description), tracks: tracks });
-      });
-      return out.length ? out : null;
-    }
-    // Alle Titel-Links in einem eingefuegten Text (Strg+A, Strg+C in Spotify liefert eine Zeile pro Titel)
-    function trackLinkIds(text) {
-      var re = /(?:open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/g, m, seen = {}, out = [];
-      while ((m = re.exec(String(text || '')))) if (!seen[m[1]]) { seen[m[1]] = 1; out.push(m[1]); }
-      return out;
-    }
-    function onlyLinks(text) {
-      return !/[\p{L}\p{N}]/u.test(String(text || '').replace(/\S*(?:open\.spotify\.com|spotify:)\S*/g, ' '));
-    }
-    // Einzelner Titel aus der Embed-Seite eines Titels (oder null)
-    function parseSpotifyTrack(resp) {
-      var meta = (resp && resp.meta) || {}, hit = null;
-      ((resp && resp.scripts) || []).forEach(function (s) {
-        if (hit) return;
-        var doc = tryParse(s);
-        if (!doc) return;
-        (function walk(n, depth) {
-          if (hit || !n || typeof n !== 'object' || depth > 14) return;
-          if (!Array.isArray(n) && isTrackObj(n) && (Array.isArray(n.artists) || typeof n.subtitle === 'string')) { hit = trackFrom(n); hit.date = dateOf(n); hit.cover = bestImage(n); return; }
-          Object.keys(n).forEach(function (k) { walk(n[k], depth + 1); });
-        })(doc, 0);
-      });
-      if (hit && hit.title) return hit;
-      var title = clean(String(meta['og:title'] || '').replace(/\s*[|–-]\s*Spotify\s*$/i, ''));
-      var desc = clean(String(meta['og:description'] || '').replace(/^.*?\bon Spotify\.\s*/i, ''));
-      var artist = desc.indexOf(' · ') > 0 ? clean(desc.split(' · ')[0]) : '';
-      return title && artist ? { title: title, artist: artist, album: '', dur: 0, uri: '' } : null;
-    }
-    // Anzahl der Titel laut Beschreibung der Spotify-Seite (z. B. "Playlist · 543 items"), sonst 0
-    function totalHint(resp) {
-      var d = String(((resp && resp.meta) || {})['og:description'] || '');
-      var m = /(\d[\d.,]*)\s*(?:items?|songs?|tracks?|titel|lieder|elemente)\b/i.exec(d);
-      return m ? parseInt(m[1].replace(/[.,]/g, ''), 10) || 0 : 0;
-    }
-    // base + alles aus extra, was in base noch nicht vorkommt (gleiche Titel-ID oder gleicher Titel + erster Kuenstler)
-    function mergeTracks(base, extra) {
-      var ids = {}, keys = {};
-      function note(t) { var i = uriId(t.uri); if (i) ids[i] = 1; keys[keyOf(t)] = 1; }
-      base.forEach(note);
-      var out = base.slice();
-      (extra || []).forEach(function (t) {
-        var i = uriId(t.uri);
-        if ((i && ids[i]) || keys[keyOf(t)]) return;
-        note(t); out.push(t);
-      });
-      return out;
-    }
-
-    /* ---------- Abgleich ---------- */
-    function buildLib(items) {
-      var recs = [], byCore = {}, tok = {}, byId = {};
-      (items || []).forEach(function (it) {
-        if (!it || !it.Id) return;
-        var arts = (it.Artists && it.Artists.length ? it.Artists : []).concat(it.AlbumArtist ? [it.AlbumArtist] : []);
-        (it.ArtistItems || []).forEach(function (a) { if (a && a.Name) arts.push(a.Name); });
-        var r = { it: it, core: coreTitle(it.Name), art: artistList(arts), alb: it.Album ? coreTitle(it.Album) : '', dur: it.RunTimeTicks ? it.RunTimeTicks / 1e7 : 0 };
-        var i = recs.length;
-        recs.push(r);
-        byId[String(it.Id)] = i;
-        (byCore[r.core] = byCore[r.core] || []).push(i);
-        r.core.split(' ').forEach(function (w, k, all) {
-          if (w.length >= 3 || all.length === 1) (tok[w] = tok[w] || []).push(i);
-        });
-      });
-      return { recs: recs, byCore: byCore, tok: tok, byId: byId };
-    }
-    function candidates(lib, core) {
-      var set = {}, out = [], i;
-      (lib.byCore[core] || []).forEach(function (x) { set[x] = 1; });
-      var ws = core.split(' ').filter(function (w) { return lib.tok[w]; });
-      ws.sort(function (a, b) { return lib.tok[a].length - lib.tok[b].length; });
-      ws.slice(0, 2).forEach(function (w) { lib.tok[w].slice(0, 300).forEach(function (x) { set[x] = 1; }); });
-      for (i in set) out.push(+i);
-      return out;
-    }
-    // Ergebnis je Titel: { src, hit (Jellyfin-Titel oder null), q: 'sure' | 'maybe' | 'none', score }
-    function matchOne(lib, t) {
-      var core = coreTitle(t.title), arts = artistList(t.artist), best = null;
-      if (!core) return { src: t, hit: null, q: 'none', score: 0 };
-      candidates(lib, core).forEach(function (i) {
-        var r = lib.recs[i];
-        if (Math.abs(r.core.length - core.length) > Math.max(4, 0.3 * Math.max(r.core.length, core.length))) return;
-        var ts = titleSim(core, r.core);
-        if (ts < 0.84) return;
-        var as = artistScore(arts, r.art);
-        if (arts.length && as < 0.5) return;
-        var dd = t.dur && r.dur ? Math.abs(t.dur - r.dur) : -1;
-        var db = dd < 0 ? 0.5 : dd <= 3 ? 1 : dd <= 10 ? 0.6 : dd <= 30 ? 0.2 : 0;
-        // Album nur als Zusatz: gleicher Titel auf Single/Album/Sampler -> das Album des Originals gewinnt
-        var ab = t.album && r.alb ? titleSim(coreTitle(t.album), r.alb) : 0;
-        var score = 0.56 * ts + 0.3 * as + 0.08 * db + 0.06 * (ab >= 0.84 ? ab : 0);
-        if (!best || score > best.score) best = { r: r, score: score, ts: ts, as: as };
-      });
-      if (!best) return { src: t, hit: null, q: 'none', score: 0 };
-      var sure = best.ts >= 0.97 && (best.as >= 0.8 || !arts.length);
-      return { src: t, hit: best.r.it, q: sure ? 'sure' : 'maybe', score: best.score };
-    }
-    // Manuelle Verknuepfung: Schluessel ist die Spotify-Titel-ID, sonst Titel|Kuenstler (keyOf). links = { schluessel: Jellyfin-Id }
-    function linkFor(links, t) {
-      if (!links) return '';
-      var id = uriId(t.uri);
-      return (id && links[id]) || links[keyOf(t)] || '';
-    }
-    function matchAll(tracks, lib, links) {
-      var used = {};
-      return tracks.map(function (t) {
-        var lk = linkFor(links, t), at = lk && lib.byId ? lib.byId[String(lk)] : undefined;
-        var m = at !== undefined ? { src: t, hit: lib.recs[at].it, q: 'sure', score: 1, manual: true } : matchOne(lib, t);
-        if (m.hit) {
-          var k = String(m.hit.Id);
-          if (used[k]) { m.dup = true; } else used[k] = 1;
-        }
-        return m;
-      });
-    }
-    // Derselbe Titel? Gleiche Spotify-ID, sonst gleicher Titelkern und passender Kuenstler (fuer "nicht mehr bei Spotify" und die Reihenfolge)
-    function sameTrack(a, b) {
-      var ia = uriId(a.uri), ib = uriId(b.uri);
-      if (ia && ib) return ia === ib;
-      var ca = coreTitle(a.title), cb = coreTitle(b.title);
-      if (!ca || !cb || titleSim(ca, cb) < 0.9) return false;
-      var aa = artistList(a.artist), ab = artistList(b.artist);
-      return !aa.length || !ab.length || artistScore(aa, ab) >= 0.8;
-    }
-    function count(res) { return res.filter(function (m) { return m.hit && !m.dup; }).length; }
-
-    /* ---------- Tabelle (CSV fuer Excel: Semikolon, UTF-8 mit BOM) ---------- */
-    function csvCell(v) { var s = String(v == null ? '' : v); return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
-    function toCSV(res, labels) {
-      var lines = [['Nr', 'Titel (Spotify)', 'Künstler (Spotify)', 'Album (Spotify)', 'Status', 'Gefunden: Titel', 'Gefunden: Künstler', 'Übernommen'].map(csvCell).join(';')];
-      res.forEach(function (m, i) {
-        var h = m.hit;
-        lines.push([i + 1, m.src.title, m.src.artist, m.src.album || '', labels[m.q] || m.q, h ? h.Name : '', h ? (h.Artists || []).join(', ') : '', m.hit && !m.dup && m.on !== false ? 'ja' : 'nein'].map(csvCell).join(';'));
-      });
-      return '﻿' + lines.join('\r\n') + '\r\n';
-    }
-    return { parseExport: parseExport, trackLinkIds: trackLinkIds, onlyLinks: onlyLinks, parseSpotifyTrack: parseSpotifyTrack, totalHint: totalHint, mergeTracks: mergeTracks, uriId: uriId, keyOf: keyOf, parseSpotify: parseSpotify, playlistId: playlistId, parseList: parseList, swapped: swapped, buildLib: buildLib, matchOne: matchOne, matchAll: matchAll, linkFor: linkFor, sameTrack: sameTrack, parseM3U: parseM3U, toM3U: toM3U, count: count, toCSV: toCSV, coreTitle: coreTitle, artistList: artistList, titleSim: titleSim };
   })();
 
   /* ---------- Downloads: Titel auf das Gerät laden (Verwaltung in der Spotify-Ansicht) ---------- */
@@ -5879,11 +5073,58 @@
   // Musik-Import (nur Administratoren): liegt wie die Leistungsansicht in einer eigenen Datei
   function openImport() {
     if (ML.importView) { ML.importView.open(); return; }
+    if (!ML.app.importTools.sp) { usePart('spotify', function (m) { ML.app.importTools.sp = m.SPCore; openImport(); }); return; }
     var c = ML.client(), sc = document.createElement('script');
     sc.src = c.getUrl('MusicLook/import.js', { v: ML.scriptVersion() });
     sc.onload = function () { if (ML.importView) ML.importView.open(); else toast(t('impLoadFail')); };
     sc.onerror = function () { sc.remove(); toast(t('impLoadFail')); };
     document.body.appendChild(sc);
+  }
+
+  /* ---------- Teile bei Bedarf ----------
+     Equalizer-Fenster, Spotify-Import, Statistik und Downloads liegen in eigenen Dateien. Jede wird hoechstens einmal geholt. */
+  var parts = {}, partLoads = {};
+  function part(name) {
+    if (parts[name]) return Promise.resolve(parts[name]);
+    if (partLoads[name]) return partLoads[name];
+    partLoads[name] = new Promise(function (ok, fail) {
+      var sc = document.createElement('script'), timer = setTimeout(function () { end(); }, 30000);
+      function end() {
+        clearTimeout(timer);
+        if (parts[name]) { ok(parts[name]); return; }
+        delete partLoads[name];   // naechster Versuch holt die Datei neu
+        sc.remove();
+        fail(new Error('part ' + name));
+      }
+      sc.src = ML.client().getUrl('MusicLook/part/' + name + '.js', { v: ML.scriptVersion() });
+      sc.onload = end; sc.onerror = end;
+      document.body.appendChild(sc);
+    });
+    return partLoads[name];
+  }
+  function usePart(name, fn) {
+    return part(name).then(fn, function (e) { ML.dlog('Teil nicht geladen: ' + (e && e.message)); toast(t('partFail')); });
+  }
+  // Eigene Seite aus einem nachgeladenen Teil
+  function pagePart(name, host, seq, fn) {
+    if (parts[name]) { fn(parts[name]); return; }
+    host.textContent = '';
+    host.appendChild(loaderEl());
+    part(name).then(function (m) { if (seq === state.view) fn(m); }, function () {
+      if (seq !== state.view) return;
+      host.textContent = '';
+      failNote(host, function () { pagePart(name, host, seq, fn); });
+    });
+  }
+  function openEqualizer() { return usePart('eq', function (m) { m.openEqualizer(); }); }
+  function openSpotifyImport() { return usePart('spotify', function (m) { m.openSpotifyImport(); }); }
+  // Wer Musik auf dem Geraet hat, braucht alles auch ohne Server: dann im Hintergrund vorab holen
+  function partsForOffline() {
+    if (Net.offline() || !OFF.available()) return;
+    OFF.load().then(function () { return MLOff.allTracks(); }).then(function (tracks) {
+      if (!tracks.length) return;
+      ['downloads', 'eq', 'spotify', 'stats'].reduce(function (p, n) { return p.then(function () { return part(n); }).then(null, function () { /* beim Oeffnen erneut */ }); }, Promise.resolve());
+    }, function () { /* keine Downloads */ });
   }
 
   function openAppMenu() {
@@ -6828,7 +6069,7 @@
   buildDetail = timed('buildDetail', 'musiclookapp.js', buildDetail);
   function heroStats(ctx) {
     var cnt = function (n) { return ctx.book ? (n === 1 ? t('chapter1') : t('chaptersN', n)) : countText(n); };
-    var stats = ctx.full ? [countText(ctx.pl.item.ChildCount || ctx.tracks.length)]   // Dauer erst, wenn alle Titel da sind
+    var stats = ctx.full ? [countText(ctx.total || (ctx.pl && ctx.pl.item.ChildCount) || ctx.tracks.length)]   // Dauer erst, wenn alle Titel da sind
       : ctx.tracks.length ? [fmtLong(sumTicks(ctx.tracks)), cnt(ctx.tracks.length)] : [cnt(0)];
     if (ctx.kind === 'playlist' && !ctx.offline) stats.push(ctx.pl.info.isPublic ? t('publicBadge') : t('privateBadge'));
     return stats.join(' • ');
@@ -6851,7 +6092,7 @@
     ctx.tracks = ctx.tracks.concat(data.tracks.slice(n));   // die gezeigten Zeilen bleiben stehen, der Rest kommt darunter
     var stats = host.querySelector('.ml-hero-stats'), old = host.querySelector('.ml-hero-cover');
     if (stats) stats.textContent = heroStats(ctx);
-    if (old && !playlistCoverUrl(ctx.pl, 600) && mosaic(ctx.tracks, '').outerHTML !== before) old.parentNode.replaceChild(coverFor(ctx, 'ml-hero-cover'), old);
+    if (old && ctx.kind === 'playlist' && !playlistCoverUrl(ctx.pl, 600) && mosaic(ctx.tracks, '').outerHTML !== before) old.parentNode.replaceChild(coverFor(ctx, 'ml-hero-cover'), old);
     ctx.addRows(n);
     markPlaying();
     offSync(ctx);
@@ -7283,16 +6524,31 @@
     if (Net.offline()) { OFFV.showDetail(host, seq, 'liked', 'liked'); return; }
     renderDetailLoading(host);
     function start() {
-      likedScope().then(loadLikedTracks).then(function (tracks) {
-        if (seq !== state.view) return;
-        var ctx = makeDetailCtx(host, { kind: 'liked', tracks: tracks, canEdit: false });
-        ctx.reload = function () { start(); };
+      var ctx = null, scope = likedScope(), whole = scope.then(loadLikedTracks);
+      var full = whole.then(function (tracks) { return seq === state.view ? { tracks: tracks } : null; });
+      function make(tracks) {
+        ctx = makeDetailCtx(host, { kind: 'liked', tracks: tracks, canEdit: false });
+        ctx.reload = function () { ctx.full = null; start(); };
+      }
+      scope.then(firstLiked).then(function (f) {
+        if (ctx || !f || seq !== state.view) return;
+        make(f.tracks);
+        ctx.firstN = f.tracks.length; ctx.total = f.total; ctx.full = full; ctx.whole = whole;
         buildDetail(host, ctx);
-      }, function () { if (seq === state.view) renderDetailFailed(host, function () { renderDetailLoading(host); start(); }); });
+      }).then(null, function () { /* die ganze Liste meldet den Fehler */ });
+      full.then(function (d) {
+        if (!d) return;
+        if (ctx) { if (ctx.full === full) completeDetail(host, ctx, d); return; }
+        make(d.tracks);
+        buildDetail(host, ctx);
+      }).then(null, function () {
+        if (seq !== state.view) return;
+        if (ctx) { toast(t('loadFailed')); return; }
+        renderDetailFailed(host, function () { renderDetailLoading(host); start(); });
+      });
     }
     start();
   }
-
 
   /* ---------- Kuenstlerseite ---------- */
   function showArtistDetail(host, seq, id) {
@@ -7965,14 +7221,6 @@
       return r && Array.isArray(r.tracks) ? r : spLegacyDoc(pid);
     }, function (e) { return spStatus(e) === 404 ? spLegacyDoc(pid) : null; });
   }
-  function spToSrc(d) { return { title: d.t || '', artist: d.a || '', album: d.al || '', dur: d.d || 0, uri: d.u || '' }; }
-  function spFromSrc(s) {
-    var o = { t: s.title, a: s.artist || '', id: '' };
-    if (s.album) o.al = s.album;
-    if (s.dur) o.d = Math.round(s.dur);
-    if (s.uri) o.u = s.uri;
-    return o;
-  }
   function spIsMissing(d) { return !d.id && !d.x; }
   // Steht ein Titel in der Quelle als vorhanden, liegt aber nicht mehr in der Playlist (von Hand entfernt, z. B. falsche Aufnahme), gilt er wieder als
   // fehlend. Die entfernte Datei wird gemerkt (d.no) und beim Abgleich nicht erneut vorgeschlagen. ids: Titel der Playlist (null = unbekannt, nichts tun)
@@ -7991,141 +7239,6 @@
     return Promise.all([spLoadDoc(pid), spPlaylistIds(pid).then(null, function () { return null; })]).then(function (r) { return spReconcile(r[0], r[1]); });
   }
 
-  // Playlist-Link bei Spotify lesen -> { name, description, cover, tracks, total } oder null
-  function spReadLink(spId) {
-    return call('GET', 'MusicLook/Spotify/Playlist', { id: spId }).then(function (r) {
-      var pl = SPCore.parseSpotify(r);
-      if (!pl || !pl.tracks.length) return null;
-      pl.total = SPCore.totalHint(r);
-      return pl;
-    });
-  }
-  function spLibrary(force) {
-    return Taste.load(force).then(function (ix) { return { items: ix.recs.map(function (r) { return r.it; }), capped: ix.N >= 5990 }; });
-  }
-  // Titel, die bei der Bibliothek-Suche (sehr grosse Bibliotheken) nicht im Index stehen, einzeln nachsuchen
-  function spSearchMissing(res, alive) {
-    var miss = [];
-    res.forEach(function (m, i) { if (!m.hit && miss.length < 200) miss.push(i); });
-    if (!miss.length) return Promise.resolve();
-    var k = 0;
-    function worker() {
-      if (k >= miss.length || !alive()) return Promise.resolve();
-      var i = miss[k++], tr = res[i].src;
-      return itemsOf({ SearchTerm: SPCore.coreTitle(tr.title) || tr.title, NoAlias: true, IncludeItemTypes: 'Audio', Recursive: true, Limit: 15 }).then(function (items) {
-        var m = SPCore.matchOne(SPCore.buildLib(items), tr);
-        if (m.hit) res[i] = m;
-      }, function () { /* naechster */ }).then(worker);
-    }
-    return Promise.all([worker(), worker(), worker(), worker()]);
-  }
-  /* ---------- Manuelle Verknuepfungen (gelten fuer alle Playlists des Benutzers) ---------- */
-  var spLinksMem = null;
-  function spLinkKey(src) { return SPCore.uriId(src.uri) || SPCore.keyOf(src); }
-  function spLinks() { return Store.get('links', {}).then(function (m) { spLinksMem = m && typeof m === 'object' && !Array.isArray(m) ? m : {}; return spLinksMem; }); }
-  function spLinkSave(src, itemId) {
-    var key = spLinkKey(src);
-    return Store.update('links', {}, function (m) {
-      m = m && typeof m === 'object' && !Array.isArray(m) ? m : {};
-      if (itemId) m[key] = nid(itemId); else delete m[key];
-      var keys = Object.keys(m);
-      if (keys.length > 3000) keys.slice(0, keys.length - 3000).forEach(function (k) { delete m[k]; });   // aelteste zuerst
-      return m;
-    }).then(function (m) { spLinksMem = m; return m; });
-  }
-  // Titel in der Musikbibliothek suchen und waehlen. onPick(item) wird mit dem gewaehlten Jellyfin-Titel aufgerufen.
-  function spPickSheet(src, onPick) {
-    var ui = makeSheet({ cls: 'ml-tall ml-sp', title: t('spLinkTitle') });
-    sheetTitle(ui, t('spLinkTitle'), t('spLinkFor', src.title + (src.artist ? ' – ' + src.artist : '')));
-    ui.sheet.appendChild(el('div', 'ml-sheet-note', t('spLinkIntro')));
-    var input = el('input', 'ml-field ml-search-field');
-    input.type = 'search'; input.placeholder = t('searchSongsPh'); input.setAttribute('autocomplete', 'off');
-    input.value = src.title || '';
-    ui.sheet.appendChild(input);
-    var list = el('div', 'ml-sheet-list');
-    ui.sheet.appendChild(list);
-    var seq = 0;
-    function show(items) {
-      list.textContent = '';
-      items.forEach(function (it) {
-        var row = btn('ml-list-row');
-        row.appendChild(cover(itemImg(it, 96), 'ml-row-cover'));
-        var txt = el('div', 'ml-row-text');
-        txt.appendChild(el('div', 'ml-row-title', it.Name));
-        txt.appendChild(el('div', 'ml-row-sub', firstArtist(it) + (it.Album ? ' · ' + it.Album : '')));
-        row.appendChild(txt);
-        row.addEventListener('click', function () { ui.close(); onPick(it); });
-        list.appendChild(row);
-      });
-      if (!items.length) list.appendChild(el('div', 'ml-sheet-note', t('nothingYet')));
-    }
-    function run() {
-      var q = input.value.trim(), my = ++seq;
-      if (!q) { show([]); return; }
-      var params = { SearchTerm: q, Limit: 40, IncludeItemTypes: 'Audio', Recursive: true };
-      loadLibraries().then(function (libs) { return chipLibIds(libs, 'music'); }, function () { return null; }).then(function (ids) {
-        return ids && ids.length ? perLibrary(ids, params, null, params.Limit) : itemsOf(params);
-      }).then(function (items) { if (my === seq) show(items); }, function () {
-        if (my === seq) { list.textContent = ''; list.appendChild(el('div', 'ml-sheet-note', t('loadFailed'))); }
-      });
-    }
-    input.addEventListener('input', debounce(run, 300));
-    run();
-    setTimeout(function () { try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); } }, 200);
-  }
-  // Fehlenden Titel einer importierten Playlist von Hand verknuepfen: merken (fuer alle Playlists), in die Playlist legen, Quelle speichern
-  function spLinkTrack(pid, doc, d, item, done) {
-    spLinkSave(spToSrc(d), item.Id).then(function () {
-      d.id = item.Id; delete d.x;
-      return spPlaylistIds(pid).then(function (ids) {
-        var job = ids.indexOf(nid(item.Id)) >= 0 ? Promise.resolve() : addToPlaylistIds(pid, [item.Id]).then(function () { return spPlace(pid, doc, [item.Id]); });
-        return job.then(function () { return spSrcSave(pid, doc); });
-      });
-    }).then(function () {
-      invalidatePlaylists(pid);
-      toast(t('spLinkAdded'));
-      if (done) done();
-    }, function () { toast(t('spLinkFail')); });
-  }
-  // Eintraege einer Playlist in Reihenfolge: [{ id (Titel), eid (Eintrag in der Playlist) }]
-  function spPlaylistEntries(pid) {
-    var out = [], PAGE = 1500;
-    function page(start) {
-      return call('GET', 'Playlists/' + pid + '/Items', { UserId: uid(), StartIndex: start, Limit: PAGE, Fields: '', EnableImages: false, EnableUserData: false }).then(function (r) {
-        var items = (r && r.Items) || [];
-        items.forEach(function (x) { out.push({ id: nid(x.Id), eid: x.PlaylistItemId }); });
-        return items.length >= PAGE && start < 20000 ? page(start + PAGE) : out;
-      });
-    }
-    return page(0);
-  }
-  // Jellyfin-Ids der Quell-Titel in der Reihenfolge, die Spotify jetzt hat (nur Titel, die in der Playlist sein sollen)
-  function spOrderTarget(doc, linked) {
-    var out = [], seen = {};
-    (linked || []).forEach(function (l) {
-      for (var i = 0; i < doc.tracks.length; i++) {
-        var d = doc.tracks[i];
-        if (!d.id || d.x || seen[nid(d.id)]) continue;
-        if (SPCore.sameTrack(l, spToSrc(d))) { seen[nid(d.id)] = 1; out.push(nid(d.id)); break; }
-      }
-    });
-    return out;
-  }
-  // Verschiebungen, mit denen die Playlist die Reihenfolge target bekommt; fremde Titel rutschen ans Ende
-  function spOrderPlan(entries, target) {
-    var cur = entries.map(function (e) { return { id: e.id, eid: e.eid }; }), have = {}, moves = [];
-    cur.forEach(function (e) { have[e.id] = 1; });
-    var T = target.filter(function (id) { return have[id]; });
-    for (var i = 0; i < T.length; i++) {
-      if (cur[i] && cur[i].id === T[i]) continue;
-      var j = -1;
-      for (var k = i + 1; k < cur.length; k++) if (cur[k].id === T[i]) { j = k; break; }
-      if (j < 0) continue;
-      moves.push({ eid: cur[j].eid, to: i });
-      cur.splice(i, 0, cur.splice(j, 1)[0]);
-    }
-    return moves;
-  }
   function spPlaylistIds(pid) {
     var out = [], PAGE = 1500;
     function page(start) {
@@ -8136,501 +7249,6 @@
       });
     }
     return page(0);
-  }
-
-  // Neu hinzugefuegte Titel (stehen am Ende der Playlist) hinter ihren Vorgaenger laut Quelle setzen; alle anderen Titel bleiben, wo sie sind.
-  function spPlace(pid, doc, newIds) {
-    var add = {}, order = [];
-    newIds.forEach(function (id) { add[nid(id)] = 1; });
-    doc.tracks.forEach(function (d) { if (d.id && !d.x) order.push(nid(d.id)); });
-    return spPlaylistEntries(pid).then(function (cur) {
-      var moves = [];
-      order.forEach(function (id, k) {
-        if (!add[id]) return;
-        var from = -1, pre = -1, q, j;
-        for (j = cur.length - 1; j >= 0 && from < 0; j--) if (cur[j].id === id) from = j;
-        if (from < 0) return;
-        for (q = k - 1; q >= 0 && pre < 0; q--) for (j = 0; j < cur.length; j++) if (j !== from && cur[j].id === order[q]) { pre = j; break; }
-        var to = pre < 0 ? 0 : pre + 1;
-        if (to === from) return;
-        moves.push({ eid: cur[from].eid, to: to });
-        cur.splice(to, 0, cur.splice(from, 1)[0]);
-      });
-      return moves.reduce(function (p, mv) { return p.then(function () { return call('POST', 'Playlists/' + pid + '/Items/' + mv.eid + '/Move/' + mv.to); }); }, Promise.resolve());
-    }).catch(function () { /* Titel ist drin, nur der Platz stimmt nicht */ });
-  }
-
-  /* Pruefen: neue Quell-Titel zusammenfuehren, fehlende Titel mit der (aktuellen) Bibliothek abgleichen.
-     Ist die Spotify-Liste vollstaendig lesbar (hoechstens 100 Titel), werden zusaetzlich Titel erkannt, die es bei Spotify nicht mehr gibt,
-     und die Reihenfolge verglichen. opts: { force (Bibliothek neu laden), extra (zusaetzliche Titel), alive, auto (nur Treffer suchen) }
-     -> { doc, found: [{ i, m, have }], fresh, removed: [Index in doc.tracks], linked (nur wenn vollstaendig), moves (Anzahl Verschiebungen) } */
-  spCheck = timed('spCheck', 'musiclookapp.js', spCheck);
-  function spCheck(pid, opts) {
-    opts = opts || {};
-    var alive = opts.alive || function () { return true; };
-    return spLoadDocNow(pid).then(function (doc) {
-      if (!doc) throw new Error('no source');
-      var link = doc.sp ? spReadLink(doc.sp).then(function (p) { return p || null; }, function () { return null; }) : Promise.resolve(null);
-      return Promise.all([link, spLinks().then(null, function () { return {}; })]).then(function (lr) {
-        var pl = lr[0], links = lr[1], linked = pl ? pl.tracks : [];
-        var complete = !!pl && linked.length > 0 && (pl.total ? pl.total <= linked.length : linked.length < 100);
-        var incoming = SPCore.mergeTracks(opts.extra || [], linked);
-        var base = doc.tracks.map(spToSrc);
-        var merged = SPCore.mergeTracks(base, incoming);
-        var fresh = merged.length - base.length;
-        merged.slice(base.length).forEach(function (s) { doc.tracks.push(spFromSrc(s)); });
-        if (doc.tracks.length > 5000) doc.tracks.length = 5000;
-        var removed = [];
-        if (complete && !opts.auto) base.forEach(function (s, i) { if (!linked.some(function (l) { return SPCore.sameTrack(l, s); })) removed.push(i); });
-        var gone = {};
-        removed.forEach(function (i) { gone[i] = 1; });
-        var idx = [], src = [];
-        doc.tracks.forEach(function (d, i) { if (spIsMissing(d) && !gone[i]) { idx.push(i); src.push(spToSrc(d)); } });
-        var out = { doc: doc, found: [], fresh: fresh, removed: removed, linked: complete && !opts.auto ? linked : null, moves: 0 };
-        var needEntries = !!out.linked;
-        if (!src.length && !needEntries) return out;
-        return Promise.all([src.length ? spLibrary(!!opts.force) : Promise.resolve(null), spPlaylistEntries(pid)]).then(function (r) {
-          if (!alive()) return out;
-          var lib = r[0], entries = r[1], cur = {}, taken = {};
-          entries.forEach(function (x) { cur[x.id] = 1; });
-          doc.tracks.forEach(function (d) { if (d.id) taken[nid(d.id)] = 1; });
-          if (out.linked) out.moves = spOrderPlan(entries, spOrderTarget(doc, out.linked)).length;
-          if (!lib) return out;
-          var no = {};
-          doc.tracks.forEach(function (d) { (d.no || []).forEach(function (id) { no[id] = 1; }); });
-          var res = SPCore.matchAll(src, SPCore.buildLib(lib.items.filter(function (it) { return !no[nid(it.Id)]; })), links);
-          var more = lib.capped ? spSearchMissing(res, alive) : Promise.resolve();
-          return more.then(function () {
-            res.forEach(function (m, k) {
-              if (!m.hit || m.dup || taken[nid(m.hit.Id)] || no[nid(m.hit.Id)]) return;
-              taken[nid(m.hit.Id)] = 1;
-              out.found.push({ i: idx[k], m: m, have: !!cur[nid(m.hit.Id)] });
-            });
-            return out;
-          });
-        });
-      });
-    });
-  }
-  // Treffer uebernehmen (zur Playlist hinzufuegen), abgewaehlte als "ignoriert" merken, Quelle speichern. -> { added, removed, moved }
-  // extra (optional): { removeIdx: [Index in doc.tracks], linked: Spotify-Liste fuer die Reihenfolge, onProgress(n, total) } -> { added, removed, moved }
-  function spApply(pid, doc, chosen, ignored, extra) {
-    var ids = [], stat = { removed: 0, moved: 0 };
-    chosen.forEach(function (f) {
-      doc.tracks[f.i].id = f.m.hit.Id;
-      if (!f.have) ids.push(f.m.hit.Id);
-    });
-    (ignored || []).forEach(function (i) { doc.tracks[i].x = 1; });
-    doc.at = Date.now();
-    delete doc.partial;
-    var job = ids.length ? addToPlaylistIds(pid, ids).then(function () { return extra && extra.linked ? null : spPlace(pid, doc, ids); }) : Promise.resolve();
-    var rm = extra && extra.removeIdx && extra.removeIdx.length ? extra.removeIdx.slice().sort(function (a, b) { return a - b; }) : [];
-    if (rm.length) {
-      job = job.then(function () { return spPlaylistEntries(pid); }).then(function (entries) {
-        var want = {};
-        rm.forEach(function (i) { if (doc.tracks[i] && doc.tracks[i].id) want[nid(doc.tracks[i].id)] = 1; });
-        var eids = entries.filter(function (e) { return want[e.id]; }).map(function (e) { return e.eid; });
-        return ML.chunk(eids, 40).reduce(function (p, part) {
-          return p.then(function () { return call('DELETE', 'Playlists/' + pid + '/Items', { entryIds: part.join(',') }); });
-        }, Promise.resolve()).then(function () { stat.removed = rm.length; });
-      }).then(function () {
-        for (var k = rm.length - 1; k >= 0; k--) doc.tracks.splice(rm[k], 1);
-      });
-    }
-    if (extra && extra.linked) {
-      job = job.then(function () { return spPlaylistEntries(pid); }).then(function (entries) {
-        var moves = spOrderPlan(entries, spOrderTarget(doc, extra.linked));
-        return moves.reduce(function (p, mv, n) {
-          return p.then(function () {
-            if (extra.onProgress) extra.onProgress(n + 1, moves.length);
-            return call('POST', 'Playlists/' + pid + '/Items/' + mv.eid + '/Move/' + mv.to);
-          });
-        }, Promise.resolve()).then(function () { stat.moved = moves.length; });
-      });
-    }
-    return job.then(function () { return spSrcSave(pid, doc); }).then(function () { return { added: ids.length, removed: stat.removed, moved: stat.moved }; });
-  }
-
-  /* ---------- Eingabe und Einlesen (Import und "Weitere Titel ergaenzen" teilen sich das) ---------- */
-  function spTools(ui) {
-    function isAlive() { return ui.sheet.isConnected; }   // auch nach Schliessen ueber den Hintergrund oder Zurueck
-    function reset(title) { ui.sheet.textContent = ''; sheetTitle(ui, title); }
-    function busy(text, title) {
-      reset(title);
-      ui.sheet.appendChild(loaderEl());
-      var note = el('div', 'ml-sheet-note ml-center', text);
-      ui.sheet.appendChild(note);
-      return note;
-    }
-
-    // Eingabeseite: Textfeld + Datei laden + Weiter. cfg: { title, intro, ph, message, text, onSubmit }
-    function inputView(cfg) {
-      reset(cfg.title);
-      ui.sheet.appendChild(el('div', 'ml-sheet-note', cfg.intro));
-      var ta = el('textarea', 'ml-field ml-field-box ml-textarea ml-sp-input');
-      ta.rows = 5; ta.placeholder = cfg.ph || ''; ta.value = cfg.text || '';
-      ta.setAttribute('autocomplete', 'off'); ta.setAttribute('spellcheck', 'false');
-      ui.sheet.appendChild(ta);
-      var err = el('p', 'ml-sp-err', cfg.message || '');
-      err.hidden = !cfg.message;
-      ui.sheet.appendChild(err);
-      var file = el('input');
-      file.type = 'file'; file.accept = '.csv,.txt,.json,.m3u,.m3u8,text/csv,text/plain,application/json,audio/x-mpegurl,application/vnd.apple.mpegurl'; file.hidden = true;
-      ui.sheet.appendChild(file);
-      file.addEventListener('change', function () {
-        var f = file.files && file.files[0];
-        if (!f) return;
-        var rd = new FileReader();
-        rd.onload = function () { ta.value = String(rd.result || ''); err.hidden = true; };
-        rd.onerror = function () { err.textContent = t('spFile'); err.hidden = false; };
-        rd.readAsText(f);
-      });
-      var row = el('div', 'ml-sheet-actions');
-      var load = btn('ml-pill ml-flat', t('spCsv'));
-      var next = btn('ml-pill ml-primary', cfg.nextLabel || t('spNext'));
-      load.addEventListener('click', function () { file.click(); });
-      add(row, load, next);
-      ui.sheet.appendChild(row);
-      next.addEventListener('click', function () { cfg.onSubmit(ta.value.trim()); });
-      setTimeout(function () { try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); } }, 150);
-    }
-
-    // Titel-Links einzeln bei Spotify lesen (3 gleichzeitig); bricht ab, wenn Spotify nichts liefert
-    function resolveLinks(ids, title) {
-      ids = ids.slice(0, 2000);
-      var state = { cancel: false }, out = new Array(ids.length), done = 0, fail = 0, good = 0, k = 0, abort = '';
-      var note = busy(t('spResolving', 0, ids.length), title);
-      var stop = btn('ml-pill ml-flat', t('cancel'));
-      stop.addEventListener('click', function () { state.cancel = true; stop.disabled = true; });
-      var row = el('div', 'ml-sheet-actions');
-      row.appendChild(stop);
-      ui.sheet.appendChild(row);
-      function one(i, tries) {
-        return call('GET', 'MusicLook/Spotify/Track', { id: ids[i] }).then(function (r) {
-          var tr = SPCore.parseSpotifyTrack(r);
-          if (!tr) throw { status: 'parse' };
-          if (!tr.uri) tr.uri = 'spotify:track:' + ids[i];
-          out[i] = tr; good++;
-        }).then(null, function (e) {
-          var st = spStatus(e);
-          if (tries < 2 && st !== 400 && st !== 'parse' && !state.cancel && isAlive()) return new Promise(function (res) { setTimeout(res, 1800); }).then(function () { return one(i, tries + 1); });
-          fail++;
-          if (!good && fail >= 6 && !abort) abort = st === 'parse' ? 'parse' : st ? 'HTTP ' + st : '–';
-        });
-      }
-      function worker() {
-        if (state.cancel || abort || !isAlive() || k >= ids.length) return Promise.resolve();
-        var i = k++;
-        return one(i, 0).then(function () {
-          done++;
-          note.textContent = t('spResolving', done, ids.length);
-          return worker();
-        });
-      }
-      return Promise.all([worker(), worker(), worker()]).then(function () {
-        if (abort) throw { msg: t('spResolveAbort', abort === 'parse' ? '–' : abort) };
-        var tracks = out.filter(Boolean);
-        if (!tracks.length) throw { msg: t('spNothing') };
-        return { tracks: tracks, name: '', description: '', swap: false, failed: fail };
-      });
-    }
-
-    // Spotify-Datenexport mit mehreren Playlists: eine auswaehlen
-    function pickPlaylist(list, title, onBack) {
-      reset(title);
-      ui.sheet.appendChild(el('div', 'ml-sheet-note', t('spPickPl')));
-      return new Promise(function (resolve) {
-        var box = el('div', 'ml-sp-list');
-        list.forEach(function (p) {
-          var b = btn('ml-list-row');
-          var txt = el('div', 'ml-row-text');
-          txt.appendChild(el('div', 'ml-row-title', p.name || '–'));
-          txt.appendChild(el('div', 'ml-row-sub', t('spPickSub', p.tracks.length)));
-          b.appendChild(txt);
-          b.addEventListener('click', function () { resolve({ tracks: p.tracks, name: p.name, description: p.description, swap: false, failed: 0 }); });
-          box.appendChild(b);
-        });
-        ui.sheet.appendChild(box);
-        var row = el('div', 'ml-sheet-actions');
-        var back = btn('ml-pill ml-flat', t('spBack'));
-        back.addEventListener('click', function () { resolve(null); onBack(); });
-        row.appendChild(back);
-        ui.sheet.appendChild(row);
-      });
-    }
-
-    // Eingefuegten Text oder Dateiinhalt in Titel umwandeln. Wirft { msg } bei Fehlern, liefert null bei "Zurueck".
-    function collect(text, title, onBack) {
-      if (/^\s*[\[{]/.test(text)) {
-        var ex = SPCore.parseExport(text);
-        if (ex) {
-          ex = ex.filter(function (p) { return p.tracks.length; });
-          if (!ex.length) return Promise.reject({ msg: t('spNothing') });
-          if (ex.length === 1) return Promise.resolve({ tracks: ex[0].tracks, name: ex[0].name, description: ex[0].description, swap: false, failed: 0 });
-          return pickPlaylist(ex, title, onBack);
-        }
-      }
-      var ids = SPCore.trackLinkIds(text);
-      if (ids.length && SPCore.onlyLinks(text)) return resolveLinks(ids, title);
-      var parsed = SPCore.parseList(text);
-      if (!parsed.tracks.length) return Promise.reject({ msg: t('spNothing') });
-      return Promise.resolve({ tracks: parsed.tracks, name: '', description: '', swap: parsed.swap, failed: 0 });
-    }
-    return { isAlive: isAlive, reset: reset, busy: busy, inputView: inputView, collect: collect };
-  }
-
-  function openSpotifyImport() {
-    if (Net.offline()) { toast(t('spOffline')); return; }
-    var ui = makeSheet({ cls: 'ml-tall ml-sp', title: t('spTitle') });
-    var tools = spTools(ui), isAlive = tools.isAlive;
-    var TITLE = t('spTitle');
-    function busy(text) { return tools.busy(text, TITLE); }
-
-    /* --- Schritt 1: Eingabe --- */
-    function stepInput(message, text) {
-      tools.inputView({ title: TITLE, intro: t('spIntro'), ph: t('spPh'), message: message, text: text, onSubmit: submit });
-    }
-
-    function submit(text) {
-      if (!text) return stepInput('', '');
-      var id = SPCore.playlistId(text);
-      if (id && text.length < 300 && text.indexOf('\n') < 0) {
-        busy(t('spReading'));
-        return spReadLink(id).then(function (pl) {
-          if (!isAlive()) return;
-          if (!pl) return stepInput(t('spFailParse'), text);
-          pl.fromLink = true; pl.spId = id;
-          match(pl);
-        }, function (e) {
-          if (!isAlive()) return;
-          var code = spStatus(e);
-          stepInput(t('spFailLink', code ? 'HTTP ' + code : '–'), text);
-        });
-      }
-      tools.collect(text, TITLE, function () { stepInput('', text); }).then(function (r) {
-        if (!r || !isAlive()) return;
-        match({ name: r.name, description: r.description, cover: '', tracks: r.tracks, swap: r.swap, notice: r.failed ? t('spResolveFail', r.failed) : '' });
-      }, function (e) {
-        if (isAlive()) stepInput(e && e.msg ? e.msg : t('spNothing'), text);
-      });
-    }
-
-    /* --- Schritt 2: Abgleich --- */
-    function match(pl) {
-      busy(t('spMatching'));
-      Promise.all([spLibrary(false), spLinks().then(null, function () { return {}; })]).then(function (lr) {
-        var lib = lr[0], links = lr[1];
-        if (!isAlive()) return;
-        var L = SPCore.buildLib(lib.items), res = SPCore.matchAll(pl.tracks, L, links);
-        if (pl.swap) {
-          var alt = SPCore.matchAll(SPCore.swapped(pl.tracks), L, links);
-          if (SPCore.count(alt) > SPCore.count(res)) { res = alt; pl.tracks = SPCore.swapped(pl.tracks); }
-        }
-        var more = Promise.resolve();
-        if (lib.capped) { busy(t('spSearching')); more = spSearchMissing(res, isAlive); }
-        return more.then(function () {
-          if (!isAlive()) return;
-          // doppelte Treffer nach der Nachsuche erneut kennzeichnen
-          var used = {};
-          res.forEach(function (m) { m.dup = false; if (m.hit) { if (used[m.hit.Id]) m.dup = true; else used[m.hit.Id] = 1; } m.on = !!m.hit && !m.dup; });
-          result(pl, res);
-        });
-      }, function () { if (isAlive()) stepInput(t('spLibFail'), ''); });
-    }
-
-    // Playlist ist laut Spotify laenger als der Link liefert -> Rest ergaenzen (Titel-Links, Datei)
-    function addMore(pl) {
-      function again(message, text) {
-        tools.inputView({
-          title: t('spMore'), intro: t('spMoreIntro'), ph: 'https://open.spotify.com/track/…', message: message, text: text, nextLabel: t('spNext'),
-          onSubmit: function (txt) {
-            if (!txt) return again('', '');
-            tools.collect(txt, t('spMore'), function () { again('', txt); }).then(function (r) {
-              if (!r || !isAlive()) return;
-              // die laengere Liste gibt die Reihenfolge vor, die kuerzere ergaenzt nur, was fehlt
-              pl.tracks = r.tracks.length > pl.tracks.length ? SPCore.mergeTracks(r.tracks, pl.tracks) : SPCore.mergeTracks(pl.tracks, r.tracks);
-              pl.swap = false;
-              if (r.failed) pl.notice = t('spResolveFail', r.failed);
-              match(pl);
-            }, function (e) { if (isAlive()) again(e && e.msg ? e.msg : t('spNothing'), txt); });
-          }
-        });
-      }
-      again('', '');
-    }
-
-    /* --- Schritt 3: Vorschau und Erstellen --- */
-    function fetchCover(url) {
-      var c = ML.client(), host = '';
-      try { host = new URL(url).host; } catch (e) { host = '?'; }
-      var from = c.getUrl('MusicLook/Spotify/Image', { url: url });
-      return tracked('GET', from, fetch(from, { credentials: 'omit', headers: authHeaders(c) })).then(function (r) {
-        if (!r.ok) { ML.dlog('Spotify-Cover: Laden fehlgeschlagen (HTTP ' + r.status + ', ' + host + ')'); throw new Error('cover ' + r.status); }
-        return r.blob();
-      }).then(function (b) { ML.dlog('Spotify-Cover: geladen (' + host + ', ' + (b.type || '?') + ', ' + b.size + ' Bytes)'); return b; });
-    }
-    function labelsOf() { return { sure: t('spSure'), maybe: t('spMaybe'), none: t('spNone') }; }
-    function result(pl, res) {
-      tools.reset(TITLE);
-      var top = el('div', 'ml-sp-top');
-      var thumb = el('div', 'ml-sp-thumb');
-      thumb.hidden = !pl.cover;
-      top.appendChild(thumb);
-      var fields = el('div', 'ml-sp-fields');
-      var name = el('input', 'ml-field ml-field-box');
-      name.type = 'text'; name.maxLength = 100; name.placeholder = t('newPlaylistPh'); name.value = pl.name || '';
-      var desc = el('textarea', 'ml-field ml-field-box ml-textarea');
-      desc.maxLength = 500; desc.rows = 2; desc.placeholder = t('descPh'); desc.value = pl.description || '';
-      add(fields, name, desc);
-      top.appendChild(fields);
-      ui.sheet.appendChild(top);
-
-      var coverBlob = null, coverOn = !!pl.cover && !pl.coverOff, coverRow = null;
-      if (pl.cover) {
-        fetchCover(pl.cover).then(function (blob) {
-          if (!isAlive()) return;
-          coverBlob = blob;
-          var img = el('img', 'ml-sp-img');
-          img.alt = '';
-          img.src = URL.createObjectURL(blob);
-          thumb.appendChild(img);
-        }, function () { if (isAlive()) { thumb.hidden = true; if (coverRow) coverRow.hidden = true; coverOn = false; } });
-        coverRow = el('label', 'ml-sp-check');
-        var cb = el('input'); cb.type = 'checkbox'; cb.checked = coverOn;
-        cb.addEventListener('change', function () { coverOn = cb.checked; });
-        coverRow.appendChild(cb);
-        coverRow.appendChild(el('span', null, t('spCover')));
-        ui.sheet.appendChild(coverRow);
-      }
-
-      // Spotify liefert ueber den Link hoechstens 100 Titel: auf den Rest hinweisen
-      var cut = pl.fromLink && (pl.total ? pl.total > pl.tracks.length : pl.tracks.length === 100);
-      if (cut) {
-        var cutBox = el('div', 'ml-sp-cut');
-        cutBox.appendChild(el('div', 'ml-sp-cut-t', pl.total ? t('spCutN', pl.total) : t('spCut')));
-        var moreBtn = btn('ml-pill ml-primary', t('spMore'));
-        moreBtn.addEventListener('click', function () { addMore(pl); });
-        cutBox.appendChild(moreBtn);
-        ui.sheet.appendChild(cutBox);
-      }
-      if (pl.notice) ui.sheet.appendChild(el('p', 'ml-sp-err', pl.notice));
-
-      var sum = el('div', 'ml-sp-sum');
-      ui.sheet.appendChild(sum);
-      var list = el('div', 'ml-sp-list');
-      ui.sheet.appendChild(list);
-      var create = btn('ml-pill ml-primary', '');
-      function recount() {
-        var n = res.filter(function (m) { return m.hit && !m.dup && m.on; }).length;
-        sum.textContent = t('spFound', SPCore.count(res), res.length);
-        create.textContent = t('spCreate', n);
-        create.disabled = n === 0;
-        return n;
-      }
-      res.forEach(function (m) {
-        var row = el('div', 'ml-sp-row ml-sp-' + (m.dup ? 'dup' : m.q));
-        var ic = el('span', 'ml-sp-ic');
-        ic.appendChild(icon(m.dup || !m.hit ? 'close' : m.q === 'sure' ? 'check' : 'info'));
-        row.appendChild(ic);
-        var txt = el('div', 'ml-sp-txt');
-        txt.appendChild(el('div', 'ml-sp-name', m.src.title));
-        var sub = m.src.artist || '';
-        if (!m.hit) sub = (sub ? sub + ' · ' : '') + t('spNone');
-        else if (m.dup) sub = (sub ? sub + ' · ' : '') + t('spDup');
-        txt.appendChild(el('div', 'ml-sp-art', sub));
-        if (m.hit && !m.dup && m.q === 'maybe') txt.appendChild(el('div', 'ml-sp-as', t('spFoundAs', m.hit.Name + ' – ' + (m.hit.Artists || []).join(', '))));
-        if (m.manual) txt.appendChild(el('div', 'ml-sp-as', t('spLinkMine') + ': ' + m.hit.Name + ' – ' + (m.hit.Artists || []).join(', ')));
-        row.appendChild(txt);
-        if (m.dup || !m.hit || m.q === 'maybe') {
-          var lk = btn('ml-sp-lnk', t('spLink'));
-          lk.addEventListener('click', function () {
-            spPickSheet(m.src, function (item) {
-              spLinkSave(m.src, item.Id).then(null, function () { toast(t('spLinkFail')); });   // gemerkt fuer alle Playlists
-              m.hit = item; m.q = 'sure'; m.manual = true; m.on = true;
-              var used = {};
-              res.forEach(function (x) { x.dup = false; });
-              res.filter(function (x) { return x.manual; }).concat(res.filter(function (x) { return !x.manual; })).forEach(function (x) {
-                if (x.hit) { if (used[nid(x.hit.Id)]) { x.dup = true; x.on = false; } else used[nid(x.hit.Id)] = 1; }
-              });
-              pl.name = name.value; pl.description = desc.value; pl.coverOff = !coverOn;
-              result(pl, res);
-            });
-          });
-          row.appendChild(lk);
-        }
-        if (m.hit && !m.dup) {
-          var box = el('input', 'ml-sp-pick'); box.type = 'checkbox'; box.checked = m.on !== false;
-          box.setAttribute('aria-label', m.src.title);
-          box.addEventListener('change', function () { m.on = box.checked; row.classList.toggle('ml-sp-off', !box.checked); recount(); });
-          row.appendChild(box);
-        }
-        list.appendChild(row);
-      });
-
-      var actions = el('div', 'ml-sheet-actions ml-sp-actions');
-      var back = btn('ml-pill ml-flat', t('spBack'));
-      var table = btn('ml-pill ml-flat', t('spTable'));
-      back.addEventListener('click', function () { stepInput('', ''); });
-      table.addEventListener('click', function () {
-        var blob = new Blob([SPCore.toCSV(res, labelsOf())], { type: 'text/csv;charset=utf-8' });
-        var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = ((name.value.trim() || 'spotify-playlist').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'spotify-playlist') + '.csv';
-        document.body.appendChild(a); a.click();
-        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-      });
-      add(actions, back, table, create);
-      ui.sheet.appendChild(actions);
-      recount();
-
-      create.addEventListener('click', function () {
-        var nm = name.value.trim();
-        if (!nm) { name.focus(); return; }
-        var ids = res.filter(function (m) { return m.hit && !m.dup && m.on; }).map(function (m) { return m.hit.Id; });
-        if (!ids.length) return;
-        create.disabled = true; back.disabled = true;
-        // Quelle fuer spaetere Aktualisierungen: alle Titel von Spotify; id = in der Playlist, x = bewusst nicht uebernommen
-        var doc = { v: 1, sp: pl.spId || '', name: nm, auto: false, at: Date.now(), tracks: res.map(function (m) {
-          var d = spFromSrc(m.src);
-          if (m.hit && !m.dup && m.on) d.id = m.hit.Id;
-          else if (m.hit) d.x = 1;
-          return d;
-        }) };
-        createPlaylistWith(nm, ids).then(function (pid) {
-          var job = Promise.resolve();
-          if (desc.value.trim()) job = job.then(function () { return call('POST', 'MusicLook/Playlist/' + pid + '/Details', null, { description: desc.value.trim() }); }).then(null, function () { toast(t('spDescFail')); });
-          if (coverOn && pl.cover) {
-            job = job.then(function () { return coverBlob || fetchCover(pl.cover); }).then(function (blob) {
-              return imageFileToJpeg(blob).then(function (r) { return postText('MusicLook/Playlist/' + pid + '/Cover', r.base64); });
-            }).then(function () {
-              ML.dlog('Spotify-Cover: an Playlist ' + nid(pid) + ' gespeichert');
-              // Gegenprobe: meldet der Server die Playlist jetzt mit eigenem Cover? Sonst steht es im Protokoll und die Meldung erscheint.
-              return call('GET', 'MusicLook/Playlist/' + pid).then(function (i) {
-                var ok = !!(i && (i.customCover === true || i.CustomCover === true));
-                ML.dlog('Spotify-Cover: Server meldet eigenes Cover = ' + ok);
-                if (!ok) toast(t('spCoverFail'));
-              }, function () { /* Gegenprobe nicht moeglich */ });
-            }, function (e) { ML.dlog('Spotify-Cover: nicht gespeichert (' + (e && (e.status || e.message) || '?') + ')'); toast(t('spCoverFail')); });
-          }
-          return job.then(function () {
-            return spSrcSave(pid, doc).then(null, function () {
-              // Server ohne Quellspeicher (aelteres Plugin): wenigstens die fehlenden Titel auf diesem Geraet merken
-              try {
-                var miss = doc.tracks.filter(spIsMissing).map(function (d) { return { t: d.t, a: d.a }; });
-                if (miss.length) window.localStorage.setItem(SP_MISS + nid(pid), JSON.stringify(miss.slice(0, 400)));
-              } catch (e) { /* nur nicht gemerkt */ }
-            });
-          }).then(function () {
-            invalidatePlaylists(pid);
-            ui.close();
-            toast(t('spCreated', nm, ids.length));
-            go('#/details?id=' + pid + (serverId() ? '&serverId=' + serverId() : ''));
-          });
-        }, function () { create.disabled = false; back.disabled = false; toast(t('spCreateFail')); });
-      });
-    }
-
-    stepInput('', '');
   }
 
   /* ---------- Unter den Titeln einer importierten Playlist: Abgleich, Aktualisieren, Automatik ---------- */
@@ -8672,7 +7290,7 @@
           if (m.a) row.appendChild(el('div', 'ml-sp-miss-art', m.a));
           var lkb = btn('ml-sp-lnk', t('spLink'));
           lkb.addEventListener('click', function () {
-            spPickSheet(spToSrc(m), function (item) { spLinkTrack(pid, doc, m, item, refreshed); });
+            usePart('spotify', function (sp) { sp.spPickSheet(sp.spToSrc(m), function (item) { sp.spLinkTrack(pid, doc, m, item, refreshed); }); });
           });
           row.appendChild(lkb);
           body.appendChild(row);
@@ -8688,136 +7306,12 @@
         spSrcSave(pid, doc).then(null, function () { cb.checked = !cb.checked; doc.auto = cb.checked; toast(t('spUpdFail')); });
       });
       function refreshed() { if (ctx && ctx.reload) ctx.reload(); }
-      upd.addEventListener('click', function () { spUpdateSheet(pid, null, refreshed); });
-      moreB.addEventListener('click', function () { spMoreSheet(pid, refreshed); });
+      upd.addEventListener('click', function () { usePart('spotify', function (sp) { sp.spUpdateSheet(pid, null, refreshed); }); });
+      moreB.addEventListener('click', function () { usePart('spotify', function (sp) { sp.spMoreSheet(pid, refreshed); }); });
       host.appendChild(box);
     });
   }
   function spMissingSection(host, pid, ctx, spDoc) { spSection(host, pid, ctx, spDoc); }
-
-  // Manuell aktualisieren: Treffer anzeigen, auswaehlen, hinzufuegen; auf Wunsch entfernte Titel loeschen und die Reihenfolge angleichen
-  function spUpdateSheet(pid, extraTracks, done) {
-    if (Net.offline()) { toast(t('spOffline')); return; }
-    var ui = makeSheet({ cls: 'ml-tall ml-sp', title: t('spSecTitle') });
-    var tools = spTools(ui), isAlive = tools.isAlive, TITLE = t('spSecTitle');
-    tools.busy(t('spChecking'), TITLE);
-    spCheck(pid, { force: true, extra: extraTracks, alive: isAlive }).then(function (r) {
-      if (!isAlive()) return;
-      var doc = r.doc;
-      var canOrder = !!r.linked && (r.moves > 0 || r.found.length > 0);
-      if (!r.found.length && !r.removed.length && !canOrder) {
-        return spApply(pid, doc, [], []).then(function () {
-          ui.close();
-          var left = doc.tracks.filter(spIsMissing).length;
-          toast((r.fresh ? t('spFromSpotify', r.fresh) + '. ' : '') + (left ? t('spUpdNone', left) : t('spUpdNoneAll')));
-          if (r.fresh && done) done();
-        });
-      }
-      tools.reset(r.found.length ? t('spUpdTitle') : t('spOptTitle'));
-      var on = r.found.map(function () { return true; });
-      var addB = btn('ml-pill ml-primary', '');
-      var removeOn = false, orderOn = false;
-      var hasOpts = r.removed.length > 0 || canOrder;
-      function recount() {
-        var n = on.filter(Boolean).length;
-        addB.textContent = hasOpts ? t('spApply') : t('spUpdAdd', n);
-        addB.disabled = hasOpts ? !(n || removeOn || orderOn) : n === 0;
-      }
-      if (r.found.length) {
-        ui.sheet.appendChild(el('div', 'ml-sheet-note', t('spUpdFound', r.found.length)));
-        var list = el('div', 'ml-sp-list');
-        r.found.forEach(function (f, k) {
-          var row = el('div', 'ml-sp-row ml-sp-' + f.m.q);
-          var ic = el('span', 'ml-sp-ic');
-          ic.appendChild(icon(f.m.q === 'sure' ? 'check' : 'info'));
-          row.appendChild(ic);
-          var txt = el('div', 'ml-sp-txt');
-          txt.appendChild(el('div', 'ml-sp-name', f.m.src.title));
-          txt.appendChild(el('div', 'ml-sp-art', f.m.src.artist || ''));
-          if (f.m.q === 'maybe') txt.appendChild(el('div', 'ml-sp-as', t('spFoundAs', f.m.hit.Name + ' – ' + (f.m.hit.Artists || []).join(', '))));
-          row.appendChild(txt);
-          var box = el('input', 'ml-sp-pick'); box.type = 'checkbox'; box.checked = true;
-          box.setAttribute('aria-label', f.m.src.title);
-          box.addEventListener('change', function () { on[k] = box.checked; row.classList.toggle('ml-sp-off', !box.checked); recount(); });
-          row.appendChild(box);
-          list.appendChild(row);
-        });
-        ui.sheet.appendChild(list);
-      }
-      if (hasOpts) {
-        var opts = el('div', 'ml-sp-opts');
-        if (r.removed.length) {
-          var lab = el('label', 'ml-sp-check');
-          var cbr = el('input'); cbr.type = 'checkbox'; cbr.checked = false;
-          cbr.addEventListener('change', function () { removeOn = cbr.checked; recount(); });
-          lab.appendChild(cbr);
-          lab.appendChild(el('span', null, t('spRemoveOpt', r.removed.length)));
-          opts.appendChild(lab);
-          opts.appendChild(el('div', 'ml-sp-miss-note', t('spRemoveNote')));
-          r.removed.slice(0, 12).forEach(function (i) {
-            var d = doc.tracks[i];
-            opts.appendChild(el('div', 'ml-sp-miss-row', (d.t || '') + (d.a ? ' – ' + d.a : '')));
-          });
-          if (r.removed.length > 12) opts.appendChild(el('div', 'ml-sp-miss-note', '… +' + (r.removed.length - 12)));
-        }
-        if (canOrder) {
-          var lab2 = el('label', 'ml-sp-check');
-          var cbo = el('input'); cbo.type = 'checkbox'; cbo.checked = false;
-          cbo.addEventListener('change', function () { orderOn = cbo.checked; recount(); });
-          lab2.appendChild(cbo);
-          lab2.appendChild(el('span', null, t('spOrderOpt')));
-          opts.appendChild(lab2);
-        }
-        ui.sheet.appendChild(opts);
-      }
-      var actions = el('div', 'ml-sheet-actions ml-sp-actions');
-      var cancel = btn('ml-pill ml-flat', t('cancel'));
-      add(actions, cancel, addB);
-      ui.sheet.appendChild(actions);
-      recount();
-      function finish(chosen, ignored, extra) {
-        addB.disabled = true; cancel.disabled = true;
-        if (extra && extra.linked) extra.onProgress = function (n, total) { addB.textContent = t('spOrdering', n, total); };
-        return spApply(pid, doc, chosen, ignored, extra).then(function (st) {
-          ui.close();
-          var parts = [];
-          if (st.added) parts.push(t('spUpdDone', st.added));
-          if (st.removed) parts.push(t('spRemoved', st.removed));
-          if (st.moved) parts.push(t('spReordered'));
-          if (parts.length) toast(parts.join(' · '));
-          if (st.added || st.removed || st.moved || r.fresh) invalidatePlaylists(pid);
-          if (done) done();
-        }, function () { addB.disabled = false; cancel.disabled = false; toast(t('spUpdFail')); });
-      }
-      addB.addEventListener('click', function () {
-        finish(r.found.filter(function (f, k) { return on[k]; }), r.found.filter(function (f, k) { return !on[k]; }).map(function (f) { return f.i; }), {
-          removeIdx: removeOn ? r.removed : [], linked: orderOn ? r.linked : null
-        });
-      });
-      cancel.addEventListener('click', function () { finish([], [], null); });
-    }, function () { if (isAlive()) { ui.close(); toast(t('spUpdFail')); } });
-  }
-
-  // "Weitere Titel ergaenzen" bei einer bestehenden Playlist: Eingabe -> neue Titel in die Quelle -> normaler Abgleich
-  function spMoreSheet(pid, done) {
-    if (Net.offline()) { toast(t('spOffline')); return; }
-    var ui = makeSheet({ cls: 'ml-tall ml-sp', title: t('spMore') });
-    var tools = spTools(ui), isAlive = tools.isAlive, TITLE = t('spMore');
-    function again(message, text) {
-      tools.inputView({
-        title: TITLE, intro: t('spMoreIntro'), ph: 'https://open.spotify.com/track/…', message: message, text: text,
-        onSubmit: function (txt) {
-          if (!txt) return again('', '');
-          tools.collect(txt, TITLE, function () { again('', txt); }).then(function (r) {
-            if (!r || !isAlive()) return;
-            ui.close();
-            spUpdateSheet(pid, r.tracks, done);
-          }, function (e) { if (isAlive()) again(e && e.msg ? e.msg : t('spNothing'), txt); });
-        }
-      });
-    }
-    again('', '');
-  }
 
   /* ---------- Automatisch aktualisieren (beim Oeffnen von Music Look, hoechstens einmal taeglich je Playlist) ---------- */
   var spAutoStarted = false;
@@ -8843,12 +7337,12 @@
       return due.reduce(function (p, id) {
         return p.then(function () {
           if (Net.offline()) return;
-          return spCheck(id, { force: false, auto: true }).then(function (r) {
+          return part('spotify').then(function (sp) { return sp.spCheck(id, { force: false, auto: true }).then(function (r) {
             var sure = r.found.filter(function (f) { return f.m.q === 'sure'; });
-            return spApply(id, r.doc, sure, []).then(function (st) {
+            return sp.spApply(id, r.doc, sure, []).then(function (st) {
               if (st.added) { invalidatePlaylists(id); toast(t('spAutoAdded', st.added, r.doc.name || '')); }
             });
-          }).then(null, function () { /* beim naechsten Start wieder */ });
+          }); }).then(null, function () { /* beim naechsten Start wieder */ });
         });
       }, Promise.resolve());
     }).then(null, function () { /* Server ohne Quellspeicher oder offline */ });
@@ -8943,9 +7437,11 @@
           return { secs: (x.RunTimeTicks || 0) / 1e7, artist: (x.Artists && x.Artists[0]) || x.AlbumArtist || '', title: x.Name || '', path: x.Path || '' };
         });
         try { if (rep) window.localStorage.setItem('ml.m3u', JSON.stringify(rep)); } catch (e) { /* ohne Merken */ }
-        saveTextFile(pl.item.Name + '.m3u8', SPCore.toM3U(entries, rep), 'audio/x-mpegurl;charset=utf-8');
-        ui.close();
-        toast(t('m3uSaved'));
+        usePart('spotify', function (sp) {
+          saveTextFile(pl.item.Name + '.m3u8', sp.SPCore.toM3U(entries, rep), 'audio/x-mpegurl;charset=utf-8');
+          ui.close();
+          toast(t('m3uSaved'));
+        });
       });
     }, function () { if (ui.sheet.isConnected) { ui.close(); toast(t('m3uFail')); } });
   }
@@ -9659,260 +8155,6 @@
     render();
   }
 
-  /* ---------- Statistik ---------- */
-  var Stats = (function () {
-    function fmtHours(sec) {
-      var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
-      if (m === 60) { h++; m = 0; }
-      if (h >= 100) return t('statDays', h);
-      return h > 0 ? t('statHM', h, m) : t('statMin', m);
-    }
-    function compute(items) {
-      var plays = 0, secs = 0, artists = {}, genres = {}, decades = {};
-      items.forEach(function (x) {
-        var pc = (x.UserData && x.UserData.PlayCount) || 1;
-        plays += pc; secs += pc * ((x.RunTimeTicks || 0) / 1e7);
-        var a = x.AlbumArtist || (x.Artists && x.Artists[0]) || '';
-        if (a) { var ar = artists[a] || (artists[a] = { name: a, v: 0, id: '' }); ar.v += pc; if (!ar.id && x.ArtistItems && x.ArtistItems[0]) ar.id = x.ArtistItems[0].Id; }
-        (x.Genres || []).forEach(function (g) { genres[g] = (genres[g] || 0) + pc; });
-        if (x.ProductionYear) { var d = Math.floor(x.ProductionYear / 10) * 10; decades[d] = (decades[d] || 0) + pc; }
-      });
-      function top(map, n, keyFn) {
-        return Object.keys(map).map(function (k) { var v = map[k]; return typeof v === 'object' ? v : { name: keyFn ? keyFn(k) : k, v: v }; })
-          .sort(function (a, b) { return b.v - a.v; }).slice(0, n);
-      }
-      var tracks = items.slice().sort(function (a, b) { return ((b.UserData && b.UserData.PlayCount) || 0) - ((a.UserData && a.UserData.PlayCount) || 0); }).slice(0, 10);
-      var recent = items.filter(function (x) { return x.UserData && x.UserData.LastPlayedDate; })
-        .sort(function (a, b) { return a.UserData.LastPlayedDate < b.UserData.LastPlayedDate ? 1 : -1; }).slice(0, 10);
-      return {
-        plays: plays, secs: secs, count: items.length, tracks: tracks, recent: recent,
-        artists: top(artists, 10), genres: top(genres, 10), decades: top(decades, 8, function (k) { return k + 'er'; }).sort(function (a, b) { return parseInt(a.name, 10) - parseInt(b.name, 10); })
-      };
-    }
-    var CAP = 5000, PAGE = 1000;
-    function load() {
-      return musicLibsOnly().then(function (ids) {
-        function pageAll(lib) {
-          var acc = [];
-          function step(start) {
-            var q = { IncludeItemTypes: 'Audio', Recursive: true, Filters: 'IsPlayed', SortBy: 'PlayCount,SortName', SortOrder: 'Descending,Ascending', Limit: PAGE, StartIndex: start, Fields: 'Genres,ParentId' };
-            if (lib) q.ParentId = lib;
-            return getItems(q).then(function (r) {
-              acc = acc.concat(r.items);
-              if (r.items.length >= PAGE && acc.length < CAP) return step(start + PAGE);
-              return { items: acc, capped: r.items.length >= PAGE && acc.length >= CAP };
-            });
-          }
-          return step(0);
-        }
-        var libs = ids.length ? ids : [null];
-        return Promise.all(libs.map(pageAll)).then(function (res) {
-          var items = [].concat.apply([], res.map(function (r) { return r.items; }));
-          var base = { IncludeItemTypes: 'Audio', Recursive: true, Limit: 1, Fields: '' };
-          var totals = libs.map(function (lib) {
-            var q1 = Object.assign({}, base), q2 = Object.assign({}, base, { IsFavorite: true });
-            if (lib) { q1.ParentId = lib; q2.ParentId = lib; }
-            return Promise.all([getItems(q1).then(function (r) { return r.total; }, function () { return 0; }), getItems(q2).then(function (r) { return r.total; }, function () { return 0; })]);
-          });
-          return Promise.all(totals).then(function (tt) {
-            var lib = 0, fav = 0;
-            tt.forEach(function (x) { lib += x[0]; fav += x[1]; });
-            var data = compute(items);
-            data.lib = lib; data.fav = fav; data.capped = res.some(function (r) { return r.capped; });
-            return data;
-          });
-        });
-      });
-    }
-    function barList(parent, title, rows, fmt, onClick) {
-      if (!rows.length) return;
-      var sec = el('section', 'ml-stat-sec');
-      sec.appendChild(el('h2', 'ml-shelf-title', title));
-      var max = Math.max.apply(null, rows.map(function (r) { return r.v; })) || 1;
-      rows.forEach(function (r, i) {
-        var row = el(onClick ? 'button' : 'div', 'ml-stat-row');
-        if (onClick) { row.type = 'button'; row.addEventListener('click', function () { onClick(r); }); }
-        row.appendChild(el('span', 'ml-stat-rank', String(i + 1)));
-        var mid = el('span', 'ml-stat-mid');
-        mid.appendChild(el('span', 'ml-stat-name', r.name));
-        if (r.sub) mid.appendChild(el('span', 'ml-stat-sub', r.sub));
-        var bar = el('span', 'ml-stat-bar'), fill = el('span');
-        fill.style.width = Math.max(3, Math.round((r.v / max) * 100)) + '%';
-        bar.appendChild(fill); mid.appendChild(bar);
-        row.appendChild(mid);
-        row.appendChild(el('span', 'ml-stat-val', fmt(r.v)));
-        sec.appendChild(row);
-      });
-      parent.appendChild(sec);
-    }
-    function card(num, lbl, sub, cls) {
-      var c = el('div', 'ml-stat-card' + (cls ? ' ' + cls : ''));
-      c.appendChild(el('div', 'ml-stat-num', num));
-      c.appendChild(el('div', 'ml-stat-lbl', lbl));
-      if (sub) c.appendChild(el('div', 'ml-stat-lbl ml-stat-cardsub', sub));
-      return c;
-    }
-    function hoursChart(h) {
-      var wrap = el('div', 'ml-stat-hours'), max = 1, i;
-      for (i = 0; i < 24; i++) max = Math.max(max, h[i] + h[24 + i]);
-      for (i = 0; i < 24; i++) {
-        var col = el('div', 'ml-stat-hcol'), tot = h[i] + h[24 + i];
-        col.title = i + ' Uhr: ' + h[i] + ' / ' + h[24 + i];
-        var stack = el('span', 'ml-stat-hstack');
-        stack.style.height = tot ? Math.max(6, Math.round(tot / max * 100)) + '%' : '0';
-        var sk = el('span', 'ml-stat-hskip'), ok = el('span', 'ml-stat-hok');
-        sk.style.flexGrow = String(h[24 + i]); ok.style.flexGrow = String(h[i]);
-        stack.appendChild(sk); stack.appendChild(ok);
-        col.appendChild(stack);
-        col.appendChild(el('span', 'ml-stat-hlbl', i % 6 === 0 ? String(i) : ''));
-        wrap.appendChild(col);
-      }
-      return wrap;
-    }
-    function skipsPane(pane, seq) {
-      pane.appendChild(loaderEl());
-      Listen.load(true).then(function (L) {
-        if (seq !== state.view || !pane.isConnected) return;
-        pane.textContent = '';
-        var sw = btn('ml-eq-switch ml-stat-auto'), tx = el('div', 'ml-eq-switch-text'), kn = el('span', 'ml-eq-toggle');
-        sw.setAttribute('role', 'switch');
-        tx.appendChild(el('div', 'ml-eq-switch-title', t('statAutoTitle')));
-        tx.appendChild(el('div', 'ml-eq-switch-sub', t('statAutoSub')));
-        kn.appendChild(el('span', 'ml-eq-toggle-dot'));
-        sw.appendChild(tx); sw.appendChild(kn);
-        function paint() { sw.classList.toggle('ml-on', autoStatsOn()); sw.setAttribute('aria-checked', autoStatsOn() ? 'true' : 'false'); }
-        sw.addEventListener('click', function () { setAutoStats(!autoStatsOn()); paint(); });
-        paint(); pane.appendChild(sw);
-        var tracks = L.tracks.filter(function (x) { return x.skips > 0; })
-          .sort(function (a, b) { return (b.skips - a.skips) || (b.skips / b.plays - a.skips / a.plays); }).slice(0, 15);
-        if (!L.plays && !L.skips) { pane.appendChild(el('p', 'ml-muted ml-pad', t('statSkipNone'))); return; }
-        var sec = el('section', 'ml-stat-sec');
-        sec.appendChild(el('h2', 'ml-shelf-title', t('statSkipHours')));
-        sec.appendChild(el('p', 'ml-muted ml-pad ml-stat-note', t('statSkipHoursSub')));
-        sec.appendChild(hoursChart(L.hours));
-        pane.appendChild(sec);
-        if (!tracks.length) return;
-        var sec2 = el('section', 'ml-stat-sec');
-        sec2.appendChild(el('h2', 'ml-shelf-title', t('statSkipTop')));
-        pane.appendChild(sec2);
-        getItems({ Ids: tracks.map(function (x) { return x.id; }).join(','), Fields: '' }).then(function (r) {
-          var by = {}; (r.items || []).forEach(function (it) { by[nid(it.Id)] = it; });
-          var shown = tracks.filter(function (x) { return by[x.id]; });
-          var ids = shown.map(function (x) { return x.id; });
-          shown.forEach(function (x, i) {
-            var it = by[x.id], row = el('button', 'ml-stat-row'); row.type = 'button';
-            row.appendChild(cover(itemImg(it, 80), 'ml-stat-cover'));
-            var mid = el('span', 'ml-stat-mid');
-            mid.appendChild(el('span', 'ml-stat-name', it.Name));
-            mid.appendChild(el('span', 'ml-stat-sub', firstArtist(it)));
-            var line = t('statSkipLine', x.skips, x.done) + ' · ' + t('statSkipAfter', Math.round(x.avg || 0)) + (x.early >= 2 ? ' · ' + t('statSkipEarly') : '');
-            mid.appendChild(el('span', 'ml-stat-sub', line));
-            // others ist 0, solange weniger als 3 andere Konten den Titel gespielt haben: dann nichts anzeigen
-            if (x.others) mid.appendChild(el('span', 'ml-stat-sub ml-stat-who', x.otherSkippers ? t('statSkipOthersAll', x.otherSkippers, x.others) : t('statSkipOnlyYou')));
-            row.appendChild(mid);
-            row.addEventListener('click', function () { playIds(ids, i); });
-            sec2.appendChild(row);
-          });
-          if (shown.length) sec2.appendChild(el('p', 'ml-muted ml-pad ml-stat-note', t('statSkipOthers')));
-        }, function () { /* Liste entfaellt */ });
-      });
-    }
-    // Aufzeichnung an/aus und eigene Daten loeschen
-    function recordBox(redraw) {
-      var box = el('section', 'ml-stat-sec ml-stat-record');
-      Listen.load(true).then(function (L) {
-        if (L.recording === null) return;   // Server nicht erreichbar oder zu alt: keinen falschen Stand zeigen
-        var on = L.recording;
-        var sw = btn('ml-eq-switch'), tx = el('div', 'ml-eq-switch-text'), kn = el('span', 'ml-eq-toggle');
-        sw.setAttribute('role', 'switch');
-        tx.appendChild(el('div', 'ml-eq-switch-title', t('statRecTitle')));
-        tx.appendChild(el('div', 'ml-eq-switch-sub', t('statRecSub')));
-        kn.appendChild(el('span', 'ml-eq-toggle-dot'));
-        sw.appendChild(tx); sw.appendChild(kn);
-        function paint() { sw.classList.toggle('ml-on', on); sw.setAttribute('aria-checked', on ? 'true' : 'false'); }
-        sw.addEventListener('click', function () { Listen.record(!on).then(function () { on = !on; paint(); }, function () { toast(t('statRecFail')); }); });
-        paint();
-        var del = btn('ml-pill ml-stat-del', t('statDelete'));
-        del.addEventListener('click', function () {
-          confirmSheet(t('statDelete'), t('statDeleteText'), t('statDelete'), true).then(function (yes) {
-            if (yes) Listen.erase().then(function () { toast(t('statDeleted')); redraw(); }, function () { toast(t('statRecFail')); });
-          });
-        });
-        box.appendChild(sw); box.appendChild(del);
-      });
-      return box;
-    }
-    function show(host, seq) {
-      var body = auxShell(host, t('statsTitle'), t('statsSub'));
-      body.appendChild(loaderEl());
-      Listen.load().then(function () { /* Zahlen fuer die Karte vorab holen */ });
-      load().then(function (d) {
-        if (seq !== state.view) return;
-        body.textContent = '';
-        if (!d.count) { body.appendChild(el('p', 'ml-muted ml-pad', t('statEmpty'))); body.appendChild(recordBox(function () { show(host, seq); })); return; }
-        var cards = el('div', 'ml-stat-cards');
-        [[String(d.plays), t('statPlays')], [fmtHours(d.secs), t('statTime')], [String(d.count), t('statTracks')], [String(d.fav), t('statLiked')], [String(d.lib), t('statLib')]].forEach(function (c) {
-          cards.appendChild(card(c[0], c[1]));
-        });
-        var skipCard = card('–', t('statSkipRate'), '', 'ml-stat-skipcard');
-        cards.appendChild(skipCard);
-        Listen.load().then(function (L) {
-          if (L.plays > 0) {
-            var pct = Math.round(L.skips / L.plays * 100);
-            skipCard.querySelector('.ml-stat-num').textContent = pct + ' %';
-            skipCard.appendChild(el('div', 'ml-stat-lbl ml-stat-cardsub', t('statSkipRateSub', L.skips, L.plays)));
-          }
-        });
-        body.appendChild(cards);
-        if (d.tracks.length) {
-          var ids = d.tracks.map(function (x) { return x.Id; });
-          var play = btn('ml-pill ml-primary ml-aux-add', t('statPlayTop'));
-          play.addEventListener('click', function () { playIds(ids, 0); });
-          body.appendChild(play);
-        }
-        var pane = el('div', 'ml-stat-pane');
-        function times(v) { return t('statTimes', v); }
-        function tab(key) {
-          pane.textContent = '';
-          if (key === 'tracks') {
-            barList(pane, t('statTopTracks'), d.tracks.map(function (x) {
-              return { name: x.Name, sub: firstArtist(x), v: (x.UserData && x.UserData.PlayCount) || 1, id: x.Id };
-            }), times, function (r) { playIds(d.tracks.map(function (x) { return x.Id; }), d.tracks.map(function (x) { return x.Id; }).indexOf(r.id)); });
-          } else if (key === 'artists') {
-            barList(pane, t('statTopArtists'), d.artists, times, function (r) { if (r.id) go('#/details?id=' + r.id + (serverId() ? '&serverId=' + serverId() : '')); });
-          } else if (key === 'genres') {
-            barList(pane, t('statTopGenres'), d.genres, times);
-          } else if (key === 'decades') {
-            barList(pane, t('statDecades'), d.decades, times);
-          } else if (key === 'recent') {
-            var rec = el('section', 'ml-stat-sec');
-            var rids = d.recent.map(function (x) { return x.Id; });
-            d.recent.forEach(function (x, i) {
-              var row = el('button', 'ml-stat-row'); row.type = 'button';
-              row.appendChild(cover(itemImg(x, 80), 'ml-stat-cover'));
-              var mid = el('span', 'ml-stat-mid');
-              mid.appendChild(el('span', 'ml-stat-name', x.Name));
-              mid.appendChild(el('span', 'ml-stat-sub', firstArtist(x)));
-              row.appendChild(mid);
-              row.addEventListener('click', function () { playIds(rids, i); });
-              rec.appendChild(row);
-            });
-            pane.appendChild(rec);
-          } else skipsPane(pane, seq);
-        }
-        body.appendChild(chipRow([
-          { key: 'tracks', label: t('statTopTracks') }, { key: 'artists', label: t('statTopArtists') }, { key: 'genres', label: t('statTopGenres') },
-          { key: 'decades', label: t('statDecades') }, { key: 'recent', label: t('statRecent') }, { key: 'skips', label: t('statTabSkips') }
-        ], 'tracks', tab, 'ml-stat-tabs'));
-        body.appendChild(pane);
-        tab('tracks');
-        body.appendChild(el('p', 'ml-muted ml-pad ml-stat-note', t('statNote', d.count) + (d.capped ? t('statCapped', CAP) : '')));
-        body.appendChild(recordBox(function () { show(host, seq); }));
-      }, function () { if (seq === state.view) { body.textContent = ''; failNote(body, function () { show(host, seq); }); } });
-    }
-    return { show: show, compute: compute, load: load };
-  })();
-
   // Ruft die zusaetzlichen Seiten auf (Aufruf aus der Routenverwaltung)
   /* ---------- Einstellungen: Seite und Wirkung ---------- */
   var seekBound = false;
@@ -10150,7 +8392,7 @@
     if (kind === 'shelf') showShelfView(host, seq, String(k || ''));
     else if (kind === 'genres') showGenresView(host, seq);
     else if (kind === 'smarts') showSmartsView(host, seq);
-    else Stats.show(host, seq);
+    else pagePart('stats', host, seq, function (m) { m.Stats.show(host, seq); });
   }
 
   /* ---------- Aehnliche Kuenstler (Jellyfin: Artists/{id}/Similar) ---------- */
@@ -10546,190 +8788,6 @@
   function downloadsHash() { return homeHash() + (state.libraryId ? '&' : '?') + 'mlview=downloads'; }
   function openDownloads() { ensureLibrary().then(function () { go(downloadsHash()); }); }
 
-  function showDownloadsPage(host, seq) {
-    host.textContent = '';
-    var urls = [];
-    var bar = el('div', 'ml-hero-bar');
-    bar.appendChild(iconBtn('back', t('back'), 'ml-hero-back', leaveDetail));
-    bar.appendChild(el('div', 'ml-hero-bar-title', t('offTitle')));
-    host.appendChild(bar);
-    var body = el('div', 'ml-dl-page');
-    host.appendChild(body);
-    var tok = 0, timer = 0;
-    function byAdded(x, y) { return (y.added || 0) - (x.added || 0); }
-
-    function section(title) {
-      var s = el('section', 'ml-dl-sec');
-      if (title) s.appendChild(el('h2', 'ml-dl-h', title));
-      body.appendChild(s);
-      return s;
-    }
-    function coverHolder(key, cls) {
-      var holder = cover(null, cls);
-      if (key) {
-        MLOff.getCover(key).then(function (blob) {
-          if (!blob) return;
-          var u = URL.createObjectURL(blob); urls.push(u);
-          var im = el('img'); im.alt = ''; im.src = u;
-          holder.appendChild(im);
-        }, function () { /* Platzhalter bleibt */ });
-      }
-      return holder;
-    }
-    function row(opts) {
-      var r = el('div', 'ml-dl-row');
-      var main = btn('ml-dl-main');
-      main.appendChild(opts.coverEl);
-      var tx = el('div', 'ml-dl-text');
-      tx.appendChild(el('div', 'ml-dl-title', opts.title));
-      if (opts.sub) tx.appendChild(el('div', 'ml-dl-sub', opts.sub));
-      main.appendChild(tx);
-      if (opts.onOpen) main.addEventListener('click', opts.onOpen); else main.disabled = true;
-      r.appendChild(main);
-      if (opts.play) r.appendChild(iconBtn('play', t('offPlayLocal'), 'ml-dl-act ml-dl-play', opts.play));
-      if (opts.action) r.appendChild(iconBtn(opts.action.icon, opts.action.label, 'ml-dl-act', opts.action.run));
-      return r;
-    }
-
-    function render() {
-      var my = ++tok;
-      Promise.all([OFF.load(), OFF.usage(), OFF.estimate(), OFF.persisted(), OFF.tracks()]).then(function (res) {
-        if (my !== tok || seq !== state.view || !host.isConnected) return;
-        var us = res[1], est = res[2], pers = res[3], tracks = res[4];
-        urls.forEach(function (u) { URL.revokeObjectURL(u); }); urls = [];
-        body.textContent = '';
-
-        // Offline-Modus (von Hand): pausiert alle Serveranfragen, z. B. wenn ein VPN verbunden, aber kein Internet da ist
-        var ms = section(t('offModeLbl'));
-        var mb = btn('ml-dl-q ml-dl-mode' + (Net.forced() ? ' ml-on' : ''));
-        mb.appendChild(el('span', 'ml-dl-q-t', Net.forced() ? t('offModeOff') : t('offModeOn')));
-        mb.appendChild(el('span', 'ml-dl-q-s', t('offModeNote')));
-        mb.setAttribute('aria-pressed', Net.forced() ? 'true' : 'false');
-        mb.addEventListener('click', function () { OFFV.toggleForced(); setTimeout(render, 50); });
-        ms.appendChild(mb);
-
-        // Speicher
-        var sec = section(t('offStorage'));
-        var card = el('div', 'ml-dl-card');
-        card.appendChild(el('div', 'ml-dl-big', t('offUsed', fmtBytes(us.bytes))));
-        card.appendChild(el('div', 'ml-dl-muted', t('offCounts', countText(us.tracks), us.colls === 1 ? t('offColl1') : t('offCollN', us.colls))));
-        if (est && est.quota) {
-          var other = Math.max(0, est.usage - us.bytes), free = Math.max(0, est.quota - est.usage);
-          var meter = el('div', 'ml-dl-meter');
-          var a = el('i', 'ml-dl-m-dl'), o = el('i', 'ml-dl-m-other');
-          a.style.width = Math.max(us.bytes ? 1 : 0, us.bytes / est.quota * 100) + '%';
-          o.style.width = (other / est.quota * 100) + '%';
-          meter.appendChild(a); meter.appendChild(o);
-          card.appendChild(meter);
-          var leg = el('div', 'ml-dl-legend');
-          [['ml-dl-m-dl', t('offBarDl'), us.bytes], ['ml-dl-m-other', t('offBarOther'), other], ['ml-dl-m-free', t('offBarFree'), free]].forEach(function (x) {
-            var l = el('span', 'ml-dl-leg');
-            l.appendChild(el('i', x[0])); l.appendChild(document.createTextNode(' ' + x[1] + ' ' + fmtBytes(x[2])));
-            leg.appendChild(l);
-          });
-          card.appendChild(leg);
-          card.appendChild(el('div', 'ml-dl-note', t('offQuotaNote')));
-        }
-        card.appendChild(el('div', 'ml-dl-note', pers ? t('offPersistOk') : t('offPersistNo')));
-        if (!pers && navigator.storage && navigator.storage.persist) {
-          var pb = btn('ml-pill', t('offPersistBtn'));
-          pb.addEventListener('click', function () { OFF.persist().then(function (ok) { if (!ok) toast(t('offPersistDenied')); render(); }); });
-          card.appendChild(pb);
-        }
-        sec.appendChild(card);
-
-        // Qualität
-        var qs = section(t('offQuality'));
-        var qrow = el('div', 'ml-dl-quality');
-        [['orig', t('offQOrig'), t('offQOrigSub')], ['mp3', t('offQMp3'), t('offQMp3Sub')]].forEach(function (x) {
-          var qb = btn('ml-dl-q' + (OFF.quality() === x[0] ? ' ml-on' : ''));
-          qb.appendChild(el('span', 'ml-dl-q-t', x[1])); qb.appendChild(el('span', 'ml-dl-q-s', x[2]));
-          qb.setAttribute('aria-pressed', OFF.quality() === x[0] ? 'true' : 'false');
-          qb.addEventListener('click', function () { OFF.setQuality(x[0]); });
-          qrow.appendChild(qb);
-        });
-        qs.appendChild(qrow);
-
-        // Läuft gerade
-        var jl = OFF.jobList();
-        if (jl.length) {
-          var js = section(t('offActive'));
-          jl.forEach(function (j) {
-            var r = el('div', 'ml-dl-job');
-            var tx = el('div', 'ml-dl-text');
-            tx.appendChild(el('div', 'ml-dl-title', j.name || t('offDownload')));
-            tx.appendChild(el('div', 'ml-dl-sub', t('offDownloading', j.done, j.total)));
-            var pbar = el('div', 'ml-dl-pbar'), fill = el('i');
-            fill.style.width = Math.round(Math.min(1, (j.done + (j.part || 0)) / Math.max(1, j.total)) * 100) + '%';
-            pbar.appendChild(fill); tx.appendChild(pbar);
-            r.appendChild(tx);
-            r.appendChild(iconBtn('close', t('offCancel'), 'ml-dl-act', function () { OFF.cancel(j.key); }));
-            js.appendChild(r);
-          });
-        }
-
-        // Vom Gerät abspielen
-        if (tracks.length) {
-          var ap = section(t('offFromDevice'));
-          var ac = el('div', 'ml-dl-card');
-          ac.appendChild(el('div', 'ml-dl-note ml-first', t('offLocalNote')));
-          var pr = el('div', 'ml-dl-playrow');
-          var pa = btn('ml-pill ml-primary', t('offPlayAll'));
-          pa.addEventListener('click', function () { OFFPLAY.startIds(tracks.slice().sort(byAdded).map(function (x) { return x.id; }), 0, { name: t('offTitle') }); });
-          var ps = btn('ml-pill', t('offShuffleAll'));
-          ps.addEventListener('click', function () { OFFPLAY.startIds(tracks.map(function (x) { return x.id; }), -1, { shuffle: true, name: t('offTitle') }); });
-          pr.appendChild(pa); pr.appendChild(ps); ac.appendChild(pr);
-          ap.appendChild(ac);
-        }
-
-        // Geladene Listen
-        var colls = OFF.allColls().sort(function (x, y) { return (y.added || 0) - (x.added || 0); });
-        var size = {};
-        tracks.forEach(function (x) { size[x.id] = x.size || 0; });
-        if (colls.length) {
-          var cs = section(t('offColls'));
-          colls.forEach(function (c) {
-            var have = c.ids.filter(function (id) { return OFF.has(id); }).length;
-            var bytes = c.ids.reduce(function (s, id) { return s + (size[id] || 0); }, 0);
-            var sub = [have < c.ids.length ? t('offPartial', have, c.ids.length) : countText(c.ids.length), fmtBytes(bytes)].join(' • ');
-            cs.appendChild(row({
-              play: have ? function () { OFFPLAY.startIds(c.ids, 0, { name: c.name }); } : null,
-              coverEl: coverHolder(c.coverKey, 'ml-dl-cover'), title: c.name, sub: sub,
-              onOpen: c.href ? function () { go(c.href); } : null,
-              action: { icon: 'del', label: t('offRemove'), run: function () {
-                confirmSheet(t('offRemoveTitle'), t('offRemoveText', c.name), t('offRemove'), true).then(function (yes) { if (yes) OFF.removeColl(c.key).then(function () { toast(t('offRemoved')); }); });
-              } }
-            }));
-          });
-        }
-        // Einzelne Titel
-        var singles = tracks.filter(function (x) { return x.explicit; }).sort(function (x, y) { return (y.added || 0) - (x.added || 0); });
-        if (singles.length) {
-          var ss = section(t('offSingles'));
-          singles.forEach(function (x) {
-            ss.appendChild(row({
-              play: function () { OFFPLAY.startIds([x.id], 0, { name: x.name }); },
-              coverEl: coverHolder(x.coverKey, 'ml-dl-cover'), title: x.name, sub: [x.artist, fmtBytes(x.size)].filter(Boolean).join(' • '),
-              action: { icon: 'del', label: t('offRemove'), run: function () { OFF.removeTrack(x.id).then(function () { toast(t('offRemoved')); }); } }
-            }));
-          });
-        }
-        if (!colls.length && !singles.length) body.appendChild(el('p', 'ml-dl-empty', t('offNone')));
-        if (colls.length || singles.length) {
-          var clr = btn('ml-pill ml-dl-clear', t('offClearAll'));
-          clr.addEventListener('click', function () {
-            confirmSheet(t('offClearTitle'), t('offClearText'), t('offClearAll'), true).then(function (yes) { if (yes) OFF.clearAll().then(function () { toast(t('offRemoved')); }); });
-          });
-          body.appendChild(clr);
-        }
-      }, function () { if (my === tok && seq === state.view) { body.textContent = ''; body.appendChild(el('p', 'ml-dl-empty', t('offUnsupported'))); } });
-    }
-    var off = OFF.listen(function () {
-      if (seq !== state.view || !host.isConnected) { off(); return; }
-      clearTimeout(timer); timer = setTimeout(render, 350);
-    });
-    render();
-  }
   /* ---------- Download-Fortschritt oben (wie bei Spotify) ----------
      Solange Titel geladen werden, steht oben eine Karte: Name, wie viele Titel fertig sind, Prozent, geladene Menge, Tempo, geschaetzte Restzeit.
      Sie erscheint auf jeder Seite (auch ausserhalb der Spotify-Ansicht) und verschwindet, wenn alles geladen ist; das Kreuz bricht ab. */
@@ -13018,7 +11076,6 @@
       });
     }
 
-
     /* ---------- Welche Playlist laeuft? (geraeteuebergreifend aus der Warteschlange der Sitzung abgeleitet) ---------- */
     function sameIds(a, b) {
       if (a.length !== b.length) return false;
@@ -14172,8 +12229,9 @@
   function showApp() {
     ensureRoot();
     root.hidden = false;
-    ML.uncloak();
     bodyCls('ml-app-on', true);
+    ML.uncloak();
+    releaseShot();
     layout();
     if (isWide()) { ensureSide(); if (side.parentNode !== root) root.insertBefore(side, scroller); mountDtop(); Player.mount(); if (sideDirty) fillSide(); Player.repaint(); }
     Player.start();
@@ -14181,8 +12239,32 @@
     applyPrefs();
     Cfg.load();
   }
+  /* Bild vom letzten Mal (musiclookstart.js): bleibt liegen, bis die echte Seite Inhalt hat, und wird danach fuer den naechsten Start erneuert */
+  var shotWait = null, shotTimer = 0;
+  function releaseShot() {
+    if (!window.MLShot || !window.MLShot.active() || shotWait) return;
+    var since = Date.now();
+    shotWait = setInterval(function () {
+      var ready = content && content.firstChild && !content.querySelector('.ml-loader') && content.querySelector('.ml-quick, .ml-tile, .ml-track, .ml-hero, .ml-list-row, .ml-empty, .ml-set-item, p');
+      if (!ready && Date.now() - since < 4000) return;
+      clearInterval(shotWait); shotWait = null;
+      window.MLShot.drop(true);
+    }, 50);
+  }
+  function takeShot() {
+    try {
+      if (!window.MLShot || window.MLShot.active() || !root || root.hidden || document.hidden || Net.offline() || ML.perf.testing || !uid()) return;
+      if (scroller.scrollTop > 0 || content.querySelector('.ml-loader') || document.querySelector('.ml-backdrop') || Player.isOpen()) return;
+      if (state.key.indexOf('tab|') === 0 && (state.chip !== 'all' || (state.tab !== 'home' && state.tab !== Cfg.get('startView')) || (state.tab === 'home' && !isWide() && Cfg.get('startView') !== 'home'))) return;   // nur die Seite, mit der die App startet
+      window.MLShot.save(root, uid());
+    } catch (e) { ML.dlog('Startbild: ' + (e && e.message)); }
+  }
+  function planShot() { clearTimeout(shotTimer); shotTimer = setTimeout(takeShot, 2500); }
+
   function hideApp() {
+    clearInterval(shotWait); shotWait = null; clearTimeout(shotTimer);
     ML.uncloak();
+    if (window.MLShot) window.MLShot.drop(true);
     if (!root) return;
     document.documentElement.style.fontSize = '';
     rememberScroll();
@@ -14268,6 +12350,10 @@
       if (latestRoute !== route) return;   // inzwischen weitergewechselt
       shownAt = Date.now();
       // Fuer Bibliotheksseiten zuerst die Bibliotheken kennen, damit Hoerbuch-/Podcast-Bibliotheken richtig erkannt werden.
+      if (route.kind === 'library' && !libCache.list) {   // gemerkter Stand reicht zum Anfangen, wenn er diese Bibliothek kennt
+        var st = storedLists();
+        if (st && Array.isArray(st.all) && st.all.some(function (l) { return !route.id || nid(l.id) === nid(route.id); })) libCache = { at: 0, list: st.all.filter(function (l) { return l.cat; }), all: st.all };
+      }
       if (route.kind === 'library' && route.id && !libCache.list) {
         var again = function () { if (latestRoute === route) show(cfg, route); };
         loadLibraries().then(again, again);
@@ -14342,7 +12428,7 @@
       ML.perf.page(isDetail ? ({ Playlist: 'playlist', MusicArtist: 'artist', MusicAlbum: 'album' })[route.item.Type]
         : key.indexOf('tab|') === 0 ? (state.tab === 'home' ? 'start' : state.tab) : 'other', content);
       if (folderId) showFolderDetail(content, seq, folderId, route.id);
-      else if (dlView) showDownloadsPage(content, seq);
+      else if (dlView) pagePart('downloads', content, seq, function (m) { m.showDownloadsPage(content, seq); });
       else if (auxView) showAuxView(content, seq, auxView, route.params.mlk);
       else if (mixKind) showMixDetail(content, seq, mixKind, route.params.mlid, parseInt(route.params.mln, 10) || 0, route.params.mlt || '');
       else if (key === 'liked') showLikedDetail(content, seq);
@@ -14357,6 +12443,7 @@
       }
       restoreScroll(key);
       updateNav();
+      planShot();
     }
   }
 
@@ -14423,9 +12510,25 @@
     });
   }
 
+  // Was die nachgeladenen Teile (musiclookeq.js, -spotify.js, -stats.js, -downloads.js) von hier brauchen
+  function shared() {
+    return {
+      el: el, btn: btn, toast: toast, t: t, icon: icon, add: add, EQ: EQ, Gapskip: Gapskip, makeSheet: makeSheet, Player: Player, timed: timed,
+      tracked: tracked, uid: uid, nid: nid, authHeaders: authHeaders, Net: Net, call: call, debounce: debounce, firstArtist: firstArtist,
+      itemImg: itemImg, serverId: serverId, go: go, cover: cover, Store: Store, itemsOf: itemsOf, loaderEl: loaderEl, loadLibraries: loadLibraries,
+      invalidatePlaylists: invalidatePlaylists, sheetTitle: sheetTitle, createPlaylistWith: createPlaylistWith, addToPlaylistIds: addToPlaylistIds,
+      Taste: Taste, postText: postText, imageFileToJpeg: imageFileToJpeg, chipLibIds: chipLibIds, perLibrary: perLibrary, SP_MISS: SP_MISS,
+      spSrcSave: spSrcSave, spStatus: spStatus, spIsMissing: spIsMissing, spLoadDocNow: spLoadDocNow, spPlaylistIds: spPlaylistIds,
+      getItems: getItems, playIds: playIds, Listen: Listen, autoStatsOn: autoStatsOn, setAutoStats: setAutoStats, confirmSheet: confirmSheet,
+      state: state, failNote: failNote, chipRow: chipRow, musicLibsOnly: musicLibsOnly, auxShell: auxShell, countText: countText, iconBtn: iconBtn,
+      MLOff: MLOff, OFF: OFF, leaveDetail: leaveDetail, fmtBytes: fmtBytes, OFFV: OFFV, OFFPLAY: OFFPLAY, lang: function () { return LANG; }
+    };
+  }
+
   ML.app = {
-    route: onRoute, perfTargets: perfTargets, perfOpen: perfOpen, sheet: makeSheet, menu: openPerf,
-    importTools: { sheet: makeSheet, confirm: confirmSheet, icon: icon, sp: SPCore, headers: authHeaders, lang: function () { return LANG; } },
+    route: onRoute, define: function (name, make) { if (!parts[name]) parts[name] = make(shared()); },
+    perfTargets: perfTargets, perfOpen: perfOpen, sheet: makeSheet, menu: openPerf,
+    importTools: { sheet: makeSheet, confirm: confirmSheet, icon: icon, sp: null, headers: authHeaders, lang: function () { return LANG; } },
     diagExtra: function () { var L = []; try { L = Player.diag(); } catch (e) { L = ['Player: Fehler ' + e]; } try { var g = Resume.get(); L.push('Protokoll: Aufzeichnen=' + Plog.isOn() + ' ausstehend=' + Plog.pending() + ' | Weiter hoeren: ' + (g ? 'Nr. ' + (g.i + 1) + ' Fehler ' + (g.fails || 0) : 'leer')); } catch (e2) { /* Zugabe */ } return L; },
     ensure: ensureHealthy, healthy: healthy, classic: setClassic, prefs: function () { if (root && !root.hidden) applyPrefs(); },
     playstate: function (d) { OFFPLAY.remote(d); },
@@ -14433,7 +12536,7 @@
     qrSvg: function (url) { return QR.svg(url, { level: 'L' }); },
     layout: layout,
     forceLeave: forceLeave,
-    store: Store, resume: Resume, plog: Plog, openLog: openLog, sleep: Sleep, smart: Smart, genres: Genres, stats: Stats, resumeSave: function () { try { Resume.flush(); } catch (e) { /* ignorieren */ } }, eq: EQ, off: OFF, offdb: MLOff, offplay: OFFPLAY, net: Net, taste: Taste,
+    store: Store, resume: Resume, plog: Plog, openLog: openLog, sleep: Sleep, smart: Smart, genres: Genres, resumeSave: function () { try { Resume.flush(); } catch (e) { /* ignorieren */ } }, eq: EQ, off: OFF, offdb: MLOff, offplay: OFFPLAY, net: Net, taste: Taste,
     addToPlaylist: function (ids) { addToPlaylist(ids); },
     cats: { itemCat: function (id) { return itemCat(id); }, onlyMusic: function (items) { return onlyMusic(items); }, loadSongMix: function (id, n) { return loadSongMix(id, n); }, songRadio: function (tr) { return songRadio(tr); } },
     spAuto: function () { spAutoStarted = false; spAutoRun(); }
@@ -14462,6 +12565,7 @@
 
   // Der Kern hat die Seite evtl. schon gemeldet, bevor dieses Script geladen war.
   // Stil-Index fuer Mixe im Hintergrund vorbereiten, damit die erste Startseite nicht darauf wartet.
+  setTimeout(function () { try { partsForOffline(); } catch (e) { /* beim Oeffnen */ } }, 12000);
   setTimeout(function () { try { spAutoRun(); } catch (e) { /* ohne Automatik */ } }, 9000);
   setTimeout(function () { try { if (!Net.offline()) Taste.load().then(null, function () { /* Rueckfall: Sofortmix */ }); } catch (e) { /* ohne Index */ } }, 3500);
   try {

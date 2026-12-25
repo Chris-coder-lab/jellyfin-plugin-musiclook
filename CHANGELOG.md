@@ -1,5 +1,13 @@
 # Änderungen
 
+## 3.4.0.0
+Music Look zeigt beim Öffnen sofort etwas an, und die Lieblingssongs sind gleich bedienbar.
+
+- **Sofortiger Start:** Statt eines schwarzen Bildschirms steht gleich der letzte Stand der Seite da, bis die App bedienbar ist. Beim allerersten Öffnen erscheinen Platzhalter. Gespeichert wird nur der sichtbare Ausschnitt im Browser, und nur für das angemeldete Konto wird er gezeigt.
+- **Schneller geladen:** Der Browser behält die Dateien des Plugins bis zum nächsten Update, statt sie alle fünf Minuten neu zu holen. Einstellungen und Bibliotheken kommen zuerst aus dem gemerkten Stand und werden dann abgeglichen.
+- **Lieblingssongs in zwei Schritten:** Zuerst die obersten 40 Titel, sofort anklickbar und abspielbar, der Rest folgt im Hintergrund.
+- **Teile bei Bedarf:** Das Fenster des Equalizers, der Spotify-Import, die Statistik und die Seite „Downloads“ laden erst beim Öffnen. Wer Titel auf dem Gerät gespeichert hat, bekommt sie im Hintergrund, damit alles auch ohne Server geht.
+
 ## 3.3.1.0
 Playlists mit doppelten Titeln spielen richtig, und beim Verschieben siehst du, wo der Titel landet.
 

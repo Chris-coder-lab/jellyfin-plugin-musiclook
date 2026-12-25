@@ -1835,6 +1835,25 @@ body.ml-full-on .ml-sleep-chip { bottom: auto; top: 14px; right: 62px; }
 .ml-list-row.ml-drop-after { box-shadow: 0 2px 0 0 var(--ml-accent, #1ed760); }
 .ml-lib-list.ml-lv-grid-s .ml-list-row.ml-drop-before, .ml-lib-list.ml-lv-grid-l .ml-list-row.ml-drop-before { box-shadow: -2px 0 0 0 var(--ml-accent, #1ed760); }
 .ml-lib-list.ml-lv-grid-s .ml-list-row.ml-drop-after, .ml-lib-list.ml-lv-grid-l .ml-list-row.ml-drop-after { box-shadow: 2px 0 0 0 var(--ml-accent, #1ed760); }
+/* Startbild (musiclookstart.js): letzter Stand oder Platzhalter, bis die App uebernimmt */
+#ml-shot { z-index: 1200; }
+body.ml-app-on #ml-shot { pointer-events: none; }
+.ml-sk { padding: 12px 16px; }
+.ml-sk i, .ml-sk b, .ml-sk-line, .ml-sk-cover { display: block; background: rgba(255, 255, 255, 0.08); border-radius: 6px; }
+.ml-sk-chips, .ml-sk-tiles { display: flex; gap: 12px; overflow: hidden; margin: 4px 0 20px; }
+.ml-sk-chips i { flex: 0 0 36px; height: 36px; border-radius: 50%; }
+.ml-sk-chips b { flex: 0 0 72px; height: 36px; border-radius: 18px; }
+.ml-sk-quick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 28px; }
+.ml-sk-quick b { height: 56px; }
+.ml-sk-tiles b { flex: 0 0 150px; height: 150px; }
+.ml-sk-line { width: 40%; height: 14px; margin: 10px 0; }
+.ml-sk-title { width: 55%; height: 22px; }
+.ml-sk-cover { width: 200px; height: 200px; margin: 48px auto 20px; }
+.ml-sk-row { display: flex; gap: 12px; align-items: center; margin: 12px 0; }
+.ml-sk-row i { flex: 0 0 48px; height: 48px; }
+.ml-sk-row b { flex: 0 1 60%; height: 16px; }
+@media (min-width: 768px) { .ml-sk-quick { grid-template-columns: repeat(4, 1fr); } }
+
 /* Titel einer Playlist verschieben: die gezogene Zeile schwebt, der gestrichelte Rahmen zeigt, wo sie landet */
 .ml-tracks.ml-editlist { position: relative; }
 .ml-editlist .ml-drag-handle { touch-action: none; }

@@ -108,8 +108,13 @@
     document.documentElement.classList.add('ml-cloak');
     clearTimeout(cloakTimer);
     cloakTimer = setTimeout(uncloak, limits.cloak);
+    if (window.MLShot) window.MLShot.show();
   }
-  function uncloak() { clearTimeout(cloakTimer); document.documentElement.classList.remove('ml-cloak'); }
+  function uncloak() {
+    clearTimeout(cloakTimer);
+    document.documentElement.classList.remove('ml-cloak');
+    if (window.MLShot && !appOn()) { window.MLShot.drop(); if (musicOn) markMusic(true); }
+  }
   var config = { accentColor: '#1ed760', shareBaseUrl: '', jamEnabled: true, spotifyHome: true, podcastKeywords: ['podcast', 'predigt'], audiobookKeywords: ['hörbuch', 'hörbücher', 'audiobook', 'hörspiel'] };
   var configLoaded = false;
   var configDone = false;
@@ -576,11 +581,14 @@
   function appOn() { return document.body.classList.contains('ml-app-on'); }
   function classicChosen() { try { return window.sessionStorage.getItem('ml.classic') === '1'; } catch (e) { return false; } }
 
+  function markMusic(on) {
+    document.documentElement.classList.toggle('ml-music', on);
+    document.body.classList.toggle('ml-music', on);
+  }
   function setMusic(on) {
     if (on === musicOn) { if (on) decorate(); return; }
     musicOn = on;
-    document.documentElement.classList.toggle('ml-music', on);
-    document.body.classList.toggle('ml-music', on);
+    if (on || !(window.MLShot && window.MLShot.active())) markMusic(on);
     if (on) { loadConfig(); decorate(); } else { removeChips(); }
     ensureJamButton();
   }
@@ -604,17 +612,20 @@
   function loadConfig() {
     if (configLoaded) return;
     configLoaded = true;
+    // Mit den zuletzt bekannten Einstellungen sofort anfangen; die Antwort des Servers gleicht danach ab
+    var known = null;
+    try { known = JSON.parse(window.localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { known = null; }
+    if (known && typeof known === 'object' && !configDone) { applyConfig(known); finishConfig(); }
     call('GET', 'MusicLook/Config').then(function (c) {
       if (!c) { finishConfig(); return; }
+      var home = config.spotifyHome, early = configDone;
       applyConfig(c);
+      if (early && home !== config.spotifyHome) setTimeout(updateContext, 0);   // Ansicht wurde inzwischen ein- oder ausgeschaltet
       try { window.localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) { /* Speicher gesperrt */ }
       finishConfig();
       ensureJamButton();
     }, function () {
       configLoaded = false;
-      var saved = null;
-      try { saved = JSON.parse(window.localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { saved = null; }
-      if (saved && typeof saved === 'object' && !configDone) { applyConfig(saved); finishConfig(); }
     });
   }
 

@@ -85,6 +85,19 @@ public class MusicLookController : ControllerBase
     [ResponseCache(Duration = 300)]
     public IActionResult PerfJs() => Embedded("Web.musiclookperf.js", "application/javascript");
 
+    /// <summary>Gets the script that shows the last state of the page until the app is ready.</summary>
+    [HttpGet("start.js")]
+    [AllowAnonymous]
+    [ResponseCache(Duration = 300)]
+    public IActionResult StartJs() => Embedded("Web.musiclookstart.js", "application/javascript");
+
+    /// <summary>Gets a part of the app that is loaded only when it is needed.</summary>
+    [HttpGet("part/{name}.js")]
+    [AllowAnonymous]
+    [ResponseCache(Duration = 300)]
+    public IActionResult PartJs([FromRoute] string name) =>
+        name is "eq" or "spotify" or "stats" or "downloads" ? Embedded("Web.musiclook" + name + ".js", "application/javascript") : NotFound();
+
     /// <summary>For the performance view: size of the plugin's data files (administrators only).</summary>
     [HttpGet("Perf/Server")]
     [Authorize(Policy = "RequiresElevation")]
@@ -1414,6 +1427,13 @@ public class MusicLookController : ControllerBase
         }
 
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+        // Die Adresse enthaelt die Version: derselbe Inhalt muss nie wieder geholt werden, ein Update hat eine neue Adresse
+        if (Request.Query["v"].ToString() is { Length: > 0 } v && v == Plugin.Instance?.Version.ToString())
+        {
+            Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
+        }
+
         var isText = contentType.StartsWith("text/", StringComparison.Ordinal) || contentType == "application/javascript";
         return File(stream, isText ? contentType + "; charset=utf-8" : contentType);
     }

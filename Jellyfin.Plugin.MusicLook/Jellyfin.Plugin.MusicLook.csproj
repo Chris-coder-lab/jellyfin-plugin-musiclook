@@ -4,8 +4,8 @@
     <!-- net9.0 = Jellyfin 10.11, net10.0 = Jellyfin 12 -->
     <TargetFrameworks>net9.0;net10.0</TargetFrameworks>
     <RootNamespace>Jellyfin.Plugin.MusicLook</RootNamespace>
-    <AssemblyVersion>3.3.1.0</AssemblyVersion>
-    <FileVersion>3.3.1.0</FileVersion>
+    <AssemblyVersion>3.4.0.0</AssemblyVersion>
+    <FileVersion>3.4.0.0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -30,6 +30,11 @@
     <EmbeddedResource Include="Web\musiclookapp.js" />
     <EmbeddedResource Include="Web\musiclookperf.js" />
     <EmbeddedResource Include="Web\musiclookimport.js" />
+    <EmbeddedResource Include="Web\musiclookstart.js" />
+    <EmbeddedResource Include="Web\musiclookeq.js" />
+    <EmbeddedResource Include="Web\musiclookspotify.js" />
+    <EmbeddedResource Include="Web\musiclookstats.js" />
+    <EmbeddedResource Include="Web\musiclookdownloads.js" />
     <EmbeddedResource Include="Web\eqdsp.js" />
     <EmbeddedResource Include="Web\musiclook.css" />
     <EmbeddedResource Include="Web\figtree.woff2" />

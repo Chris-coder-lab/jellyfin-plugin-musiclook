@@ -16,7 +16,7 @@ public static class IndexHtml
     // Gleiche Logik wie im Kern (musiclook.js): #/music ist immer Musik, #/details nur fuer bekannte Musik-Elemente.
     // Laedt der Kern nicht, faellt die Abdeckung nach 6 Sekunden von selbst weg; sonst entfernt sie der Kern (spaetestens nach 15 s).
     private const string Cloak = "<style>html.ml-cloak{background:#121212!important}"
-        + "html.ml-cloak body>*:not(#ml-app):not(script):not(style):not(link){visibility:hidden!important}</style>"
+        + "html.ml-cloak body>*:not(#ml-app):not(#ml-shot):not(script):not(style):not(link){visibility:hidden!important}</style>"
         + "<script>(function(){try{var h=location.hash||'',l=h.toLowerCase(),m=/^#\\/music(\\?|$)/.test(l);"
         + "if(!m&&/^#\\/details\\?/.test(l)){var i=/[?&]id=([0-9a-f-]{32,36})/i.exec(h);"
         + "if(i){var t=JSON.parse(localStorage.getItem('ml.mus1')||'{}');m=!!t[i[1].replace(/-/g,'').toLowerCase()];}}"
@@ -36,7 +36,9 @@ public static class IndexHtml
         var v = Uri.EscapeDataString(version);
 
         // Relative to /web/ (or <baseurl>/web/), so a configured base URL keeps working.
+        // start.js ohne defer: es zeigt sofort den letzten Stand der Seite, waehrend Jellyfin und die App noch laden.
         var tags = "<link rel=\"stylesheet\" href=\"../MusicLook/client.css?v=" + v + "\">"
+                 + "<script src=\"../MusicLook/start.js?v=" + v + "\"></script>"
                  + "<script defer src=\"../" + Marker + "?v=" + v + "\"></script>"
                  + "<script defer src=\"../MusicLook/app.js?v=" + v + "\"></script>";
         var index = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
