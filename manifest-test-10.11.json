@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.3.1.0",
+        "changelog": "Playlists mit doppelten Titeln spielen richtig, und beim Verschieben siehst du, wo der Titel landet.\n- **Behoben: falscher Titel nach dem Antippen.** Stand ein Titel doppelt in der Playlist, spielte Jellyfin alles dahinter verschoben ab, oder es startete gar nichts.\n- **Behoben: Markierung.** Steht derselbe Titel mehrmals in der Playlist, ist nur noch die Zeile grün, die wirklich läuft.\n- **Behoben: Bearbeiten mit doppelten Titeln.** Verschieben trifft das gewählte Exemplar, und Entfernen löscht nicht mehr beide. Auch mehrere schnelle Verschiebungen hintereinander stimmen jetzt.\n- **Neu: Vorschau beim Verschieben.** Die Zeile folgt dem Finger oder der Maus, die anderen rücken beiseite, und ein Rahmen zeigt, wo der Titel landet.\n- **Für Entwickler:** Neuer Endpunkt `POST MusicLook/Playlist/{id}/Entry` (Verschieben oder Entfernen nach Position) mit denselben Rechten wie bei Jellyfin.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.3.1.0/musiclook_3.3.1.0_jellyfin-10.11.zip",
+        "checksum": "4F85AA963453541EF7FA51D0670B5F66",
+        "timestamp": "2026-12-25T14:33:54Z"
+      },
+      {
         "version": "3.3.0.0",
         "changelog": "Playlists sind sofort bedienbar, und auf dem Tablet springt die Ansicht beim Laden nicht mehr um.\n- **Playlists in zwei Schritten:** Zuerst erscheinen die ersten 40 Titel, sofort anklickbar und abspielbar. Der Rest kommt im Hintergrund dazu, auch in die Warteschlange. Zufall, Menü und Download warten auf die ganze Liste.\n- **Startseite:** Playlist-Cover laden nicht mehr die ganze Playlist, und die Liste der Playlists wird nicht mehr doppelt abgefragt.\n- **Behoben:** Beim Laden war zwischendurch die klassische Ansicht mit dem Jellyfin-Theme zu sehen.\n- **Tablet:** Ein Tipp auf den Künstlernamen in einer Titelzeile spielt den Titel, wie am Handy. Mit der Maus öffnet er weiter den Künstler.\n- **Für Entwickler:** Neuer Endpunkt `GET MusicLook/Playlist/{id}/Tracks?limit=` mit derselben Rechteprüfung wie bei Jellyfin.",
         "targetAbi": "10.11.0.0",
