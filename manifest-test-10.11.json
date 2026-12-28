@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "3.9.0.0",
+        "changelog": "Lange Playlists starten schneller, der Import überspringt vorhandene Titel, und Hörbücher auf dem Server lassen sich direkt aufteilen.\n- **Schnellerer Start:** Zuerst gehen nur wenige Titel an den Player, der Rest folgt, sobald Musik läuft. Bei Zufallswiedergabe bleibt es wie bisher.\n- **Behoben: verlorene Warteschlange.** Startete ein Titel langsam, konnten die restlichen Titel verloren gehen oder in einer neueren Liste landen.\n- **Import, vorhandene Titel:** Titel, die schon in der Bibliothek sind, werden übersprungen. In den Plugin-Einstellungen auch „Nachfragen“ oder „Trotzdem importieren“.\n- **Hörbücher vom Server aufteilen:** Im Import-Fenster unter „Hörbuch“ eins oder mehrere auswählen. Sie werden nacheinander aufgeteilt, jedes in einen neuen Ordner neben dem alten, benannt wie die Datei. Das Original bleibt unverändert.\n- **Cover:** wird aus dem alten Ordner kopiert oder aus der Datei als `Cover.jpg` gespeichert.\n- **Speicherplatz:** wird vorher für die ganze Auswahl geprüft. Reicht er nicht, beginnt nichts.\n- **Name der Teile:** „Teil 1“ steht jetzt vorn, z. B. „Teil 1 - Buchtitel“. Bei Hörbüchern mit Kapiteln bleibt „Kapitel 1 - Teil 1“.\n- **Lange Titel wandern:** Passt ein Titel nicht in die Zeile, läuft er von rechts nach links und beginnt von vorn, im Player und in den Listen. Mit ausgeschalteten Animationen bleibt er stehen.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/Chris-coder-lab/jellyfin-plugin-musiclook/releases/download/test-v3.9.0.0/musiclook_3.9.0.0_jellyfin-10.11.zip",
+        "checksum": "DE3B89D4318B92931421BE06AA2E95CB",
+        "timestamp": "2026-12-28T11:26:22Z"
+      },
+      {
         "version": "3.8.1.0",
         "changelog": "Der Reiter „Hörbücher“ geht wieder, und beim Neustart von Jellyfin wartet Music Look, bis der Server ganz oben ist.\n- **Behoben: Reiter „Hörbücher“.** Hatte ein Hörbuch-Ordner kein eigenes Bild, stürzte die Ansicht ab und wechselte zur klassischen Ansicht (Fehler seit 3.6.0.0).\n- **Behoben: Fehlermeldungen beim Neustart.** Music Look startet erst, wenn Jellyfin seinen Start als abgeschlossen meldet. Eine feste Wartezeit gibt es nicht mehr. Offene Seiten fragen nur noch nach, ob der Server bereit ist, und machen dann von selbst weiter.\n- **Behoben: Fehler im Serverprotokoll bei Jellyfin 12.** Jede Rückkehr in den Browser-Tab löste einen vergeblichen Verbindungsversuch aus („Token is required“, WebSocket 1006).\n- **Schnelleres Herunterfahren:** Eine laufende Jam hält Jellyfin beim Beenden nicht mehr bis zu 15 Sekunden auf.\n- **Eingangsordner:** Fehlt der Ordner, steht das einmal im Protokoll statt bei jedem Durchlauf.\n- **README:** Abschnitte für 3.3 bis 3.8 ergänzt.",
         "targetAbi": "10.11.0.0",
