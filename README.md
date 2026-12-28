@@ -40,6 +40,12 @@
 
 Alles Spotify-Ähnliche ist **nachgebaut für den eigenen Server** – das Plugin ist nicht von Spotify, es greift nur auf deine eigenen Musikdateien zu und kopiert keine Musik von Spotify (der Import gleicht die Titelliste mit deiner Bibliothek ab und übernimmt Name, Beschreibung und auf Wunsch das Cover).
 
+## Neu in 3.9
+- **Lange Playlists starten schneller:** Zuerst gehen nur wenige Titel an den Player, der Rest folgt, sobald Musik läuft.
+- **Import überspringt vorhandene Titel:** in den Plugin-Einstellungen umstellbar auf „Nachfragen“ oder „Trotzdem importieren“.
+- **Hörbücher vom Server aufteilen:** lange Hörbücher, die schon in Jellyfin liegen, auswählen und in kurze Teile schneiden lassen, auch mehrere nacheinander.
+- **Lange Titel wandern** im Player und in den Listen von rechts nach links, bis alles zu lesen war, und beginnen von vorn.
+
 ## Neu in 3.8
 - **Jam auf einem Gerät:** Die Musik läuft nur auf dem gewählten Gerät, am Anfang bei der Person, die die Jam gestartet hat. Alle anderen steuern mit: Pause, Weiter, Zurück, Spulen, Titel hinzufügen. Das wirkt sofort.
 - **Gerät wählen:** Unter „Geräte“ stehen die Geräte der Jam. Gehört das gewählte Gerät jemand anderem, muss diese Person zustimmen.
@@ -285,6 +291,13 @@ Nur für Administratoren. Menü → **Musik importieren**.
 2. Dateien wählen oder hineinziehen, auch mehrere Hundert. Mit Online-Abgleich erkennt Music Look sie an Name, Tags und Länge (Deezer). Ein **Spotify-Link** (Titel, Album oder Playlist) ist freiwillig und hilft bei ungenauen Dateinamen; zuerst den Link einfügen. Ein Playlist-Link liefert nur die ersten 100 Titel. Für alle: die Titel-Links der Playlist einfügen. MP3, FLAC und M4A bekommen Tags; andere Formate werden nur einsortiert.
 3. Sichere Treffer werden auf Wunsch automatisch übernommen. **Offene neu zuordnen** prüft den Rest noch einmal, ohne neues Hochladen. Alles andere wartet: anhören, „alt“ und „neu“ vergleichen, anderen Treffer wählen, selbst suchen oder von Hand ausfüllen, dann **Übernehmen**.
 4. Liegen die Dateien schon im Eingangsordner: **Importordner einlesen**.
+
+**Titel, die schon da sind:** Music Look vergleicht Titel, Interpret, Fassung (z. B. Live) und Länge mit deiner Bibliothek. Standard ist überspringen; im Dashboard unter Music Look, „Titel, die schon in der Bibliothek sind“, auch „Nachfragen“ oder „Trotzdem importieren“.
+
+**Hörbücher, die schon auf dem Server liegen:** Unter **Hörbuch** auf **Hörbücher vom Server wählen** tippen und eins oder mehrere auswählen.
+- Der neue Ordner liegt neben dem Ordner des Hörbuchs und heißt wie die Datei. Gibt es den Namen schon, kommt „(Teile)“ dazu. Liegt die Datei direkt im Bibliotheksordner, entsteht der neue Ordner darin.
+- Das Cover kommt aus dem alten Ordner, sonst aus der Datei als `Cover.jpg`.
+- Vorher wird der Speicherplatz für die ganze Auswahl geprüft; 1 GB bleibt immer frei. Das Original bleibt unverändert.
 
 **Was mit den Dateien passiert:**
 - Dateien, die schon in einer Bibliothek liegen, werden nie geändert und nie überschrieben.

@@ -2074,3 +2074,11 @@ body.ml-p-hide-share .ml-k-share, body.ml-p-hide-queue .ml-k-queue, body.ml-p-hi
 .ml-imp-editor, .ml-imp-parts { margin: 6px 0 0; padding: 8px; border-radius: 8px; background: #222; }
 .ml-imp-cand { display: flex; gap: 10px; align-items: center; width: 100%; padding: 6px 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .ml-imp-foot { margin-top: 10px; }
+/* zu lange Titel wandern (musiclook.js, runCheck) */
+.ml-run { text-overflow: clip !important; }
+.ml-run > .ml-run-in { display: inline-block; }
+.ml-imp-books { max-height: 46vh; overflow-y: auto; margin: 4px 0; }
+.ml-imp-book { display: flex; gap: 10px; align-items: center; padding: 8px 2px; border-top: 1px solid #333; cursor: pointer; }
+.ml-imp-book input, .ml-imp-check input { flex: none; width: 20px; height: 20px; accent-color: var(--ml-accent, #1ed760); }
+.ml-imp-need.ml-warn { color: #ffcc66; }
+.ml-imp-cutgo:disabled { opacity: 0.5; cursor: default; }

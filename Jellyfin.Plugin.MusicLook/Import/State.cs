@@ -1,7 +1,19 @@
 namespace Jellyfin.Plugin.MusicLook.Import;
 
 /// <summary>Settings of one import run, read from the plugin configuration.</summary>
-public sealed record ImportOptions(string Inbox, string Music, string Books, string Podcasts, bool Online, bool Auto);
+/// <param name="Existing">What happens to titles the library has already: skip, check or load.</param>
+public sealed record ImportOptions(string Inbox, string Music, string Books, string Podcasts, bool Online, bool Auto, string Existing = "skip");
+
+/// <summary>A title that is in the library.</summary>
+public sealed record LibraryTitle(Wanted Wanted, string Path);
+
+/// <summary>A long audiobook of the library that is cut into parts.</summary>
+/// <param name="Item">Id of the item in Jellyfin.</param>
+/// <param name="Path">The file; it is only read.</param>
+/// <param name="InRoot">Whether the file lies directly in the library folder.</param>
+/// <param name="Author">Author as Jellyfin knows it.</param>
+/// <param name="Seconds">Length.</param>
+public sealed record BookSource(string Item, string Path, bool InRoot, string Author, double Seconds);
 
 /// <summary>The states of an import job (as text, because import.json and the browser use them) and the allowed changes.</summary>
 public static class ImportState
@@ -127,6 +139,12 @@ public sealed class ImportJob
 
     /// <summary>Gets or sets how many cuts were not inside a pause.</summary>
     public int ForcedCuts { get; set; }
+
+    /// <summary>Gets the Jellyfin item of an audiobook that is cut on the server; empty for uploads and files of the inbox.</summary>
+    public string Item { get; init; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether that file lies directly in the library folder.</summary>
+    public bool InRoot { get; init; }
 
     /// <summary>Gets the key that allows listening to this file.</summary>
     public string Token { get; init; } = string.Empty;

@@ -113,6 +113,15 @@
                     <input id="ImportAuto" name="ImportAuto" type="checkbox" is="emby-checkbox" />
                     <span id="MlImpAuto">Sichere Treffer automatisch übernehmen</span>
                 </label>
+                <div class="selectContainer">
+                    <label class="selectLabel" for="ImportExisting">Titel, die schon in der Bibliothek sind</label>
+                    <select id="ImportExisting" name="ImportExisting" class="emby-select-withcolor emby-select">
+                        <option value="skip">Überspringen (Standard)</option>
+                        <option value="check">Nachfragen</option>
+                        <option value="load">Trotzdem importieren</option>
+                    </select>
+                    <div class="fieldDescription" id="MlImpExists">Verglichen werden Titel, Interpret, Fassung (z. B. Live) und Länge.</div>
+                </div>
                 <button is="emby-button" type="button" class="raised" id="MlImpCheck"><span>Alle Ordner prüfen</span></button>
                 <br />
                 <h3 id="MlDefTitle">Vorgaben für alle Benutzer</h3>
@@ -376,6 +385,9 @@
                 document.querySelector('label[for="InboxMinAgeSeconds"]').textContent = 'Minimum age of a file in seconds (5-3600)';
                 document.querySelector('label[for="BookPath"]').textContent = 'Folder for audiobooks';
                 document.querySelector('label[for="PodcastPath"]').textContent = 'Folder for podcasts';
+                document.querySelector('label[for="ImportExisting"]').textContent = 'Titles that are already in the library';
+                ['Skip (default)', 'Ask', 'Import anyway'].forEach(function (x, i) { document.querySelector('#ImportExisting').options[i].textContent = x; });
+                document.querySelector('#MlImpExists').textContent = 'Title, artist, version (e.g. live) and length are compared.';
             }
             function collect(c) {
                 var d = parseObject(c.UserDefaults), l = String(c.LockedSettings || '').split(',').filter(Boolean);
@@ -407,6 +419,7 @@
                     fillFolders(c);
                     document.querySelector('#ImportOnline').checked = c.ImportOnline === true;
                     document.querySelector('#ImportAuto').checked = c.ImportAuto !== false;
+                    document.querySelector('#ImportExisting').value = c.ImportExisting || 'skip';
                     if (!german) englishImport();
                     document.querySelector('#InboxIntervalSeconds').value = c.InboxIntervalSeconds || 60;
                     document.querySelector('#InboxMinAgeSeconds').value = c.InboxMinAgeSeconds || 30;
@@ -439,6 +452,7 @@
                     c.PodcastPath = folderValue('PodcastPath');
                     c.ImportOnline = document.querySelector('#ImportOnline').checked;
                     c.ImportAuto = document.querySelector('#ImportAuto').checked;
+                    c.ImportExisting = document.querySelector('#ImportExisting').value;
                     var iv = parseInt(document.querySelector('#InboxIntervalSeconds').value, 10);
                     c.InboxIntervalSeconds = Math.min(3600, Math.max(15, isNaN(iv) ? 60 : iv));
                     var age = parseInt(document.querySelector('#InboxMinAgeSeconds').value, 10);

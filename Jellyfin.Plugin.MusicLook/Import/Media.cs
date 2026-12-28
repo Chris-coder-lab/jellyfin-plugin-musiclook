@@ -159,10 +159,18 @@ public sealed class Media
         return r.Code == 0 && r.Out.StartsWith("MD5=", StringComparison.Ordinal) ? r.Out.Trim() : throw new InvalidDataException("audio could not be decoded");
     }
 
-    /// <summary>Saves the embedded cover picture of a file.</summary>
-    public async Task<bool> ExtractPicture(string source, string target, CancellationToken token)
+    /// <summary>Saves the embedded cover picture of a file (or a picture file) as JPEG.</summary>
+    /// <param name="maxWidth">Makes wider pictures smaller; 0 keeps the size.</param>
+    public async Task<bool> ExtractPicture(string source, string target, CancellationToken token, int maxWidth = 0)
     {
-        var r = await Ffmpeg(new[] { "-v", "error", "-y", "-i", source, "-map", "0:v:0", "-frames:v", "1", "-c:v", "mjpeg", target }, token).ConfigureAwait(false);
+        var args = new List<string> { "-v", "error", "-y", "-i", source, "-map", "0:v:0", "-frames:v", "1", "-c:v", "mjpeg", "-q:v", "2" };
+        if (maxWidth > 0)
+        {
+            args.AddRange(new[] { "-vf", "scale='min(" + maxWidth.ToString(CultureInfo.InvariantCulture) + ",iw)':-2" });
+        }
+
+        args.Add(target);
+        var r = await Ffmpeg(args, token).ConfigureAwait(false);
         return r.Code == 0 && File.Exists(target);
     }
 

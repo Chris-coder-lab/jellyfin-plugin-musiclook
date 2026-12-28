@@ -1,6 +1,11 @@
 using System.Text.Json;
+using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.MusicLook.Configuration;
 using Jellyfin.Plugin.MusicLook.Import;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Audio;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -19,9 +24,14 @@ public class ImportController : ControllerBase
     private static readonly HttpClient Covers = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 10 * 1024 * 1024 };
 
     private readonly ImportEngine _engine;
+    private readonly ILibraryManager _library;
 
     /// <summary>Initializes a new instance of the <see cref="ImportController"/> class.</summary>
-    public ImportController(ImportEngine engine) => _engine = engine;
+    public ImportController(ImportEngine engine, ILibraryManager library)
+    {
+        _engine = engine;
+        _library = library;
+    }
 
     private ContentResult Reply(object value) => Content(JsonSerializer.Serialize(value, Web), "application/json");
 
@@ -75,10 +85,10 @@ public class ImportController : ControllerBase
         var (files, bytes) = _engine.Originals();
         var jobs = _engine.Read(d => d.Jobs.Select(j => new
         {
-            j.Id, j.Kind, j.Name, j.State, j.Message, j.Size, j.Seconds, j.Proposal, j.Old, j.Split, j.Token,
+            j.Id, j.Kind, j.Name, j.State, j.Message, j.Size, j.Seconds, j.Proposal, j.Old, j.Split, j.Token, j.Item,
             candidates = j.State is ImportState.Ask or ImportState.Failed ? j.Candidates.Take(8).ToList() : new List<Wanted>(),
         }).ToList());
-        return Reply(new { online = c?.ImportOnline ?? false, auto = c?.ImportAuto ?? true, jobs, originals = new { files, bytes } });
+        return Reply(new { online = c?.ImportOnline ?? false, auto = c?.ImportAuto ?? true, existing = c?.ImportExisting ?? "skip", jobs, originals = new { files, bytes } });
     });
 
     /// <summary>Folders: present, readable, writable, free space.</summary>
@@ -150,6 +160,65 @@ public class ImportController : ControllerBase
     [HttpGet("Job/{id}/Preview")]
     public Task<IActionResult> Preview([FromRoute] string id) => Try(async () => Reply(await _engine.Preview(id, HttpContext.RequestAborted).ConfigureAwait(false)));
 
+    // long audio files of the audiobook libraries (the same ones that Music Look shows as audiobooks)
+    private List<(BookSource Source, Audio Item)> LongBooks()
+    {
+        static string Plain(string? s) => (s ?? string.Empty).ToLowerInvariant().Replace("ä", "ae", StringComparison.Ordinal).Replace("ö", "oe", StringComparison.Ordinal).Replace("ü", "ue", StringComparison.Ordinal);
+        var c = Plugin.Instance?.Configuration;
+        var words = MusicLookController.Keywords(c?.AudiobookKeywords).Select(Plain).ToList();
+        var own = c?.BookPath?.Trim() ?? string.Empty;
+        static string Full(string p) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p));
+        var list = new List<(BookSource Source, Audio Item)>();
+        foreach (var lib in _library.GetVirtualFolders())
+        {
+            var roots = (lib.Locations ?? Array.Empty<string>()).Where(l => !string.IsNullOrEmpty(l)).Select(Full).ToHashSet(StringComparer.Ordinal);
+            if (!Guid.TryParse(lib.ItemId, out var id)
+                || !(string.Equals(lib.CollectionType?.ToString(), "books", StringComparison.OrdinalIgnoreCase) || words.Any(Plain(lib.Name).Contains) || (own.Length > 0 && roots.Contains(Full(own)))))
+            {
+                continue;
+            }
+
+            foreach (var a in _library.GetItemList(new InternalItemsQuery { IncludeItemTypes = new[] { BaseItemKind.Audio, BaseItemKind.AudioBook }, IsVirtualItem = false, Recursive = true, ParentId = id }).OfType<Audio>())
+            {
+                var seconds = (a.RunTimeTicks ?? 0) / 1e7;
+                if (seconds > Splitter.MaxPart && !string.IsNullOrEmpty(a.Path) && System.IO.File.Exists(a.Path))
+                {
+                    var author = a.AlbumArtists.Concat(a.Artists).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? string.Empty;
+                    list.Add((new BookSource(a.Id.ToString("N"), a.Path, roots.Contains(Full(Path.GetDirectoryName(a.Path)!)), author, seconds), a));
+                }
+            }
+        }
+
+        return list.DistinctBy(x => x.Source.Path).ToList();
+    }
+
+    /// <summary>Long audiobooks of the library that can be cut into parts.</summary>
+    [HttpGet("Books")]
+    public Task<IActionResult> Books() => Try(() => Reply(new
+    {
+        reserve = SpaceCheck.Reserve,
+        books = LongBooks().Select(x =>
+        {
+            var size = new FileInfo(x.Source.Path).Length;
+            var (volume, free) = _engine.BookSpace(x.Source);
+            var picture = x.Item.HasImage(ImageType.Primary, 0) ? x.Item : _library.GetItemById(x.Item.ParentId) is { } p && p.HasImage(ImageType.Primary, 0) ? p : null;
+            return new
+            {
+                id = x.Source.Item, name = Path.GetFileNameWithoutExtension(x.Source.Path), author = x.Source.Author, seconds = x.Source.Seconds, size,
+                need = ImportEngine.BookNeed(size, x.Source.Seconds), volume, free, cut = Path.GetFileName(_engine.CutBefore(x.Source.Path)),
+                folder = Path.GetFileName(Path.GetDirectoryName(x.Source.Path)), image = picture?.Id.ToString("N"),
+            };
+        }).OrderBy(b => b.name, StringComparer.CurrentCultureIgnoreCase).ToList(),
+    }));
+
+    /// <summary>Cuts books of the library, one after the other; the files themselves stay as they are.</summary>
+    [HttpPost("Books")]
+    public Task<IActionResult> CutBooks() => Try(async () =>
+    {
+        var ids = (await Body<BooksRequest>().ConfigureAwait(false)).Ids ?? Array.Empty<string>();
+        return Reply(new { added = _engine.AddBooks(LongBooks().Select(x => x.Source).Where(b => ids.Contains(b.Item)).ToList(), UserId()) });
+    });
+
     /// <summary>Deletes the kept originals.</summary>
     [HttpDelete("Originals")]
     public Task<IActionResult> DeleteOriginals() => Try(() =>
@@ -198,6 +267,9 @@ public class ImportController : ControllerBase
 
     /// <summary>Files and the links they belong to.</summary>
     public sealed record MatchRequest(string[]? Ids, LinkList[]? Lists);
+
+    /// <summary>Items of the library to cut.</summary>
+    public sealed record BooksRequest(string[]? Ids);
 
     /// <summary>What a file is.</summary>
     public sealed record ApplyRequest(Wanted? Wanted, bool Split);

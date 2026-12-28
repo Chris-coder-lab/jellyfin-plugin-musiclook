@@ -2401,6 +2401,7 @@
   var lastUserPlayAt = 0;  // wann du zuletzt selbst etwas zum Abspielen gewaehlt hast (dann ist ein Titelwechsel kein "Ueberspringen")
   var gapNextAt = 0;       // wann der Lueckenspringer zuletzt zum naechsten Titel geschaltet hat (zaehlt als zu Ende gehoert)
   var PLAY_CHUNK = 150;   // Die Titel stehen in der Adresse; so bleibt sie unter ca. 5 KB.
+  var PLAY_FIRST = 5;     // Vor dem ersten Ton fragt Jellyfins Player zu jedem Titel des Befehls alle Dateidaten ab: darum zuerst nur wenige, der Rest folgt
 
   // Jellyfins Player holt die Titel eines Befehls mit Items?Ids=...: ein doppelter Titel kommt dort nur einmal zurueck, und alle Nummern
   // dahinter verrutschen. Deshalb steht in jedem Befehl jeder Titel hoechstens einmal; das zweite Exemplar beginnt einen neuen Befehl.
@@ -2414,9 +2415,9 @@
     return out;
   }
   // Erster Befehl: die Titel um start herum ohne Doppelte -> { from, to } (Ausschnitt der Liste)
-  function firstWindow(ids, start) {
+  function firstWindow(ids, start, most) {
     var seen = {}, a = start, b = start;
-    while (b < ids.length && b - start < PLAY_CHUNK && !seen[nid(ids[b])]) seen[nid(ids[b++])] = 1;
+    while (b < ids.length && b - start < most && !seen[nid(ids[b])]) seen[nid(ids[b++])] = 1;
     if (ids.length <= PLAY_CHUNK) while (a > 0 && !seen[nid(ids[a - 1])]) seen[nid(ids[--a])] = 1;
     return { from: a, to: b };
   }
@@ -2457,6 +2458,29 @@
       if (tries <= 0) return false;
       return new Promise(function (r) { setTimeout(r, 500); }).then(function () { return waitForPlaying(id, tries - 1); });
     }, function () { return false; });
+  }
+
+  // Haengt Pakete nacheinander an. Jellyfins Player laedt jedes Paket erst (Items?Ids=...); kaeme das naechste vorher, koennte es ueberholen
+  // und die Reihenfolge waere falsch. Auf einem anderen Geraet ist das Laden nicht zu sehen, dann wird 15 s gewartet.
+  function appendParts(s, parts, still) {
+    return parts.reduce(function (p, part) {
+      return p.then(function () {
+        if (!still()) return null;
+        return new Promise(function (resolve, reject) {
+          var ob = null, cap = setTimeout(end, 15000), left = part.map(nid);
+          function end() { clearTimeout(cap); if (ob) ob.disconnect(); resolve(); }
+          try {
+            ob = new PerformanceObserver(function (l) {
+              // Jellyfin verteilt ein Paket auf mehrere Abfragen: fertig ist es erst, wenn jeder Titel in einer davon vorkam
+              l.getEntries().forEach(function (e) { if (/[?&]ids=/i.test(e.name)) left = left.filter(function (id) { return e.name.indexOf(id) < 0; }); });
+              if (!left.length) { ob.disconnect(); setTimeout(end, 300); }
+            });
+            ob.observe({ type: 'resource' });
+          } catch (e) { /* aelterer Browser: feste Wartezeit */ }
+          sessionCall(s, 'Playing', { playCommand: 'PlayLast', itemIds: part.join(',') }).then(null, function (e) { clearTimeout(cap); if (ob) ob.disconnect(); reject(e); });
+        });
+      });
+    }, Promise.resolve());
   }
 
   // Spielt die Titel ab dem Index start; sehr lange Listen werden ab start nachgeladen.
@@ -2502,7 +2526,7 @@
     // Merkt, aus welcher Playlist (oder Lieblingssongs) hier gestartet wird; so ist die gruene Markierung auf diesem Geraet eindeutig.
     if (!opts.quiet) lastUserPlayAt = Date.now();
     var mark = opts.ctx || opts.mark;   // mark: nur fuer die Knopf-Anzeige, ohne Eintrag unter "Zuletzt gespielt"
-    var win = firstWindow(ids, start);
+    var win = firstWindow(ids, start, shuffle ? PLAY_CHUNK : PLAY_FIRST);   // gemischt wird nur, was schon in der Liste steht
     // from: Zeile der Liste, bei der die Warteschlange beginnt; row: angetippte Zeile (nur ohne Zufall bekannt)
     playIntent = mark ? { key: String(mark), ids: ids.slice(win.from), at: Date.now(), from: win.from, row: opts.shuffle ? -1 : start } : null;
     if (Player.expectAt) Player.expectAt(ids[start], start - win.from);
@@ -2524,7 +2548,15 @@
       // Ein neuer Start bei eingeschaltetem Zufall: erst sortieren, sonst merkt sich Jellyfin die alte Liste fuer "Zufall aus".
       return (wasShuffle ? shuffleMode(s, false) : Promise.resolve()).then(function () { return sessionCall(s, 'Playing', first); });
     }
-    var streamed = false, used = null;
+    var streamed = false, used = null, round = 0, restDone = Promise.resolve();
+    // Der Rest kommt erst, wenn der erste Titel laeuft: vorher wuerde der Start ihn wieder verwerfen. Ein neuerer Start bricht ab.
+    function addRest() {
+      var mine = ++round;
+      if (!rest.length) return;
+      restDone = waitForPlaying(head[startIndex], 80).then(function (ok) {
+        return ok ? appendParts(used, rest, function () { return mine === round && myGen === playGen; }) : null;
+      }).then(null, function (e) { ML.dlog('Restliche Titel nicht angehaengt: ' + (e && (e.message || e.status))); });
+    }
     function canStream() { return typeof OFFPLAY !== 'undefined' && OFFPLAY.startStream && !Net.offline() && !remoteNow(); }
     function streamIt(why) {
       ML.dlog('Notweg: ' + why + ' - spiele direkt auf diesem Geraet');
@@ -2540,28 +2572,19 @@
     function appendMore() {
       opts.more.then(function (add) {
         if (!add.length) return null;
-        return waitForPlaying(head[startIndex], 40).then(function () {
+        return restDone.then(function () { return waitForPlaying(head[startIndex], 40); }).then(function () {
           if (myGen !== playGen) return null;   // inzwischen laeuft etwas anderes
           if (playIntent) playIntent.ids = playIntent.ids.concat(add);
           if (streamed) return OFFPLAY.addIds(add, false);
           sentAppend(add);
-          return sendChunks(add).reduce(function (p, part) {
-            return p.then(function () { return myGen === playGen ? sessionCall(used, 'Playing', { playCommand: 'PlayLast', itemIds: part.join(',') }) : null; });
-          }, Promise.resolve());
+          return appendParts(used, sendChunks(add), function () { return myGen === playGen; });
         });
       }).then(function () { Player.kick(); }, function (e) { ML.dlog('Restliche Titel nicht angehaengt: ' + (e && (e.message || e.status))); });
     }
     return withSession(function (s) {
       // Ohne Fernsteuerung kommt der Befehl nie an: dann spielt das Plugin den Titel selbst (direkt vom Server, auf diesem Geraet).
       if (!s.remote && s.SupportsRemoteControl === false && canStream()) return streamIt('Sitzung ' + String(s.Id || '').slice(0, 6) + ' ohne Fernsteuerung');
-      return playNow(s).then(function () {
-        if (!rest.length) return null;
-        return waitForPlaying(head[startIndex], 16).then(function () {
-          return rest.reduce(function (p, part) {
-            return p.then(function () { return sessionCall(s, 'Playing', { playCommand: 'PlayLast', itemIds: part.join(',') }); });
-          }, Promise.resolve());
-        });
-      });
+      return playNow(s).then(addRest);
     }).then(null, function (e) {
       if (!streamed && e && e.message === 'no session' && canStream()) return streamIt('keine Sitzung fuer dieses Geraet');
       throw e;
@@ -2574,7 +2597,7 @@
           var s = used;
           if (Player.expectShuffle) Player.expectShuffle(true);
           // Erst wenn der Titel laeuft, kennt der Web-Client die neue Liste; vorher wuerde er die alte mischen.
-          waitForPlaying(head[startIndex], 40).then(function (ok) {
+          restDone.then(function () { return waitForPlaying(head[startIndex], 40); }).then(function (ok) {
             if (!ok) return null;
             return new Promise(function (r) { setTimeout(r, rest.length ? 1500 : 600); }).then(function () { if (myGen === playGen) return shuffleMode(s, true); });
           });
@@ -2591,7 +2614,7 @@
           return withSession(function (s) {
             return sessionCall(s, 'Playing/Stop').then(null, function () { /* war schon still */ }).then(function () {
               return new Promise(function (r) { setTimeout(r, 900); });
-            }).then(function () { if (myGen !== playGen) return null; return playNow(s); });
+            }).then(function () { if (myGen !== playGen) return null; return playNow(s).then(addRest); });
           }).then(function () { return myGen === playGen ? Player.verifyStarted(firstId, 10000) : true; }, function () { return false; }).then(function (ok2) {
             if (ok2) { ML.dlog('Titel läuft nach zweitem Start: ' + firstId); return; }
             ML.dlog('Titel startet auch nach zweitem Start nicht: ' + firstId);
@@ -10052,7 +10075,7 @@
     function paintBar(it, sub, paused, remote) {
       if (!bar) return;
       bar.hidden = false;
-      ui.barTitle.textContent = P.item.Name;
+      ML.setTitle(ui.barTitle, P.item.Name);
       ui.barArtist.textContent = sub;
       ui.barDev.textContent = remote ? t('connectedTo', P.targetName || '…') : '';
       ui.barDev.hidden = !remote;
@@ -10080,7 +10103,7 @@
       if (root) root.classList.toggle('ml-has-np', show);
       if (!show) return;
       ui.npKicker.textContent = it.Album || t('nowPlaying');
-      ui.npTitle.textContent = P.item.Name;
+      ML.setTitle(ui.npTitle, P.item.Name);
       ui.npArtist.textContent = sub || t('unknownArtist');
       if (npCoverId !== P.item.Id) { setCover(ui.npCover, P.item, 800); npCoverId = P.item.Id; }
       swapIcon(ui.npFav, P.fav ? 'heart' : 'heart_o', P.fav ? t('mUnlike') : t('mLike'));
@@ -10937,7 +10960,7 @@
     function fillLyricsFull() {
       if (!lyFull || !P.item) return;
       var L = P.lyrics, key = nid(P.item.Id);
-      lyFull.title.textContent = P.item.Name;
+      ML.setTitle(lyFull.title, P.item.Name);
       lyFull.artist.textContent = firstArtist(P.full || P.item) || '';
       if (lyFullFor === key) return;
       lyFullFor = key;
@@ -11312,7 +11335,7 @@
       m.classList.add('ml-idle');
       m.classList.add('ml-remote');
       bodyCls('ml-mini-on', running);
-      ui.miniTitle.textContent = t('remoteIdle');
+      ML.setTitle(ui.miniTitle, t('remoteIdle'));
       ui.miniSub.textContent = t('connectedTo', name);
       ui.miniDev.hidden = true;
       ui.miniCover.textContent = '';
@@ -11323,7 +11346,7 @@
       if (bar && root && isWide()) {
         bar.hidden = false;
         bar.classList.add('ml-bar-idle');
-        ui.barTitle.textContent = t('remoteIdle');
+        ML.setTitle(ui.barTitle, t('remoteIdle'));
         ui.barArtist.textContent = '';
         ui.barDev.textContent = t('connectedTo', name);
         ui.barDev.hidden = false;
@@ -11371,7 +11394,7 @@
       ghostLock(true);
       ui.topKicker.textContent = g.album ? t('fromAlbum') : t('nowPlaying');
       ui.topName.textContent = g.album || '';
-      ui.fullTitle.textContent = ui.cmpTitle.textContent = g.title || '';
+      ML.setTitle(ui.fullTitle, g.title); ui.cmpTitle.textContent = g.title || '';
       ui.fullArtist.textContent = g.artist || t('unknownArtist');
       ui.cmpArtist.textContent = g.artist || '';
       if (ghostFullFor !== key) { ghostFullFor = key; heroCoverId = ''; ghostCover(ui.fullCover, key, 800); }
@@ -11396,7 +11419,7 @@
       bodyCls('ml-mini-on', true);
       lastItemId = ''; barCoverId = ''; npCoverId = ''; npFor = '';
       var key = g.cid || '';
-      ui.miniTitle.textContent = g.title || '';
+      ML.setTitle(ui.miniTitle, g.title || '');
       ui.miniSub.textContent = g.artist || '';
       ui.miniDev.hidden = true;
       if (ghostFor !== key) { ghostFor = key; ghostCover(ui.miniCover, key, 96); }
@@ -11406,7 +11429,7 @@
         bar.hidden = false;
         bar.classList.add('ml-bar-last');
         bar.classList.remove('ml-bar-idle');
-        ui.barTitle.textContent = g.title || '';
+        ML.setTitle(ui.barTitle, g.title || '');
         ui.barArtist.textContent = g.artist || '';
         ui.barDev.hidden = true;
         if (ghostBarFor !== key) { ghostBarFor = key; ghostCover(ui.barCover, key, 120); }
@@ -11460,7 +11483,7 @@
       var paused = isPaused();
       var remote = !!P.targetId;
 
-      ui.miniTitle.textContent = P.item.Name;
+      ML.setTitle(ui.miniTitle, P.item.Name);
       ui.miniSub.textContent = sub;
       ui.miniDev.hidden = !remote;
       ui.miniDev.textContent = remote ? t('connectedTo', P.targetName || '…') : '';
@@ -11488,7 +11511,7 @@
       if (full) {
         if (full.classList.contains('ml-last')) ghostLock(false);   // der Titel laeuft: normale Vollansicht
         paintTopLabel();
-        ui.fullTitle.textContent = P.item.Name;
+        ML.setTitle(ui.fullTitle, P.item.Name);
         ui.fullArtist.textContent = sub || t('unknownArtist');
         ui.cmpTitle.textContent = P.item.Name;
         ui.cmpArtist.textContent = sub;
@@ -12624,7 +12647,7 @@
     jamHush: function () { Player.here(); if (OFFPLAY.active()) OFFPLAY.stop(); },
     jamLocalAudio: function (id) { var a = OFFPLAY.active() ? OFFPLAY.audio() : null; return a && (nid(Player.currentId() || '') === id || nid(a.currentSrc || a.src || '').indexOf(id) >= 0) ? a : null; },
     jamNow: function () { return Player.jamNow(); },
-    importTools: { sheet: makeSheet, confirm: confirmSheet, icon: icon, sp: null, headers: authHeaders, lang: function () { return LANG; } },
+    importTools: { sheet: makeSheet, loader: loaderEl, confirm: confirmSheet, icon: icon, sp: null, headers: authHeaders, lang: function () { return LANG; } },
     diagExtra: function () { var L = []; try { L = Player.diag(); } catch (e) { L = ['Player: Fehler ' + e]; } try { var g = Resume.get(); L.push('Protokoll: Aufzeichnen=' + Plog.isOn() + ' ausstehend=' + Plog.pending() + ' | Weiter hoeren: ' + (g ? 'Nr. ' + (g.i + 1) + ' Fehler ' + (g.fails || 0) : 'leer')); } catch (e2) { /* Zugabe */ } return L; },
     ensure: ensureHealthy, healthy: healthy, classic: setClassic, prefs: function () { if (root && !root.hidden) applyPrefs(); },
     playstate: function (d) { OFFPLAY.remote(d); },

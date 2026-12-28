@@ -176,7 +176,7 @@ public class MusicLookController : ControllerBase
         });
     }
 
-    private static string[] Keywords(string? raw) =>
+    internal static string[] Keywords(string? raw) =>
         (raw ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(k => k.Length <= 40)

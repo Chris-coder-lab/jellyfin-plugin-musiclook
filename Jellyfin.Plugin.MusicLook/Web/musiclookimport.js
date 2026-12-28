@@ -39,6 +39,15 @@
       e_full: 'Die Liste ist voll. Bitte Einträge entfernen.', e_fields: 'Titel und Interpret bzw. Autor müssen ausgefüllt sein.', e_notaudio: 'Die Datei ist kein Audio.',
       e_unreadable: 'Die Datei konnte nicht gelesen werden.', e_audiochanged: 'Der Ton wäre verändert worden. Nichts verschoben.', e_split: 'Das Aufteilen hat die Prüfung nicht bestanden. Alle Teile verworfen, Original bleibt.',
       e_offline: 'Die Quelle ist gerade nicht erreichbar.', e_nosong: 'Zu diesem Songtext gibt es keine Audiodatei mit gleichem Namen.', e_busy: 'Die Datei wird gerade geschrieben.',
+      exists: 'schon vorhanden: {0}', existsSkip: 'übersprungen, schon vorhanden: {0}',
+      ex_skip: 'Titel, die schon in der Bibliothek sind, werden übersprungen. Ändern im Dashboard unter Music Look.',
+      ex_check: 'Bei Titeln, die schon in der Bibliothek sind, fragt Music Look nach. Ändern im Dashboard unter Music Look.',
+      ex_load: 'Titel, die schon in der Bibliothek sind, werden trotzdem importiert. Ändern im Dashboard unter Music Look.',
+      srv: 'Hörbücher vom Server wählen', srvHint: 'Lange Hörbücher aus deinen Bibliotheken. Die Teile kommen in einen neuen Ordner neben dem alten, das Original bleibt unverändert.',
+      srvNone: 'Keine Hörbücher gefunden, die länger als 5 Minuten sind.', srvFilter: 'Hörbuch suchen', srvAll: 'Alle auswählen', srvGo: 'Auswahl aufteilen ({0})',
+      srvSpace: '{0} gewählt · braucht etwa {1} · {2} frei', srvPick: 'Wähle ein oder mehrere Hörbücher.', srvLow: 'Zu wenig Speicher: es fehlen {0}. Wähle weniger aus oder schaffe Platz.',
+      srvCut: 'schon aufgeteilt: {0}', srvAdded: '{0} Hörbücher werden nacheinander aufgeteilt.', srvBack: 'Zurück zum Hochladen', cutDone: 'neuer Ordner: {0}', again: 'Noch einmal versuchen', cutting: 'wird aufgeteilt',
+      e_bookfolder: 'Neben dem Hörbuch kann kein Ordner angelegt werden: {0} ist nicht beschreibbar.', e_short: 'Das Hörbuch ist nicht länger als 5 Minuten.',
       e_state: 'Das geht in diesem Zustand nicht.', e_other: 'Fehler: {0}'
     },
     en: {
@@ -71,6 +80,15 @@
       e_full: 'The list is full. Please remove entries.', e_fields: 'Title and artist or author must be filled in.', e_notaudio: 'The file is not audio.',
       e_unreadable: 'The file could not be read.', e_audiochanged: 'The sound would have changed. Nothing was moved.', e_split: 'The parts did not pass the check. All parts discarded, the original stays.',
       e_offline: 'The source is not reachable right now.', e_nosong: 'There is no audio file with the same name for these lyrics.', e_busy: 'The file is being written.',
+      exists: 'already there: {0}', existsSkip: 'skipped, already there: {0}',
+      ex_skip: 'Titles that are already in the library are skipped. Change it in the dashboard under Music Look.',
+      ex_check: 'Music Look asks you about titles that are already in the library. Change it in the dashboard under Music Look.',
+      ex_load: 'Titles that are already in the library are imported anyway. Change it in the dashboard under Music Look.',
+      srv: 'Pick audiobooks on the server', srvHint: 'Long audiobooks of your libraries. The parts go into a new folder next to the old one, the original stays unchanged.',
+      srvNone: 'No audiobooks longer than 5 minutes found.', srvFilter: 'Search audiobooks', srvAll: 'Select all', srvGo: 'Cut selection ({0})',
+      srvSpace: '{0} selected · needs about {1} · {2} free', srvPick: 'Pick one or more audiobooks.', srvLow: 'Not enough space: {0} missing. Pick fewer or free some space.',
+      srvCut: 'already cut: {0}', srvAdded: '{0} audiobooks are cut one after the other.', srvBack: 'Back to uploading', cutDone: 'new folder: {0}', again: 'Try again', cutting: 'is being cut',
+      e_bookfolder: 'No folder can be created next to the audiobook: {0} is not writable.', e_short: 'The audiobook is not longer than 5 minutes.',
       e_state: 'Not possible in this state.', e_other: 'Error: {0}'
     }
   };
@@ -91,6 +109,7 @@
     return wrap;
   }
   function size(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1048576)) + ' MB'; }
+  function hours(s) { var m = Math.round(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
   function time(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
 
   // Fehlercode des Servers ("space|Ordner: Bytes") als Satz
@@ -100,6 +119,9 @@
     if (key === 'error') return t('e_other', p[1]);
     if (key === 'forced') return t('forced', p[1]);
     if (key === 'duplicate') return p[1] || '';
+    if (key === 'exists') return t('exists', p[1]);
+    if (key === 'cut') return t('cutDone', p[1]);
+    if (key === 'bookfolder') return t('e_bookfolder', p[1]);
     if (TEXT.de['e_' + key]) return t('e_' + key);
     return TEXT.de[key] ? t(key) : key;
   }
@@ -210,12 +232,13 @@
     var formBox = el('div', 'ml-imp-form'), note = el('div', 'ml-sheet-note'), status = el('div', 'ml-sheet-note ml-imp-status'), list = el('div', 'ml-imp-list'), foot = el('div', 'ml-imp-foot');
     add(sheet, tiles, formBox, status, list, foot, note);
 
-    var links, author, bookName, split;
+    var links, author, bookName, split, shelf = null;
     var input = el('input'); input.type = 'file'; input.multiple = true; input.accept = 'audio/*,.mp3,.flac,.m4a,.m4b,.ogg,.opus,.wav,.aac,.wma,.lrc,.elrc,.txt'; input.hidden = true;
     input.addEventListener('change', function () { var f = [].slice.call(input.files); input.value = ''; start(f); });
     sheet.appendChild(input);
 
     function form() {
+      shelf = null;
       [].forEach.call(tiles.children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.kind === kind)); });
       formBox.textContent = '';
       links = author = bookName = split = null;
@@ -227,7 +250,7 @@
         author = field(t('author')); bookName = field(t('bookName'));
         var row = el('label', 'ml-imp-check'); split = el('input'); split.type = 'checkbox'; split.checked = true;
         add(row, split, el('span', '', t('split')));
-        add(formBox, author, bookName, row);
+        add(formBox, button('ml-flat ml-imp-srv', t('srv'), serverBooks), author, bookName, row);
       }
       if (kind === 'podcast') { author = field(t('show')); add(formBox, author); }
       var drop = el('button', 'ml-imp-drop', t('drop')); drop.type = 'button';
@@ -245,6 +268,74 @@
       } else {
         add(formBox, button('ml-flat ml-imp-checkbtn', t('check'), checkFolders));
       }
+    }
+
+    /* ---------- Hoerbuecher, die schon in Jellyfin liegen ---------- */
+    function serverBooks() {
+      var mine = shelf = {}, picked = {}, books = [], reserve = 0;
+      formBox.textContent = '';
+      add(formBox, button('ml-flat ml-imp-back', t('srvBack'), form), el('div', 'ml-sheet-note', t('srvHint')));
+      var find = field(t('srvFilter')), all = el('label', 'ml-imp-check'), allBox = el('input'), rows = el('div', 'ml-imp-books'), sum = el('div', 'ml-sheet-note ml-imp-need');
+      var go = button('ml-primary ml-imp-cutgo', t('srvGo', 0), send);
+      allBox.type = 'checkbox'; add(all, allBox, el('span', '', t('srvAll')));
+      allBox.addEventListener('change', function () { shown().forEach(function (b) { if (!b.cut) picked[b.id] = allBox.checked; }); fill(); });
+      find.input.addEventListener('input', fill);
+      function shown() {
+        var q = find.input.value.trim().toLowerCase();
+        return books.filter(function (b) { return !q || (b.name + ' ' + b.author + ' ' + b.folder).toLowerCase().indexOf(q) >= 0; });
+      }
+      function chosen() { return books.filter(function (b) { return picked[b.id]; }); }
+      function count() {
+        var sel = chosen(), vol = {}, need = 0, missing = 0, free = null;
+        sel.forEach(function (b) { need += b.need; var v = vol[b.volume] = vol[b.volume] || { need: reserve, free: b.free }; v.need += b.need; });
+        Object.keys(vol).forEach(function (k) {
+          var v = vol[k];
+          if (v.free == null) return;   // nicht lesbar: der Server entscheidet
+          missing += Math.max(0, v.need - v.free); free = free == null ? v.free : Math.min(free, v.free);
+        });
+        sum.className = 'ml-sheet-note ml-imp-need' + (missing ? ' ml-warn' : '');
+        sum.textContent = !sel.length ? t('srvPick') : missing ? t('srvLow', size(missing)) : t('srvSpace', sel.length, size(need), free == null ? '?' : size(free));
+        go.textContent = t('srvGo', sel.length); go.disabled = !sel.length || missing > 0;
+        var open = shown().filter(function (b) { return !b.cut; });
+        allBox.checked = !!open.length && open.every(function (b) { return picked[b.id]; });
+      }
+      function fill() {
+        rows.textContent = '';
+        var list = shown();
+        if (!list.length) rows.appendChild(el('div', 'ml-sheet-note', t('srvNone')));
+        list.slice(0, 200).forEach(function (b) {
+          var r = el('label', 'ml-imp-book'), box = el('input'), pic = el('div', 'ml-imp-cover'), text = el('div', 'ml-imp-text');
+          box.type = 'checkbox'; box.checked = !!picked[b.id];
+          box.addEventListener('change', function () { picked[b.id] = box.checked; count(); });
+          if (b.image) {
+            var img = el('img'); img.alt = ''; img.loading = 'lazy'; img.src = ML.client().getUrl('Items/' + b.image + '/Images/Primary', { maxWidth: 96, quality: 80 });
+            img.addEventListener('error', function () { img.remove(); });
+            pic.appendChild(img);
+          }
+          add(text, el('div', 'ml-imp-name', b.name), el('div', 'ml-imp-state', [b.author, hours(b.seconds), size(b.size), b.folder].filter(Boolean).join(' · ')), b.cut ? el('div', 'ml-imp-state', t('srvCut', b.cut)) : null);
+          rows.appendChild(add(r, box, pic, text));
+        });
+        if (list.length > 200) rows.appendChild(el('div', 'ml-sheet-note', t('more', list.length - 200)));
+        count();
+      }
+      function send() {
+        go.disabled = true;
+        request('POST', 'Import/Books', null, JSON.stringify({ ids: chosen().map(function (b) { return b.id; }) })).then(function (r) {
+          ML.toast(t('srvAdded', r.added));
+          if (shelf === mine) form();
+          refresh();
+        }, function (e) { count(); fail(e); });
+      }
+      add(formBox, tools().loader());
+      request('GET', 'Import/Books').then(function (r) {
+        if (shelf !== mine) return;
+        books = r.books; reserve = r.reserve;
+        formBox.lastChild.remove();
+        if (books.length > 8) formBox.appendChild(find);
+        if (books.length > 1) formBox.appendChild(all);
+        add(formBox, rows, sum, go);
+        fill();
+      }, function (e) { if (shelf === mine) form(); fail(e); });
     }
 
     function checkFolders() {
@@ -446,12 +537,16 @@
       else if (w) add(text, el('div', 'ml-imp-new', line(w)));
       var states = { upload: up ? t('upload') + ' ' + Math.floor(100 * up.done / Math.max(1, up.size)) + ' %' : t('upload'), new: t('uploaded'), match: t('matching') };
       var info = states[j.state] || t(j.state);
-      if (j.message && j.message !== 'offline') info += ' · ' + message(j.message);
+      if (j.item && j.state === 'writing') info = t('cutting');
+      if (j.state === 'duplicate' && /^exists\|/.test(j.message)) info = t('existsSkip', j.message.slice(7));
+      else if (j.message && j.message !== 'offline') info += ' · ' + message(j.message);
       add(text, el('div', 'ml-imp-state' + (j.state === 'failed' ? ' ml-warn' : ''), info));
       add(head, cover(j, -1, w), text);
       item.appendChild(head);
       var bar = el('div', 'ml-imp-actions');
-      if (j.state === 'ask' || j.state === 'failed' || j.state === 'new') {
+      if (j.item) {
+        if (j.state === 'failed') bar.appendChild(button('ml-primary ml-imp-retry', t('again'), function () { request('POST', 'Import/Books', null, JSON.stringify({ ids: [j.item] })).then(refresh, fail); }));
+      } else if (j.state === 'ask' || j.state === 'failed' || j.state === 'new') {
         if (j.state === 'ask' && w && (j.kind === 'music' ? w.title && w.artist : true)) {
           bar.appendChild(button('ml-primary ml-imp-apply', t('apply'), function () {
             apply(j, w, previews[j.id] ? previews[j.id].split : j.kind === 'book').then(refresh, fail);
@@ -519,7 +614,7 @@
         loading = false;
         var first = state.online !== s.online || !formBox.firstChild;
         state = s;
-        note.textContent = s.online ? t('onOn') : t('onOff');
+        note.textContent = (s.online ? t('onOn') : t('onOff')) + ' ' + t('ex_' + s.existing);
         if (first) form();
         draw();
         var busy = s.jobs.some(function (j) { return /^(upload|new|match|queued|writing|waiting)$/.test(j.state); });

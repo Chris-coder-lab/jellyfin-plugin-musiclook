@@ -50,7 +50,9 @@ public sealed class ImportEngine
     private readonly Func<string, CancellationToken, Task<byte[]?>> _cover;
     private readonly Func<string, (string Volume, long? Free)> _device;
     private readonly ILogger? _log;
+    private readonly Func<IReadOnlyList<LibraryTitle>>? _library;
     private ImportData? _data;
+    private ILookup<string, LibraryTitle>? _titles;
 
     /// <summary>Initializes a new instance of the <see cref="ImportEngine"/> class.</summary>
     public ImportEngine(
@@ -61,8 +63,10 @@ public sealed class ImportEngine
         Func<IReadOnlyList<Wanted>> playlistTitles,
         Func<string, CancellationToken, Task<byte[]?>> cover,
         ILogger? log,
-        Func<string, (string Volume, long? Free)>? device = null)
+        Func<string, (string Volume, long? Free)>? device = null,
+        Func<IReadOnlyList<LibraryTitle>>? library = null)
     {
+        _library = library;
         _options = options;
         _file = stateFile;
         _media = media;
@@ -389,6 +393,11 @@ public sealed class ImportEngine
             throw new ImportException("busy");
         }
 
+        if (j.Item.Length > 0)
+        {
+            DeleteFolder(BookWork(j));
+        }
+
         DeleteUpload(j);
         d.Jobs.Remove(j);
         return true;
@@ -490,7 +499,7 @@ public sealed class ImportEngine
         Change(d =>
         {
             var j = Find(d, id);
-            if (j.State is not (ImportState.Ask or ImportState.Failed or ImportState.Waiting or ImportState.New))
+            if (j.Item.Length > 0 || j.State is not (ImportState.Ask or ImportState.Failed or ImportState.Waiting or ImportState.New))
             {
                 throw new ImportException("state");
             }
@@ -573,7 +582,7 @@ public sealed class ImportEngine
     }
 
     // an upload is thrown away; a file of the inbox goes to _Duplikate, like the sorter does it
-    private void Duplicate(ImportJob j, string? existing)
+    private void Duplicate(ImportJob j, string? existing, string reason = "duplicate")
     {
         var o = _options();
         if (InboxSorter.Inside(j.Source, Path.Combine(o.Inbox, WorkDir)))
@@ -589,7 +598,7 @@ public sealed class ImportEngine
             InboxSorter.MoveSidecars(j.Source, kept, _log);
         }
 
-        Set(j, ImportState.Duplicate, existing is null ? "duplicate" : "duplicate|" + Path.GetFileName(existing));
+        Set(j, ImportState.Duplicate, existing is null ? reason : reason + "|" + Path.GetFileName(existing));
     }
 
     private static async Task<string> Sha(string path, CancellationToken token)
@@ -611,6 +620,48 @@ public sealed class ImportEngine
             Album = p.Album, AlbumArtist = p.AlbumArtist, Track = Number(p.Track) > 0 ? Number(p.Track) : track ?? 0, Disc = Number(p.Disc),
             Seconds = p.Seconds, Source = "file",
         };
+    }
+
+    /* ---------- titles the library has already ---------- */
+
+    private void ReadLibrary()
+    {
+        var o = _options();
+        _titles = o.Existing == "load" || _library is null
+            ? null
+            : _library().Where(x => !(o.Books.Length > 0 && InboxSorter.Inside(x.Path, o.Books)) && !(o.Podcasts.Length > 0 && InboxSorter.Inside(x.Path, o.Podcasts)))
+                .ToLookup(x => Matcher.Core(x.Wanted.Title), StringComparer.Ordinal);
+    }
+
+    /// <summary>The file of the library that is the same recording (title, version, artist, length), or null.</summary>
+    private string? Existing(Wanted? wanted, FileHints? file)
+    {
+        if (_titles is null)
+        {
+            return null;
+        }
+
+        static string? There(IEnumerable<LibraryTitle> list) => list.Select(x => x.Path).FirstOrDefault(File.Exists);
+        if (wanted is not null)
+        {
+            return There(_titles[Matcher.Core(wanted.Title)].Where(x => Organizer.Fits(wanted, x.Wanted)));
+        }
+
+        if (file is null)
+        {
+            return null;
+        }
+
+        // not known yet what the file is: every title whose name is in the file name or in the tags is compared like a link
+        var text = " " + Matcher.Words(file.Stem) + " " + Matcher.Words(file.TagTitle) + " ";
+        var near = _titles.Where(g => g.Key.Length > 0 && text.Contains(" " + g.Key + " ", StringComparison.Ordinal)).SelectMany(g => g).ToList();
+        if (near.Count == 0)
+        {
+            return null;
+        }
+
+        var one = new[] { file };
+        return There(near.Where(x => Matcher.Assign(one, new[] { x.Wanted })[0].Sure is not null));
     }
 
     private async Task MatchBatch(List<ImportJob> jobs, CancellationToken token)
@@ -682,6 +733,9 @@ public sealed class ImportEngine
 
         // titles of one album get the same album data before anything is written
         var sure = new List<(int Index, Wanted Wanted)>();
+        var skip = _options().Existing != "check";
+        var there = new Dictionary<ImportJob, string>();
+        ReadLibrary();
         var titles = matches.Where(m => m.Sure is not null).Select(m => Song(m.Sure!)).ToHashSet(StringComparer.Ordinal);
         SourceUnavailableException? offline = null;
         for (var i = 0; i < music.Count; i++)
@@ -689,6 +743,17 @@ public sealed class ImportEngine
             var (job, probe) = music[i];
             try
             {
+                if (Existing(matches[i].Sure, hints[i]) is { } known)
+                {
+                    if (skip)
+                    {
+                        Duplicate(job, known, "exists");
+                        continue;
+                    }
+
+                    there[job] = known;
+                }
+
                 if (job.Online && offline is not null)
                 {
                     throw offline;   // hundreds of files must not each wait for the same timeout
@@ -711,6 +776,17 @@ public sealed class ImportEngine
                     if (found.Sure is { } best)
                     {
                         best = await _online.Details(best, token).ConfigureAwait(false);
+                        if (!there.ContainsKey(job) && Existing(best, null) is { } same)
+                        {
+                            if (skip)
+                            {
+                                Duplicate(job, same, "exists");
+                                continue;
+                            }
+
+                            there[job] = same;
+                        }
+
                         if (titles.Add(Song(best)))
                         {
                             sure.Add((i, best));
@@ -732,7 +808,7 @@ public sealed class ImportEngine
 
                 job.Candidates = candidates;
                 job.Proposal = candidates.FirstOrDefault() ?? job.Old;
-                Set(job, ImportState.Ask, twice ? "twice" : candidates.Count == 0 ? "nomatch" : "choose");
+                Set(job, ImportState.Ask, there.TryGetValue(job, out var file) ? "exists|" + Path.GetFileName(file) : twice ? "twice" : candidates.Count == 0 ? "nomatch" : "choose");
             }
             catch (SourceUnavailableException ex)
             {
@@ -753,7 +829,8 @@ public sealed class ImportEngine
             var job = music[sure[k].Index].Job;
             job.Proposal = all[k];
             job.Candidates = matches[sure[k].Index].Candidates.ToList();
-            Set(job, job.Auto ? ImportState.Queued : ImportState.Ask, job.Auto ? string.Empty : "sure");
+            var asks = there.TryGetValue(job, out var file);
+            Set(job, job.Auto && !asks ? ImportState.Queued : ImportState.Ask, asks ? "exists|" + Path.GetFileName(file) : job.Auto ? string.Empty : "sure");
         }
 
         Change(d => d.Jobs.Any(j => j.Batch == batch && j.State is ImportState.Match or ImportState.Waiting) || d.Links.Remove(batch));
@@ -826,6 +903,12 @@ public sealed class ImportEngine
     {
         try
         {
+            if (job.Item.Length > 0)
+            {
+                await WriteBook(job, token).ConfigureAwait(false);
+                return;
+            }
+
             var o = _options();
             RequireInbox(o);
             RequireTarget(o, job.Kind);
@@ -850,6 +933,20 @@ public sealed class ImportEngine
             else if (job.Kind == "music" && job.Proposal is { } given)
             {
                 job.Proposal = SameAlbum(job, given);
+            }
+
+            if (job.Kind == "music" && o.Existing == "skip")
+            {
+                if (_titles is null)
+                {
+                    ReadLibrary();   // started again in between
+                }
+
+                if (Existing(job.Proposal, null) is { } known && !job.Targets.Contains(known))
+                {
+                    Duplicate(job, known, "exists");
+                    return;
+                }
             }
 
             // left over from a run that was stopped while moving: these are files this job created
@@ -1046,45 +1143,89 @@ public sealed class ImportEngine
         return new SplitPreview(Enumerable.Range(0, bounds.Count - 1).Select(i => bounds[i + 1] - bounds[i]).ToList(), cuts, forced);
     }
 
+    // cuts the file into an empty folder and checks that every part decodes and nothing is missing
+    private async Task<(IReadOnlyList<string> Parts, IReadOnlyList<double> Cuts)> Cut(ImportJob job, Probed probe, string folder, CancellationToken token)
+    {
+        var (cuts, forced) = await PlanCuts(job.Source, probe, token).ConfigureAwait(false);
+        job.ForcedCuts = forced;
+        Directory.CreateDirectory(folder);
+        var parts = await _media.Segment(job.Source, folder, cuts, token).ConfigureAwait(false);
+        if (parts.Count != cuts.Count + 1)
+        {
+            throw new ImportException("split|count");
+        }
+
+        var total = 0.0;
+        foreach (var part in parts)
+        {
+            var length = await _media.Decode(part, token).ConfigureAwait(false);
+            if (length > Splitter.MaxPart + 0.1)
+            {
+                throw new ImportException("split|long");
+            }
+
+            total += length;
+        }
+
+        if (Math.Abs(total - await _media.Decode(job.Source, token).ConfigureAwait(false)) > 0.1 * Math.Max(1, cuts.Count))
+        {
+            throw new ImportException("split|length");
+        }
+
+        return (parts, cuts);
+    }
+
+    // gives the parts their tags and names; a part is deleted as soon as its finished copy exists, so little extra space is needed
+    private async Task<List<(string Work, string Name)>> NameParts(IReadOnlyList<string> parts, IReadOnlyList<double> cuts, Probed probe, Wanted w, string? cover, string folder, string ext, bool tags, int number, CancellationToken token)
+    {
+        var chapters = probe.Chapters.Where(c => c > 1 && c < probe.Seconds - 1).Prepend(0).OrderBy(c => c).ToList();
+        var bounds = cuts.Prepend(0).ToList();
+        var written = new List<(string Work, string Name)>();
+        var perChapter = new Dictionary<int, int>();
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var chapter = chapters.FindLastIndex(c => c <= bounds[i] + 0.01) + 1;
+            perChapter[chapter] = perChapter.GetValueOrDefault(chapter) + 1;
+            var title = probe.Chapters.Count > 1
+                ? string.Create(CultureInfo.InvariantCulture, $"Kapitel {chapter} - Teil {perChapter[chapter]}")
+                : string.Create(CultureInfo.InvariantCulture, $"Teil {i + 1} - {w.Title}");
+            number++;
+            var name = InboxSorter.Sanitize(string.Create(CultureInfo.InvariantCulture, $"{number:000} - {title}"), "Teil") + ext;
+            var work = Path.Combine(folder, "out" + i.ToString("0000", CultureInfo.InvariantCulture) + ext);
+            if (tags)
+            {
+                await _media.WriteTags(parts[i], work, w with { Title = title, Track = number, Disc = 0 }, cover, 0, token).ConfigureAwait(false);
+                TryDelete(parts[i]);
+            }
+            else
+            {
+                File.Move(parts[i], work);
+            }
+
+            written.Add((work, name));
+        }
+
+        return written;
+    }
+
+    private static void DeleteFolder(string folder)
+    {
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     private async Task WriteParts(ImportJob job, ImportOptions o, string root, Probed probe, CancellationToken token)
     {
         var (ext, tags) = Media.Kind(probe, Path.GetExtension(job.Source).ToLowerInvariant());
         var w = AsBook(job.Proposal ?? throw new ImportException("fields"));
         job.Proposal = w;
-        var (cuts, forced) = await PlanCuts(job.Source, probe, token).ConfigureAwait(false);
-        job.ForcedCuts = forced;
         var folder = Work(o, job, ".parts");
-        if (Directory.Exists(folder))
-        {
-            Directory.Delete(folder, true);
-        }
-
-        Directory.CreateDirectory(folder);
+        DeleteFolder(folder);
         try
         {
-            var parts = await _media.Segment(job.Source, folder, cuts, token).ConfigureAwait(false);
-            if (parts.Count != cuts.Count + 1)
-            {
-                throw new ImportException("split|count");
-            }
-
-            var total = 0.0;
-            foreach (var part in parts)
-            {
-                var length = await _media.Decode(part, token).ConfigureAwait(false);
-                if (length > Splitter.MaxPart + 0.1)
-                {
-                    throw new ImportException("split|long");
-                }
-
-                total += length;
-            }
-
-            if (Math.Abs(total - await _media.Decode(job.Source, token).ConfigureAwait(false)) > 0.1 * Math.Max(1, cuts.Count))
-            {
-                throw new ImportException("split|length");
-            }
-
+            var (parts, cuts) = await Cut(job, probe, folder, token).ConfigureAwait(false);
             var (_, albumFolder, _) = Organizer.Target(root, w, ext);
             var cover = tags ? await Cover(o, job, albumFolder, token).ConfigureAwait(false) : null;
             // the parts only get the audio: take the picture of the whole file over
@@ -1095,32 +1236,8 @@ public sealed class ImportEngine
             }
 
             var number = Directory.Exists(albumFolder) ? Directory.EnumerateFiles(albumFolder).Count(f => Audio.Contains(Path.GetExtension(f).ToLowerInvariant())) : 0;
-            var chapters = probe.Chapters.Where(c => c > 1 && c < probe.Seconds - 1).Prepend(0).OrderBy(c => c).ToList();
-            var bounds = cuts.Prepend(0).ToList();
-            var written = new List<(string Work, string Target)>();
-            var perChapter = new Dictionary<int, int>();
-            for (var i = 0; i < parts.Count; i++)
-            {
-                var chapter = chapters.FindLastIndex(c => c <= bounds[i] + 0.01) + 1;
-                perChapter[chapter] = perChapter.GetValueOrDefault(chapter) + 1;
-                var title = probe.Chapters.Count > 1
-                    ? string.Create(CultureInfo.InvariantCulture, $"Kapitel {chapter} - Teil {perChapter[chapter]}")
-                    : string.Create(CultureInfo.InvariantCulture, $"{w.Title} - Teil {i + 1}");
-                number++;
-                var name = InboxSorter.Sanitize(string.Create(CultureInfo.InvariantCulture, $"{number:000} - {title}"), "Teil") + ext;
-                var work = Path.Combine(folder, "out" + i.ToString("0000", CultureInfo.InvariantCulture) + ext);
-                if (tags)
-                {
-                    await _media.WriteTags(parts[i], work, w with { Title = title, Track = number, Disc = 0 }, cover, 0, token).ConfigureAwait(false);
-                }
-                else
-                {
-                    File.Move(parts[i], work);
-                }
-
-                written.Add((work, InboxSorter.UniquePath(Path.Combine(albumFolder, name))));
-            }
-
+            var written = (await NameParts(parts, cuts, probe, w, cover, folder, ext, tags, number, token).ConfigureAwait(false))
+                .Select(x => (x.Work, Target: InboxSorter.UniquePath(Path.Combine(albumFolder, x.Name)))).ToList();
             Directory.CreateDirectory(albumFolder);
             Record(job, written.Select(x => x.Target).ToList());
             foreach (var (work, target) in written)
@@ -1147,11 +1264,153 @@ public sealed class ImportEngine
         finally
         {
             TryDelete(Work(o, job, ".cover.jpg"));
-            if (Directory.Exists(folder))
+            DeleteFolder(folder);
+        }
+    }
+
+    /* ---------- audiobooks that are in the library already ---------- */
+
+    private static string BookKey(string path) => "book|" + path;
+
+    // where the new folder goes: next to the folder of the file; a file directly in the library stays in the library
+    private static string BookParent(string path, bool inRoot)
+    {
+        var own = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        return inRoot ? own : Path.GetDirectoryName(own) ?? own;
+    }
+
+    // hidden, so Jellyfin does not read half finished parts; on the same volume, so the finished folder is only renamed
+    private static string BookWork(ImportJob j) => Path.Combine(BookParent(j.Source, j.InRoot), ".musiclook-" + j.Id);
+
+    // named like the file; if that folder exists (often it is the folder of the file itself), " (Teile)" is added
+    private static string BookFolder(string path, bool inRoot)
+    {
+        var name = InboxSorter.Sanitize(Path.GetFileNameWithoutExtension(path), "book");
+        var target = Path.Combine(BookParent(path, inRoot), name);
+        for (var n = 1; Directory.Exists(target) || File.Exists(target); n++)
+        {
+            target = Path.Combine(BookParent(path, inRoot), name + (n == 1 ? " (Teile)" : string.Create(CultureInfo.InvariantCulture, $" (Teile {n})")));
+        }
+
+        return target;
+    }
+
+    /// <summary>The folder a book of the library was cut into, if it still exists.</summary>
+    public string? CutBefore(string path) => Read(d => d.Done.TryGetValue(BookKey(path), out var done) && Directory.Exists(done.Target) ? done.Target : null);
+
+    /// <summary>Space a book needs while it is cut: the parts, one part twice and a small cover in each.</summary>
+    public static long BookNeed(long size, double seconds) =>
+        size + (long)(size * Math.Min(1, Splitter.MaxPart / Math.Max(1, seconds))) + ((long)Math.Ceiling(seconds / Splitter.MinPart) * 200_000) + 10_000_000;
+
+    /// <summary>The volume of the new folder and its free space.</summary>
+    public (string Volume, long? Free) BookSpace(BookSource b) => _device(BookParent(b.Path, b.InRoot));
+
+    /// <summary>Queues books of the library; nothing is started when the space is not enough for all of them.</summary>
+    public int AddBooks(IReadOnlyList<BookSource> books, string user) => Change(d =>
+    {
+        var waiting = d.Jobs.Where(j => j.Item.Length > 0 && (j.State is ImportState.Queued or ImportState.Writing)).ToList();
+        var add = books.DistinctBy(b => b.Path).Where(b => waiting.All(j => j.Source != b.Path)).ToList();
+        if (d.Jobs.Count + add.Count > MaxJobs)
+        {
+            throw new ImportException("full");
+        }
+
+        if (add.Select(b => BookParent(b.Path, b.InRoot)).Distinct().FirstOrDefault(p => Problem(new ImportOptions(string.Empty, string.Empty, string.Empty, string.Empty, false, false), null, p).Length > 0) is { } bad)
+        {
+            throw new ImportException("bookfolder|" + bad);
+        }
+
+        RequireSpace(add.Select(b => (BookParent(b.Path, b.InRoot), BookNeed(new FileInfo(b.Path).Length, b.Seconds)))
+            .Concat(waiting.Where(j => File.Exists(j.Source)).Select(j => (BookParent(j.Source, j.InRoot), BookNeed(j.Size, j.Seconds)))));
+        foreach (var b in add)
+        {
+            d.Jobs.RemoveAll(j => j.Item.Length > 0 && j.Source == b.Path);   // an earlier try
+            var name = Path.GetFileNameWithoutExtension(b.Path);
+            d.Jobs.Add(new ImportJob
             {
-                Directory.Delete(folder, true);
+                Id = NewId(), Kind = "book", Name = Path.GetFileName(b.Path), Size = new FileInfo(b.Path).Length, Source = b.Path, Item = b.Item, InRoot = b.InRoot,
+                Seconds = b.Seconds, Split = true, User = user, State = ImportState.Queued, Token = NewId(), Changed = DateTime.UtcNow,
+                Proposal = new Wanted { Title = name, Artist = b.Author, AlbumArtist = b.Author, Album = name, Source = "file" },
+            });
+        }
+
+        return add.Count;
+    });
+
+    private static readonly string[] Pictures = { ".jpg", ".jpeg", ".png", ".webp" };
+
+    // the picture of the folder: the usual names, the name of the file, or the only picture there is
+    private static string? FolderCover(string path)
+    {
+        var all = Directory.EnumerateFiles(Path.GetDirectoryName(path)!).Where(f => Pictures.Contains(Path.GetExtension(f).ToLowerInvariant())).OrderBy(f => f, StringComparer.Ordinal).ToList();
+        return new[] { Path.GetFileNameWithoutExtension(path), "cover", "folder", "poster", "front", "default" }
+            .Select(n => all.FirstOrDefault(f => string.Equals(Path.GetFileNameWithoutExtension(f), n, StringComparison.OrdinalIgnoreCase)))
+            .FirstOrDefault(f => f is not null) ?? (all.Count == 1 ? all[0] : null);
+    }
+
+    private async Task WriteBook(ImportJob job, CancellationToken token)
+    {
+        // stopped after the finished folder was put in place
+        var folder = job.Targets.FirstOrDefault(Directory.Exists);
+        if (folder is null)
+        {
+            var probe = await _media.Probe(job.Source, token).ConfigureAwait(false) ?? throw new ImportException("notaudio");
+            if (probe.Seconds <= Splitter.MaxPart)
+            {
+                throw new ImportException("short");
+            }
+
+            var parent = BookParent(job.Source, job.InRoot);
+            RequireSpace(new[] { (parent, BookNeed(new FileInfo(job.Source).Length, probe.Seconds)) });
+            var (ext, tags) = Media.Kind(probe, Path.GetExtension(job.Source).ToLowerInvariant());
+            var w = job.Proposal ?? throw new ImportException("fields");
+            var artist = w.Artist.Length > 0 ? w.Artist : probe.Artist.Length > 0 ? probe.Artist : probe.AlbumArtist;
+            job.Proposal = w = w with { Artist = artist, AlbumArtist = artist };
+            var work = BookWork(job);
+            DeleteFolder(work);
+            try
+            {
+                var (parts, cuts) = await Cut(job, probe, Path.Combine(work, "parts"), token).ConfigureAwait(false);
+                var ready = Path.Combine(work, "ready");
+                Directory.CreateDirectory(ready);
+                var cover = FolderCover(job.Source);
+                if (cover is not null)
+                {
+                    File.Copy(cover, Path.Combine(ready, "Cover" + Path.GetExtension(cover).ToLowerInvariant()));
+                }
+                else if (probe.HasPicture && await _media.ExtractPicture(job.Source, Path.Combine(ready, "Cover.jpg"), token).ConfigureAwait(false))
+                {
+                    cover = Path.Combine(ready, "Cover.jpg");
+                }
+
+                // inside the files a smaller one is enough
+                var small = Path.Combine(work, "small.jpg");
+                var picture = cover is not null && await _media.ExtractPicture(cover, small, token, 600).ConfigureAwait(false) ? small : null;
+                foreach (var (from, name) in await NameParts(parts, cuts, probe, w, picture, work, ext, tags, 0, token).ConfigureAwait(false))
+                {
+                    File.Move(from, Path.Combine(ready, name));
+                }
+
+                folder = BookFolder(job.Source, job.InRoot);
+                Record(job, new[] { folder });
+                Directory.Move(ready, folder);
+            }
+            finally
+            {
+                DeleteFolder(work);
             }
         }
+
+        Change(d =>
+        {
+            d.Done[BookKey(job.Source)] = new ImportDone(folder, DateTime.UtcNow, string.Empty);
+            job.MoveTo(ImportState.Done);
+            job.Message = "cut|" + Path.GetFileName(folder);
+            job.Changed = DateTime.UtcNow;
+            return true;
+        });
+        _log?.LogInformation("Music Look: Hörbuch aufgeteilt: {Name} -> {Target}", job.Name, folder);
+        Imported?.Invoke();
     }
 
     /* ---------- originals ---------- */

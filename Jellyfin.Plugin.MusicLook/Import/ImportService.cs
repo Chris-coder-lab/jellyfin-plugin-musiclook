@@ -1,6 +1,8 @@
 using Jellyfin.Data.Enums;
 using Jellyfin.Plugin.MusicLook.Api;
 using MediaBrowser.Controller;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Playlists;
@@ -74,6 +76,14 @@ public sealed class ImportService : BackgroundService
         }
     }
 
+    // every title Jellyfin knows, to recognize what is there already
+    private static List<LibraryTitle> Titles(ILibraryManager library) =>
+        library.GetItemList(new InternalItemsQuery { IncludeItemTypes = new[] { BaseItemKind.Audio }, IsVirtualItem = false, Recursive = true })
+            .OfType<Audio>().Where(a => !string.IsNullOrEmpty(a.Path) && !string.IsNullOrEmpty(a.Name))
+            .Select(a => new LibraryTitle(
+                new Wanted { Title = a.Name, Artist = string.Join(", ", a.Artists.Count > 0 ? a.Artists : a.AlbumArtists), Seconds = (a.RunTimeTicks ?? 0) / 1e7 }, a.Path))
+            .ToList();
+
     /// <summary>Builds the engine with Jellyfin's ffmpeg and the plugin configuration.</summary>
     public static ImportEngine CreateEngine(IServiceProvider services)
     {
@@ -85,14 +95,16 @@ public sealed class ImportService : BackgroundService
                 var c = Plugin.Instance?.Configuration;
                 return new ImportOptions(
                     c?.InboxPath?.Trim() ?? string.Empty, c?.LibraryPath?.Trim() ?? string.Empty, c?.BookPath?.Trim() ?? string.Empty,
-                    c?.PodcastPath?.Trim() ?? string.Empty, c?.ImportOnline ?? false, c?.ImportAuto ?? true);
+                    c?.PodcastPath?.Trim() ?? string.Empty, c?.ImportOnline ?? false, c?.ImportAuto ?? true, c?.ImportExisting ?? "skip");
             },
             () => Plugin.Instance?.DataFolderPath is { Length: > 0 } folder ? Path.Combine(folder, "import.json") : null,
             new Media(() => (encoder.EncoderPath, encoder.ProbePath)),
             new Deezer(http),
             () => SpotifySources.Snapshot().Values.SelectMany(LinkList.Missing).DistinctBy(w => (w.Title, w.Artist)).ToList(),
             (address, token) => LoadCover(http, address, token),
-            services.GetRequiredService<ILogger<ImportEngine>>());
+            services.GetRequiredService<ILogger<ImportEngine>>(),
+            null,
+            () => Titles(services.GetRequiredService<ILibraryManager>()));
     }
 
     /// <inheritdoc />

@@ -141,7 +141,45 @@
     var n = document.createElement(tag);
     if (cls) n.className = cls;
     if (text != null) n.textContent = text;
+    if (cls && RUN_TITLES.test(cls)) runWatch(n);
     return n;
+  }
+
+  // Zu lange Titel wandern von rechts nach links und beginnen von vorn. Bewegt wird nur, was gerade zu sehen ist.
+  var RUN_TITLES = /\bml-(track|row|tile|menu|mini|full|bar|np|lyf)-title\b/, runSeen = new Set(), runIo = null;
+  function runCheck(nodes) {
+    var still = document.body.classList.contains('ml-p-noanim') || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    // erst alles messen, dann aendern: so rechnet der Browser das Layout nur einmal
+    nodes.map(function (n) { return still || !runSeen.has(n) ? 0 : n.scrollWidth - n.clientWidth; }).forEach(function (over, i) {
+      var n = nodes[i], box = n.firstElementChild && n.firstElementChild.classList.contains('ml-run-in') ? n.firstElementChild : null;
+      if (n.__run) { n.__run.cancel(); n.__run = null; }
+      if (over < 3) { n.classList.remove('ml-run'); return; }
+      if (!box) { box = el('span', 'ml-run-in'); while (n.firstChild) box.appendChild(n.firstChild); n.appendChild(box); }
+      n.classList.add('ml-run');
+      // 1,5 s stehen, mit 45 Pixeln je Sekunde wandern, 1,5 s am Ende stehen, von vorn
+      var all = 3000 + over / 0.045, end = 'translateX(' + -over + 'px)';
+      n.__run = box.animate([{ transform: 'none' }, { transform: 'none', offset: 1500 / all }, { transform: end, offset: 1 - 1500 / all }, { transform: end }], { duration: all, iterations: Infinity });
+    });
+  }
+  function runWatch(n) {
+    if (!window.IntersectionObserver || !n.animate) return;
+    if (!runIo) {
+      runIo = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) runSeen.add(e.target); else runSeen.delete(e.target); });
+        runCheck(es.map(function (e) { return e.target; }));
+      });
+      var timer = 0;
+      window.addEventListener('resize', function () { clearTimeout(timer); timer = setTimeout(function () { runReset(Array.from(runSeen)); }, 300); });
+    }
+    runIo.observe(n);
+  }
+  function runReset(nodes) { nodes.forEach(function (n) { n.classList.remove('ml-run'); }); runCheck(nodes); }
+  // Text eines Titels setzen; gleicher Text laesst die Bewegung weiterlaufen
+  function setTitle(n, text) {
+    text = text == null ? '' : String(text);
+    if (n.textContent === text) return;
+    n.textContent = text;
+    runReset([n]);
   }
   function button(cls, text) { var b = el('button', cls, text); b.type = 'button'; return b; }
 
@@ -2186,7 +2224,7 @@
     version: 2,
     app: null,
     ID_RE: ID_RE,
-    call: call, authHeaders: authHeaders, el: el, button: button, toast: toast, chunk: chunk, qsa: qsa, safeStore: safeStore,
+    call: call, authHeaders: authHeaders, el: el, setTitle: setTitle, button: button, toast: toast, chunk: chunk, qsa: qsa, safeStore: safeStore,
     uid: uid, nid: nid, client: client, hashParts: hashParts, resolveItem: resolveItem, T: T,
     openSheet: openSheet, fitViewport: fitViewport, rowButton: rowButton, openShareSheet: openShareSheet, openJamSheet: openJamSheet,
     config: function () { return config; }, whenConfig: whenConfig, setLang: function (l) { LANG = l === 'de' ? 'de' : 'en'; },

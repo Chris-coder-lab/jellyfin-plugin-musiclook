@@ -13,6 +13,7 @@ public class PluginConfiguration : BasePluginConfiguration
     private string _inboxPath = string.Empty;
     private string _libraryPath = string.Empty;
     private string _bookPath = string.Empty;
+    private string _importExisting = "skip";
     private string _podcastPath = string.Empty;
     private int _jamMaxMembers = 8;
     private int _inboxIntervalSeconds = 60;
@@ -105,6 +106,13 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Gets or sets a value indicating whether the import asks Spotify and Deezer for title data.</summary>
     public bool ImportOnline { get; set; }
+
+    /// <summary>Gets or sets what the import does with titles the library has already: skip, check (ask) or load.</summary>
+    public string ImportExisting
+    {
+        get => _importExisting;
+        set => _importExisting = value is "check" or "load" ? value : "skip";
+    }
 
     /// <summary>Gets or sets a value indicating whether sure matches are applied without asking.</summary>
     public bool ImportAuto { get; set; } = true;

@@ -1,5 +1,17 @@
 # Änderungen
 
+## 3.9.0.0
+Lange Playlists starten schneller, der Import überspringt vorhandene Titel, und Hörbücher auf dem Server lassen sich direkt aufteilen.
+
+- **Schnellerer Start:** Zuerst gehen nur wenige Titel an den Player, der Rest folgt, sobald Musik läuft. Bei Zufallswiedergabe bleibt es wie bisher.
+- **Behoben: verlorene Warteschlange.** Startete ein Titel langsam, konnten die restlichen Titel verloren gehen oder in einer neueren Liste landen.
+- **Import, vorhandene Titel:** Titel, die schon in der Bibliothek sind, werden übersprungen. In den Plugin-Einstellungen auch „Nachfragen“ oder „Trotzdem importieren“.
+- **Hörbücher vom Server aufteilen:** Im Import-Fenster unter „Hörbuch“ eins oder mehrere auswählen. Sie werden nacheinander aufgeteilt, jedes in einen neuen Ordner neben dem alten, benannt wie die Datei. Das Original bleibt unverändert.
+- **Cover:** wird aus dem alten Ordner kopiert oder aus der Datei als `Cover.jpg` gespeichert.
+- **Speicherplatz:** wird vorher für die ganze Auswahl geprüft. Reicht er nicht, beginnt nichts.
+- **Name der Teile:** „Teil 1“ steht jetzt vorn, z. B. „Teil 1 - Buchtitel“. Bei Hörbüchern mit Kapiteln bleibt „Kapitel 1 - Teil 1“.
+- **Lange Titel wandern:** Passt ein Titel nicht in die Zeile, läuft er von rechts nach links und beginnt von vorn, im Player und in den Listen. Mit ausgeschalteten Animationen bleibt er stehen.
+
 ## 3.8.1.0
 Der Reiter „Hörbücher“ geht wieder, und beim Neustart von Jellyfin wartet Music Look, bis der Server ganz oben ist.
 
